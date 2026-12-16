@@ -8,12 +8,14 @@ import {
 } from "@/components/frontend-panel";
 import { CaseFrontend, hasCaseView } from "@/components/frontend-views";
 import { PanelAccessRecovery } from "@/components/panel-access-recovery";
+import { PageRenderer } from "@/components/render/page-renderer";
 import { useSession } from "@/lib/auth-client";
 import {
   panelAccessState,
   panelEnabledMessage,
   pausePanelPolling,
 } from "@/lib/datos/panel-access";
+import type { ResolvedPage } from "@/lib/render/resolve";
 
 type View = PanelView;
 type Rec = {
@@ -49,11 +51,15 @@ export default function FrontendPage({
   const [formMessage, setFormMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
+  // Página json-render publicada (si el workflow tiene una): reemplaza al
+  // panel genérico sin tocar sus rutas de datos ni de acciones.
+  const [render, setRender] = useState<{ plan: ResolvedPage } | null>(null);
 
   useEffect(() => {
     document.title = "Panel | Active-clone";
   }, []);
 
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: una pasada de carga con estados de acceso, datos y página publicada
   const load = useCallback(async () => {
     loadVersion.current += 1;
     const version = loadVersion.current;
@@ -76,6 +82,7 @@ export default function FrontendPage({
         setRecords([]);
         setFields(null);
         setFuentes(undefined);
+        setRender(null);
         return;
       }
       setBlocked(false);
@@ -85,6 +92,9 @@ export default function FrontendPage({
       setRecords(d.records || []);
       setFields(d.fields || null);
       setFuentes(d.sources || undefined);
+      setRender(
+        d.render?.plan ? { plan: d.render.plan as ResolvedPage } : null
+      );
     } catch {
       if (version !== loadVersion.current) {
         return;
@@ -101,6 +111,7 @@ export default function FrontendPage({
     setFields(null);
     setFuentes(undefined);
     setCanRun(false);
+    setRender(null);
     load();
     // A session change retries automatically; a denied panel waits instead of
     // repeating a 401/403 forever. The explicit retry uses the same server gate.
@@ -184,7 +195,7 @@ export default function FrontendPage({
   // Superficie cliente: header mínimo de marca, sin la navegación del backoffice.
   // Si la solución declara una vista dedicada (slot `view` del nodo Solución),
   // el caso define su experiencia; si no, el panel genérico sigue siendo el fallback.
-  const caseView = view && hasCaseView(view) ? view : null;
+  const caseView = view && !render && hasCaseView(view) ? view : null;
   const accessState = panelAccessState(accessDenied, sessionPending, signedIn);
   return (
     <main className="pointer-events-auto fixed inset-0 z-20 flex flex-col bg-background">
@@ -196,6 +207,16 @@ export default function FrontendPage({
             state={accessState}
           />
         ) : null}
+        {!accessState && render && (
+          <PageRenderer
+            busy={actionBusy ?? (running ? "run" : null)}
+            message={message}
+            onAction={act}
+            onRun={run}
+            onSubmit={submit}
+            plan={render.plan}
+          />
+        )}
         {!accessState && caseView && (
           <CaseFrontend
             blocked={blocked}
@@ -208,7 +229,7 @@ export default function FrontendPage({
             view={caseView}
           />
         )}
-        {!(accessState || caseView) && (
+        {!(accessState || render || caseView) && (
           <FrontendPanel
             actionBusy={actionBusy}
             blocked={blocked}

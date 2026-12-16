@@ -6,6 +6,8 @@ import { frontendViewFromNodes } from "@/lib/datos/frontend";
 import { pgDatosRepo } from "@/lib/datos/repo";
 import { db } from "@/lib/db";
 import { workflowExecutionLogs, workflowExecutions } from "@/lib/db/schema";
+import { resolvePublishedPage } from "@/lib/render/data";
+import { pageSpecFromNodes } from "@/lib/render/published";
 import {
   integrationFromActionType,
   solutionConfigFromNodes,
@@ -66,6 +68,19 @@ export async function GET(request: Request) {
     // error / al día), derivado de la config y del último run: el panel del
     // cliente nunca muestra un vacío ambiguo como si fuera éxito.
     const sources = await sourcesViewForWorkflow(workflowId, solution);
+    // Página json-render publicada (si el workflow tiene una): el panel
+    // genérico queda como fallback y no se toca.
+    const spec = pageSpecFromNodes(ctx.nodes);
+    const render = spec
+      ? {
+          pagina: spec,
+          plan: await resolvePublishedPage(
+            pgDatosRepo,
+            ctx.organizationId,
+            spec
+          ),
+        }
+      : undefined;
     return NextResponse.json(
       {
         enabled: true,
@@ -74,6 +89,7 @@ export async function GET(request: Request) {
         fields,
         records: result.records,
         ...(sources ? { sources } : {}),
+        ...(render ? { render } : {}),
       },
       { headers: { "Cache-Control": "no-store" } }
     );
