@@ -10,8 +10,13 @@ import { handleRpc } from "../../lib/mcp/rpc";
 import type { McpContext } from "../../lib/mcp/tools";
 import { resolvePublishedPage } from "../../lib/render/data";
 import { pageSpecFromNodes } from "../../lib/render/published";
-import { outlinePage } from "../../lib/render/resolve";
-import { fakeWorkflows, stockPage, WORKFLOW_ID } from "../render/fixture";
+import { outlinePage, resolvePage } from "../../lib/render/resolve";
+import {
+  fakeWorkflows,
+  stockPage,
+  WORKFLOW_ID,
+  workflowCallPage,
+} from "../render/fixture";
 
 type CallResult = { contenido: Record<string, unknown>; texto: string };
 
@@ -167,6 +172,56 @@ test("un agente arma el caso chico de punta a punta por MCP", async () => {
   assert.ok(lineas.some((l) => l.includes("SKU-1 | 2 | reponer")));
   assert.ok(lineas.some((l) => l.includes("SKU-2 | 0 | pendiente")));
   assert.ok(lineas.includes("Botón: Revisar stock"));
+});
+
+test("la página llama al workflow con un payload y recibe el resultado", async () => {
+  const repo = memoryRepo();
+  const workflows = fakeWorkflows();
+  const ctx: McpContext = {
+    organizacionId: "org-call",
+    usuarioId: "user-call",
+    repo,
+    workflows,
+    datosHabilitado: true,
+  };
+
+  // 1. El agente publica una página que no muestra datos: sólo llama.
+  const publicada = await tool(ctx, "pagina_publicar", {
+    workflowId: WORKFLOW_ID,
+    pagina: workflowCallPage(),
+  });
+  assert.equal(publicada.contenido.ok, true, publicada.texto);
+
+  // 2. El plan de la página trae sus campos y marca que llama al workflow.
+  const guardado = await workflows.obtener(WORKFLOW_ID);
+  const spec = pageSpecFromNodes(guardado?.nodos);
+  assert.ok(spec);
+  const plan = resolvePage(spec, {});
+  const form = plan.nodos[0];
+  assert.equal(form.tipo, "form");
+  if (form.tipo === "form") {
+    assert.equal(form.llamaWorkflow, true);
+    assert.deepEqual(
+      form.campos.map((c) => c.name),
+      ["sku", "cantidad"]
+    );
+    assert.deepEqual(
+      form.etiquetas.map((e) => e.etiqueta),
+      ["SKU", "Cantidad"]
+    );
+  }
+
+  // 3. La persona completa el formulario: los valores van al workflow.
+  const corrida = await tool(ctx, "workflow_ejecutar", {
+    workflowId: WORKFLOW_ID,
+    input: { sku: "SKU-1", cantidad: "3" },
+  });
+  assert.equal(corrida.contenido.ok, true, corrida.texto);
+  assert.deepEqual(workflows.corridas.at(-1), {
+    workflowId: WORKFLOW_ID,
+    input: { sku: "SKU-1", cantidad: "3" },
+  });
+  assert.equal(corrida.contenido.ejecucionId, "exec-1");
 });
 
 test("la página publicada no expone datos de otra empresa", async () => {

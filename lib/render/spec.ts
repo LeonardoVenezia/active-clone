@@ -22,6 +22,7 @@ export type SpecError = { ruta: string; mensaje: string };
 
 export type PageAction =
   | { id: string; tipo: "ejecutar_workflow" }
+  | { id: string; tipo: "llamar_workflow" }
   | {
       id: string;
       tipo: "guardar_registro";
@@ -32,6 +33,12 @@ export type PageAction =
 
 export type SpecColumn = { campo: string; etiqueta?: string };
 export type SpecRowAction = { accion: string; texto: string };
+export type SpecField = {
+  nombre: string;
+  etiqueta: string;
+  tipo: "texto" | "numero" | "booleano" | "fecha";
+  obligatorio: boolean;
+};
 export type SpecNode = {
   tipo: string;
   props: Record<string, unknown>;
@@ -200,6 +207,75 @@ function readColumns(
   return out;
 }
 
+const FIELD_TYPES = ["texto", "numero", "booleano", "fecha"] as const;
+
+/** Campos que la página declara para mandarle al workflow. */
+function readFields(
+  ctx: Ctx,
+  ruta: string,
+  value: unknown
+): SpecField[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) {
+    error(
+      ctx,
+      ruta,
+      "Declará al menos un campo: [{ nombre, tipo, etiqueta?, obligatorio? }]."
+    );
+    return;
+  }
+  if (value.length > SPEC_LIMITS.maxTableColumns) {
+    error(ctx, ruta, `Máximo ${SPEC_LIMITS.maxTableColumns} campos.`);
+    return;
+  }
+  const out: SpecField[] = [];
+  value.forEach((raw, i) => {
+    const at = `${ruta}[${i}]`;
+    if (!isRecord(raw)) {
+      error(ctx, at, "Cada campo es un objeto { nombre, tipo, ... }.");
+      return;
+    }
+    const extra = Object.keys(raw).filter(
+      (k) => !["nombre", "tipo", "etiqueta", "obligatorio"].includes(k)
+    );
+    if (extra.length) {
+      error(
+        ctx,
+        at,
+        `Propiedad no permitida en un campo: ${extra.join(", ")}.`
+      );
+      return;
+    }
+    const nombre = readField(ctx, `${at}.nombre`, raw.nombre);
+    if (!nombre) {
+      return;
+    }
+    if (out.some((f) => f.nombre === nombre)) {
+      error(ctx, at, `El campo "${nombre}" está repetido.`);
+      return;
+    }
+    if (
+      typeof raw.tipo !== "string" ||
+      !(FIELD_TYPES as readonly string[]).includes(raw.tipo)
+    ) {
+      error(ctx, `${at}.tipo`, `Tipos permitidos: ${FIELD_TYPES.join(", ")}.`);
+      return;
+    }
+    if (raw.obligatorio !== undefined && typeof raw.obligatorio !== "boolean") {
+      error(ctx, `${at}.obligatorio`, "Tiene que ser verdadero o falso.");
+      return;
+    }
+    const etiqueta =
+      readText(ctx, `${at}.etiqueta`, raw.etiqueta, { max: 40 }) ?? nombre;
+    out.push({
+      nombre,
+      etiqueta,
+      tipo: raw.tipo as SpecField["tipo"],
+      obligatorio: raw.obligatorio === true,
+    });
+  });
+  return out;
+}
+
 function readRowActions(
   ctx: Ctx,
   ruta: string,
@@ -307,6 +383,15 @@ function readProp(
         return;
       }
       return readColumns(ctx, ruta, value);
+    case "campos": {
+      if (value === undefined) {
+        if (spec.obligatorio) {
+          error(ctx, ruta, "Falta la lista de campos.");
+        }
+        return;
+      }
+      return readFields(ctx, ruta, value);
+    }
     case "accionesDeFila": {
       const coleccion =
         typeof node.coleccion === "string" ? node.coleccion : undefined;
@@ -438,12 +523,35 @@ function readNode(
   if (
     component.tipo === "form" &&
     action &&
-    action.tipo !== "guardar_registro"
+    action.tipo !== "guardar_registro" &&
+    action.tipo !== "llamar_workflow"
   ) {
     error(
       ctx,
       `${ruta}.props.accion`,
-      "El formulario sólo puede usar la acción guardar_registro."
+      "El formulario sólo puede guardar un registro o llamar al workflow."
+    );
+  }
+  if (
+    component.tipo === "form" &&
+    action?.tipo === "llamar_workflow" &&
+    (!Array.isArray(props.campos) || props.campos.length === 0)
+  ) {
+    error(
+      ctx,
+      `${ruta}.props.campos`,
+      "Un formulario que llama al workflow tiene que declarar sus campos."
+    );
+  }
+  if (
+    component.tipo === "form" &&
+    action?.tipo === "guardar_registro" &&
+    props.campos
+  ) {
+    error(
+      ctx,
+      `${ruta}.props.campos`,
+      "Con guardar_registro los campos salen de la colección: no se declaran acá."
     );
   }
   if (
@@ -528,7 +636,7 @@ function readAction(
     );
     return;
   }
-  if (kind === "ejecutar_workflow") {
+  if (kind === "ejecutar_workflow" || kind === "llamar_workflow") {
     return { id, tipo: kind };
   }
   if (kind === "guardar_registro") {
@@ -563,6 +671,16 @@ function checkActions(ctx: Ctx, acciones: PageAction[]) {
   }
   if (acciones.filter((a) => a.tipo === "ejecutar_workflow").length > 1) {
     error(ctx, "acciones", "Sólo puede haber una acción ejecutar_workflow.");
+  }
+  const runs = acciones.filter(
+    (a) => a.tipo === "ejecutar_workflow" || a.tipo === "llamar_workflow"
+  );
+  if (runs.length > 1) {
+    error(
+      ctx,
+      "acciones",
+      "Sólo puede haber una acción que corra el workflow."
+    );
   }
   if (acciones.filter((a) => a.tipo === "guardar_registro").length > 1) {
     error(ctx, "acciones", "Sólo puede haber una acción guardar_registro.");
@@ -680,7 +798,7 @@ export function specCollections(spec: PageSpec): string[] {
   };
   visit(spec.raiz);
   for (const a of spec.acciones) {
-    if (a.tipo !== "ejecutar_workflow") {
+    if (a.tipo === "guardar_registro" || a.tipo === "marcar_campo") {
       out.add(a.coleccion);
     }
   }

@@ -124,7 +124,7 @@ export function deriveFrontendConfig(spec: PageSpec): DerivedConfig {
   };
   if (!collection) {
     advertencias.push(
-      "La página no declara tabla, lista ni formulario: no se puede saber qué colección mostrar."
+      "La página no muestra datos de una colección: sólo llama al workflow. Es válido."
     );
   }
   return { config, advertencias };
@@ -148,13 +148,6 @@ export function applyPageSpecToNodes(
     };
   }
   const derived = deriveFrontendConfig(spec);
-  if (!derived.config.collection) {
-    return {
-      ok: false,
-      error:
-        "La página necesita al menos una tabla, una lista o un formulario: de ahí sale la colección que se muestra.",
-    };
-  }
   const next = [...(nodes as unknown[])];
   const current = (nodes as NodeLike[])[node.index];
   next[node.index] = {

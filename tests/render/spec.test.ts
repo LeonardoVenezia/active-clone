@@ -6,11 +6,12 @@ import test from "node:test";
 import { SPEC_LIMITS } from "../../lib/render/catalog";
 import {
   formAction,
+  formNode,
   parsePageSpec,
   primaryCollection,
   specCollections,
 } from "../../lib/render/spec";
-import { stockPage } from "./fixture";
+import { stockPage, workflowCallPage } from "./fixture";
 
 const errorsOf = (input: unknown): string[] => {
   const result = parsePageSpec(input);
@@ -125,6 +126,46 @@ test("la raíz tiene que ser page y respeta el tope de nodos", () => {
   assert.ok(
     errorsOf(tooMany).includes(`raiz.hijos[${SPEC_LIMITS.maxNodes - 1}]`)
   );
+});
+
+test("un formulario que llama al workflow declara sus propios campos", () => {
+  const result = parsePageSpec(workflowCallPage());
+  assert.equal(result.ok, true);
+  if (!result.ok) {
+    return;
+  }
+  const form = formNode(result.spec);
+  assert.ok(form);
+  const campos = form?.props.campos as { nombre: string; tipo: string }[];
+  assert.deepEqual(
+    campos.map((c) => `${c.nombre}:${c.tipo}`),
+    ["sku:texto", "cantidad:numero"]
+  );
+  assert.deepEqual(specCollections(result.spec), []);
+});
+
+test("llamar al workflow sin campos, o con campos y guardar_registro, se rechaza", () => {
+  const sinCampos = workflowCallPage();
+  const formSin = (sinCampos.raiz as { hijos: Record<string, unknown>[] })
+    .hijos[0];
+  (formSin as { props: Record<string, unknown> }).props.campos = [];
+  assert.ok(errorsOf(sinCampos).includes("raiz.hijos[0].props.campos"));
+
+  const conCamposYGuardar = stockPage();
+  const root = conCamposYGuardar.raiz as { hijos: Record<string, unknown>[] };
+  (root.hijos[2] as { props: Record<string, unknown> }).props.campos = [
+    { nombre: "sku", tipo: "texto" },
+  ];
+  assert.ok(errorsOf(conCamposYGuardar).includes("raiz.hijos[2].props.campos"));
+});
+
+test("sólo puede haber una acción que corra el workflow", () => {
+  const page = workflowCallPage();
+  (page.acciones as Record<string, unknown>[]).push({
+    id: "otra",
+    tipo: "ejecutar_workflow",
+  });
+  assert.ok(errorsOf(page).includes("acciones"));
 });
 
 test("los nombres de colección y campo coinciden con los que acepta Datos", () => {

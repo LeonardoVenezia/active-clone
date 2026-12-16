@@ -8,7 +8,10 @@ import {
 } from "@/components/frontend-panel";
 import { CaseFrontend, hasCaseView } from "@/components/frontend-views";
 import { PanelAccessRecovery } from "@/components/panel-access-recovery";
-import { PageRenderer } from "@/components/render/page-renderer";
+import {
+  PageRenderer,
+  type WorkflowCallResult,
+} from "@/components/render/page-renderer";
 import { useSession } from "@/lib/auth-client";
 import {
   panelAccessState,
@@ -18,6 +21,34 @@ import {
 import type { ResolvedPage } from "@/lib/render/resolve";
 
 type View = PanelView;
+
+const ESPERA_INTENTOS = 40;
+const ESPERA_MS = 1500;
+
+/** Espera el resultado de una corrida consultando la ruta del panel. */
+async function esperarResultado(
+  workflowId: string,
+  executionId: string
+): Promise<WorkflowCallResult> {
+  for (let intento = 0; intento < ESPERA_INTENTOS; intento += 1) {
+    await new Promise((resolve) => setTimeout(resolve, ESPERA_MS));
+    const consulta = await fetch(
+      `/api/frontend/${encodeURIComponent(workflowId)}/resultado?executionId=${encodeURIComponent(executionId)}`,
+      { cache: "no-store" }
+    );
+    const sd = await consulta.json().catch(() => ({}));
+    if (sd.status === "success") {
+      return { ok: true, salida: sd.output };
+    }
+    if (sd.status === "error" || sd.status === "cancelled") {
+      return { ok: false, error: sd.error ?? "El workflow falló." };
+    }
+  }
+  return {
+    ok: false,
+    error: "El workflow sigue corriendo. Volvé a intentar en un rato.",
+  };
+}
 type Rec = {
   collection: string;
   key: string;
@@ -169,6 +200,33 @@ export default function FrontendPage({
     }
   }
 
+  // La página no hace el trabajo: manda los valores al workflow y espera acá
+  // el resultado. La ejecución y sus permisos se deciden en el servidor.
+  async function llamar(
+    values: Record<string, string>
+  ): Promise<WorkflowCallResult> {
+    try {
+      const r = await fetch(
+        `/api/frontend/${encodeURIComponent(workflowId)}/run`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ input: values }),
+        }
+      );
+      const d = await r.json().catch(() => ({}));
+      if (!(r.ok && d.executionId)) {
+        return {
+          ok: false,
+          error: d.error ?? "No se pudo iniciar el workflow.",
+        };
+      }
+      return await esperarResultado(workflowId, String(d.executionId));
+    } catch {
+      return { ok: false, error: "No se pudo llamar al workflow." };
+    }
+  }
+
   async function act(key: string, actionId: string) {
     setActionBusy(`${key}:${actionId}`);
     setMessage("");
@@ -212,6 +270,7 @@ export default function FrontendPage({
             busy={actionBusy ?? (running ? "run" : null)}
             message={message}
             onAction={act}
+            onCall={llamar}
             onRun={run}
             onSubmit={submit}
             plan={render.plan}

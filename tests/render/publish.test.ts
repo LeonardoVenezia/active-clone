@@ -65,17 +65,24 @@ test("sin nodo Frontend no se publica", () => {
   assert.equal(applied.ok, false);
 });
 
-test("una página sin tabla, lista ni formulario no se publica", () => {
+test("una página sin colección se publica igual, con advertencia", () => {
   const page = stockPage();
   const root = page.raiz as { hijos: Record<string, unknown>[] };
-  root.hijos = [{ tipo: "heading", props: { texto: "Sólo un título" } }];
+  root.hijos = [
+    { tipo: "heading", props: { texto: "Sólo un título" } },
+    { tipo: "button", props: { accion: "ejecutar", texto: "Correr" } },
+  ];
   const spec = parsePageSpec(page);
   assert.equal(spec.ok, true);
   if (!spec.ok) {
     return;
   }
   const applied = applyPageSpecToNodes(workflowNodes(), spec.spec);
-  assert.equal(applied.ok, false);
+  assert.equal(applied.ok, true);
+  if (applied.ok) {
+    assert.equal(applied.advertencias.length, 1);
+    assert.match(applied.advertencias[0], /sólo llama al workflow/);
+  }
 });
 
 test("una especificación guardada inválida no se toma como publicada", () => {

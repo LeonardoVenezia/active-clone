@@ -27,6 +27,13 @@ const TONE_CLASS: Record<string, string> = {
   error: "border-error/40 bg-error/10 text-error-foreground",
 };
 
+/** Resultado de llamar al workflow desde la página. */
+export type WorkflowCallResult = {
+  ok: boolean;
+  salida?: unknown;
+  error?: string;
+};
+
 const inputTypeOf = (tipo: FieldDef["type"]) => {
   if (tipo === "numero") {
     return "number";
@@ -39,15 +46,25 @@ function FormBlock({
   etiquetas,
   titulo,
   busy,
+  llamaWorkflow,
   onSubmit,
+  onCall,
 }: {
   campos: FieldDef[];
   etiquetas: { campo: string; etiqueta: string }[];
   titulo?: string;
   busy: boolean;
+  llamaWorkflow: boolean;
   onSubmit?: (values: Record<string, string>) => Promise<boolean>;
+  onCall?: (values: Record<string, string>) => Promise<WorkflowCallResult>;
 }) {
   const [values, setValues] = useState<Record<string, string>>({});
+  const [resultado, setResultado] = useState<WorkflowCallResult | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  let textoBoton = llamaWorkflow ? "Ejecutar" : "Guardar";
+  if (enviando) {
+    textoBoton = "Ejecutando...";
+  }
   if (campos.length === 0) {
     return (
       <section className="rounded-xl border p-5">
@@ -64,6 +81,17 @@ function FormBlock({
       className="space-y-4 rounded-xl border p-5"
       onSubmit={async (event) => {
         event.preventDefault();
+        if (llamaWorkflow) {
+          setEnviando(true);
+          setResultado(null);
+          const result = await onCall?.(values);
+          setResultado(result ?? { ok: false, error: "No se pudo llamar." });
+          setEnviando(false);
+          if (result?.ok) {
+            setValues({});
+          }
+          return;
+        }
         if (await onSubmit?.(values)) {
           setValues({});
         }
@@ -107,11 +135,26 @@ function FormBlock({
       ))}
       <Button
         className="bg-brand text-brand-foreground hover:bg-brand/90"
-        disabled={busy}
+        disabled={busy || enviando}
         type="submit"
       >
-        {busy ? "Enviando..." : "Guardar"}
+        {textoBoton}
       </Button>
+      {resultado && (
+        <div className="space-y-1 rounded-lg border bg-muted/30 p-3 text-sm">
+          <p className="font-medium">
+            {resultado.ok ? "Resultado del workflow" : "El workflow falló"}
+          </p>
+          <pre className="overflow-x-auto whitespace-pre-wrap break-words text-xs">
+            {resultado.ok
+              ? (JSON.stringify(resultado.salida ?? null, null, 2)?.slice(
+                  0,
+                  4000
+                ) ?? "Sin salida.")
+              : (resultado.error ?? "Error desconocido.")}
+          </pre>
+        </div>
+      )}
     </form>
   );
 }
@@ -192,12 +235,14 @@ function Node({
   onSubmit,
   onRun,
   onAction,
+  onCall,
 }: {
   node: ResolvedNode;
   busy: string | null;
   onSubmit?: (values: Record<string, string>) => Promise<boolean>;
   onRun?: () => void;
   onAction?: (key: string, accion: string) => void;
+  onCall?: (values: Record<string, string>) => Promise<WorkflowCallResult>;
 }) {
   switch (node.tipo) {
     case "section":
@@ -212,6 +257,7 @@ function Node({
               key={child.id}
               node={child}
               onAction={onAction}
+              onCall={onCall}
               onRun={onRun}
               onSubmit={onSubmit}
             />
@@ -280,6 +326,8 @@ function Node({
           busy={busy === "form"}
           campos={node.campos}
           etiquetas={node.etiquetas}
+          llamaWorkflow={node.llamaWorkflow}
+          onCall={onCall}
           onSubmit={onSubmit}
           titulo={node.titulo}
         />
@@ -311,6 +359,7 @@ export function PageRenderer({
   onSubmit,
   onRun,
   onAction,
+  onCall,
 }: {
   plan: ResolvedPage;
   busy?: string | null;
@@ -318,6 +367,7 @@ export function PageRenderer({
   onSubmit?: (values: Record<string, string>) => Promise<boolean>;
   onRun?: () => void;
   onAction?: (key: string, accion: string) => void;
+  onCall?: (values: Record<string, string>) => Promise<WorkflowCallResult>;
 }) {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5 px-4 py-8">
@@ -338,6 +388,7 @@ export function PageRenderer({
           key={node.id}
           node={node}
           onAction={onAction}
+          onCall={onCall}
           onRun={onRun}
           onSubmit={onSubmit}
         />

@@ -58,6 +58,8 @@ export type ResolvedNode = { id: string } & (
       titulo?: string;
       campos: FieldDef[];
       etiquetas: ColumnPlan[];
+      /** true = manda los valores al workflow; false = guarda un registro. */
+      llamaWorkflow: boolean;
     }
   | { tipo: "button"; accion: string; texto: string; variante: string }
 );
@@ -225,6 +227,37 @@ function resolveList(
   };
 }
 
+/** Campos declarados en la propia página (formulario que llama al workflow). */
+function inlineFields(value: unknown): FieldDef[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.map((raw) => {
+    const field = raw as {
+      nombre?: unknown;
+      tipo?: unknown;
+      obligatorio?: unknown;
+    };
+    return {
+      name: String(field.nombre ?? ""),
+      type: (field.tipo ?? "texto") as FieldDef["type"],
+      required: field.obligatorio === true,
+    };
+  });
+}
+
+/** Etiquetas de los campos declarados en la página (formulario que llama al workflow). */
+function inlineLabels(value: unknown): ColumnPlan[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.map((raw) => {
+    const field = raw as { nombre?: unknown; etiqueta?: unknown };
+    const campo = String(field.nombre ?? "");
+    return { campo, etiqueta: str(field.etiqueta) ?? campo };
+  });
+}
+
 function resolveForm(
   id: string,
   props: Record<string, unknown>,
@@ -233,6 +266,7 @@ function resolveForm(
 ): ResolvedNode {
   const accion = String(props.accion ?? "");
   const action = acciones.find((a) => a.id === accion);
+  const llamaWorkflow = action?.tipo === "llamar_workflow";
   const coleccion =
     action && action.tipo === "guardar_registro" ? action.coleccion : "";
   const titulo = str(props.titulo);
@@ -241,8 +275,13 @@ function resolveForm(
     tipo: "form",
     accion,
     ...(titulo ? { titulo } : {}),
-    campos: data[coleccion]?.campos ?? [],
-    etiquetas: columnList(props.etiquetas),
+    campos: llamaWorkflow
+      ? inlineFields(props.campos)
+      : (data[coleccion]?.campos ?? []),
+    etiquetas: llamaWorkflow
+      ? inlineLabels(props.campos)
+      : columnList(props.etiquetas),
+    llamaWorkflow,
   };
 }
 

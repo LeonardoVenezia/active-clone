@@ -36,6 +36,7 @@ export type PropSpec =
   | { tipo: "coleccion"; obligatorio?: boolean }
   | { tipo: "accion"; obligatorio?: boolean }
   | { tipo: "accionesDeFila" }
+  | { tipo: "campos"; obligatorio?: boolean }
   | { tipo: "columnas"; obligatorio?: boolean }
   | { tipo: "valorStat"; obligatorio?: boolean };
 
@@ -54,6 +55,7 @@ export type ComponentSpec = {
  */
 export type ActionKind =
   | "ejecutar_workflow"
+  | "llamar_workflow"
   | "guardar_registro"
   | "marcar_campo";
 
@@ -64,6 +66,11 @@ export const ACTION_SPECS: Record<
   ejecutar_workflow: {
     resumen:
       "Ejecuta el workflow dueño de esta página (el mismo botón Ejecutar del panel). Sin parámetros.",
+    props: {},
+  },
+  llamar_workflow: {
+    resumen:
+      "Llama al workflow dueño de la página con los valores del formulario como entrada y muestra el resultado que devuelve. La página no hace nada más: el trabajo lo hace el workflow, con sus integraciones y sus credenciales.",
     props: {},
   },
   guardar_registro: {
@@ -172,11 +179,12 @@ export const COMPONENT_CATALOG: ComponentSpec[] = [
   {
     tipo: "form",
     resumen:
-      "Formulario con los campos definidos de una colección. Requiere la acción guardar_registro.",
+      "Formulario. Con guardar_registro usa los campos definidos de la colección; con llamar_workflow declara sus propios campos (campos) y los manda al workflow.",
     props: {
       accion: { tipo: "accion", obligatorio: true },
       titulo: { tipo: "texto", max: 120 },
       etiquetas: { tipo: "columnas" },
+      campos: { tipo: "campos" },
     },
     hijos: "ninguno",
   },

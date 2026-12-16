@@ -73,6 +73,39 @@ export function stockPage(): Record<string, unknown> {
   };
 }
 
+/** Página que llama al workflow con un payload y muestra el resultado. */
+export function workflowCallPage(): Record<string, unknown> {
+  return {
+    version: 1,
+    titulo: "Consultar precio",
+    acciones: [{ id: "consultar", tipo: "llamar_workflow" }],
+    raiz: {
+      tipo: "page",
+      props: {
+        subtitulo: "La página sólo llama: el trabajo lo hace el workflow",
+      },
+      hijos: [
+        {
+          tipo: "form",
+          props: {
+            accion: "consultar",
+            titulo: "Precio de un producto",
+            campos: [
+              {
+                nombre: "sku",
+                tipo: "texto",
+                etiqueta: "SKU",
+                obligatorio: true,
+              },
+              { nombre: "cantidad", tipo: "numero", etiqueta: "Cantidad" },
+            ],
+          },
+        },
+      ],
+    },
+  };
+}
+
 /** Nodos de un workflow con un nodo Frontend (y otro cualquiera antes). */
 export function workflowNodes(): Record<string, unknown>[] {
   return [

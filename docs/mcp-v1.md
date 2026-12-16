@@ -22,6 +22,23 @@ en rama `feat/mcp-v1`, sin merge y sin producción.
   `/api/frontend/[id]/run|submit|action`. Sin endpoints nuevos de datos y sin
   migraciones. Sin página publicada, el panel genérico sigue igual.
 
+## La página llama al workflow (alcance 16-dic, 16:00)
+
+El backend es el workflow: la página no tiene lógica, sólo llama. En el
+catálogo hay dos acciones para eso:
+
+- `ejecutar_workflow`: botón que corre el workflow sin datos.
+- `llamar_workflow`: el formulario manda sus valores (`campos` declarados en la
+  página, sin pasar por Datos) y la página muestra lo que el workflow devuelve.
+
+Camino completo: formulario → `POST /api/frontend/<id>/run` con `input` →
+ruta de ejecución (que vuelve a validar los datos contra el disparador Manual)
+→ motor → `GET /api/frontend/<id>/resultado?executionId=…` → la página muestra
+la salida. La base la toca el workflow, nunca la página.
+
+Una página que sólo llama no necesita colección: se publica igual, con una
+advertencia, y `/api/datos` la sirve sin panel genérico.
+
 ## Alcance y límites de la v1
 
 - Un workflow entra en el alcance MCP sólo si está asignado a la empresa
@@ -56,6 +73,25 @@ cambiar sus decisiones ni sus respuestas: los errores del disparador conservan
 `missingInput`, `tooLongInput` e `invalidInputFields`. La ruta sigue sin tests
 automáticos (su cobertura es manual), así que conviene un Ejecutar real en
 preview antes de mergear.
+
+## Paso de código adentro del workflow (opinión técnica, 16-dic)
+
+Lo que hay hoy: **Fórmula (JSONata)** en `lib/steps/formula.ts`, aislado por
+diseño (sin IO, sin red, sin funciones propias), con topes de 2.000 caracteres
+de expresión, 256 KB de entrada y 1 s de evaluación. Cubre validar y
+transformar datos con reglas propias. No hay paso de código arbitrario: el
+motor ejecuta funciones TypeScript de la plataforma, y el código generado
+(`/api/workflows/<id>/code`) es exportación, no ejecución de código del usuario.
+
+Recomendación: usar Fórmula como el contrato de validación/transformación y
+exponerla en el catálogo para que los agentes la usen. Si un caso real necesita
+más (bucles, ramas, librerías), agregar un paso `Código` con una función JS en
+`node:vm`: sin `require`, sin `fetch`, sin `process`, entrada y salida JSON,
+1 s de tope, 256 KB. Costo: un paso y sus límites, sin infraestructura nueva.
+Advertencia: `node:vm` no es una frontera de seguridad; sirve mientras el código
+lo escriba la misma empresa dueña de la app (v1), no cuando convivan clientes
+distintos. Antes de eso hay que moverlo a un sandbox real (Vercel Sandbox o
+microVM aparte), que tiene costo por segundo y arranque en frío.
 
 ## Pendiente
 

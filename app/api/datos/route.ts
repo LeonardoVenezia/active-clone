@@ -23,6 +23,7 @@ import { getIntegrationLabels } from "@/plugins/registry";
 // Read-only data for the Frontend page of ONE workflow. Query: workflowId only.
 // Organization and collection both come from the server copy of the workflow
 // (scope + Frontend node config); nothing else in the request can choose them.
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: una sola lectura con sus guards (acceso, panel genérico, página publicada, fuentes)
 export async function GET(request: Request) {
   if (!datosEnabled()) {
     return NextResponse.json({ enabled: false, records: [] });
@@ -42,7 +43,10 @@ export async function GET(request: Request) {
     const view = frontendViewFromNodes(ctx.nodes);
     // Slots declarativos de diseño de la solución (nodo "Solución", servidor).
     const solution = solutionConfigFromNodes(ctx.nodes);
-    if (!view) {
+    // Una página json-render publicada no necesita el panel genérico: puede
+    // vivir sin colección (por ejemplo, una página que sólo llama al workflow).
+    const publishedSpec = pageSpecFromNodes(ctx.nodes);
+    if (!(view || publishedSpec)) {
       return NextResponse.json(
         {
           error:
@@ -51,14 +55,16 @@ export async function GET(request: Request) {
         { status: 404 }
       );
     }
-    const result = await datosList(pgDatosRepo, ctx.organizationId, {
-      collection: view.collection,
-      limit: 50,
-    });
-    if (!result.success) {
+    const result = view
+      ? await datosList(pgDatosRepo, ctx.organizationId, {
+          collection: view.collection,
+          limit: 50,
+        })
+      : null;
+    if (result && !result.success) {
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
-    const fields = view.showForm
+    const fields = view?.showForm
       ? await datosGetFields(pgDatosRepo, ctx.organizationId, view.collection)
       : null;
     const viewWithSlots = solution?.frontend
@@ -70,7 +76,7 @@ export async function GET(request: Request) {
     const sources = await sourcesViewForWorkflow(workflowId, solution);
     // Página json-render publicada (si el workflow tiene una): el panel
     // genérico queda como fallback y no se toca.
-    const spec = pageSpecFromNodes(ctx.nodes);
+    const spec = publishedSpec;
     const render = spec
       ? {
           pagina: spec,
@@ -84,10 +90,10 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         enabled: true,
-        view: viewWithSlots,
+        view: view ? viewWithSlots : null,
         canRun: true,
         fields,
-        records: result.records,
+        records: result?.records ?? [],
         ...(sources ? { sources } : {}),
         ...(render ? { render } : {}),
       },
