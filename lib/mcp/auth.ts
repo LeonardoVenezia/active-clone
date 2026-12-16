@@ -13,7 +13,7 @@ import { apiKeys, members, organizations, users } from "@/lib/db/schema";
  */
 
 export type McpAuth =
-  | { ok: true; userId: string; organizationId: string }
+  | { ok: true; userId: string; organizationId: string; role: string }
   | { ok: false; status: 401 | 403 | 400; error: string };
 
 const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");
@@ -71,6 +71,7 @@ export async function authenticateMcp(request: Request): Promise<McpAuth> {
       id: organizations.id,
       name: organizations.name,
       slug: organizations.slug,
+      role: members.role,
     })
     .from(members)
     .innerJoin(organizations, eq(organizations.id, members.organizationId))
@@ -85,7 +86,12 @@ export async function authenticateMcp(request: Request): Promise<McpAuth> {
   const asked = request.headers.get("x-empresa")?.trim();
   if (!asked) {
     if (memberships.length === 1) {
-      return { ok: true, userId: user.id, organizationId: memberships[0].id };
+      return {
+        ok: true,
+        userId: user.id,
+        organizationId: memberships[0].id,
+        role: memberships[0].role,
+      };
     }
     return {
       ok: false,
@@ -97,5 +103,10 @@ export async function authenticateMcp(request: Request): Promise<McpAuth> {
   if (!match) {
     return { ok: false, status: 403, error: "Esa empresa no es de la cuenta." };
   }
-  return { ok: true, userId: user.id, organizationId: match.id };
+  return {
+    ok: true,
+    userId: user.id,
+    organizationId: match.id,
+    role: match.role,
+  };
 }

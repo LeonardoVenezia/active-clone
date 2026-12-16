@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   }
   const outcome = await handleRpc(
     body,
-    mcpContext(auth.userId, auth.organizationId)
+    mcpContext(auth.userId, auth.organizationId, auth.role)
   );
   if (outcome.kind === "none") {
     return new NextResponse(null, {

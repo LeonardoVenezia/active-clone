@@ -31,7 +31,22 @@ export type WorkflowSummary = {
   actualizado: string;
 };
 
-export type WorkflowDetail = WorkflowSummary & { nodos: unknown[] };
+export type WorkflowDetail = WorkflowSummary & {
+  nodos: unknown[];
+  aristas: unknown[];
+};
+
+/** Pedido de corrida: el workflow tal como está guardado y los datos de entrada. */
+export type RunRequest = {
+  workflowId: string;
+  nodos: unknown[];
+  aristas: unknown[];
+  input: Record<string, unknown>;
+};
+
+export type RunOutcome =
+  | { ok: true; ejecucionId: string }
+  | { ok: false; error: string };
 
 /** Lo que la superficie MCP necesita de los workflows (sin acoplarse a Drizzle). */
 export type WorkflowPort = {
@@ -41,6 +56,8 @@ export type WorkflowPort = {
     id: string,
     nodos: unknown[]
   ): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Arranca una corrida con las mismas reglas que el botón Ejecutar. */
+  ejecutar(request: RunRequest): Promise<RunOutcome>;
 };
 
 export type McpContext = {
@@ -311,6 +328,52 @@ const WORKFLOW_LISTAR_TOOL: McpTool = {
   },
 };
 
+const WORKFLOW_EJECUTAR_TOOL: McpTool = {
+  name: "workflow_ejecutar",
+  title: "Ejecutar un workflow",
+  description:
+    "Inicia una corrida del workflow y devuelve el id de ejecución. Aplica las mismas reglas que el botón Ejecutar: datos del disparador Manual, integraciones conectadas y, si el flujo usa Datos, el contexto de la empresa. No espera a que termine: el resultado se consulta en el historial de la app.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      workflowId: { type: "string" },
+      input: {
+        type: "object",
+        description:
+          "Datos de entrada del disparador Manual (sólo las claves que declara).",
+      },
+    },
+    required: ["workflowId"],
+    additionalProperties: false,
+  },
+  handler: async (args, ctx) => {
+    const id = requireString(args, "workflowId");
+    if (!id.ok) {
+      return fail(id.error);
+    }
+    if (args.input !== undefined && !isRecord(args.input)) {
+      return fail("input tiene que ser un objeto.");
+    }
+    const workflow = await ctx.workflows.obtener(id.value);
+    if (!workflow) {
+      return fail(`No existe el workflow "${id.value}" en esta empresa.`);
+    }
+    const run = await ctx.workflows.ejecutar({
+      workflowId: id.value,
+      nodos: workflow.nodos,
+      aristas: workflow.aristas,
+      input: isRecord(args.input) ? args.input : {},
+    });
+    if (!run.ok) {
+      return fail(run.error);
+    }
+    return ok(
+      { workflowId: id.value, ejecucionId: run.ejecucionId },
+      `Corrida iniciada: ${run.ejecucionId}.`
+    );
+  },
+};
+
 const PAGINA_PUBLICAR_TOOL: McpTool = {
   name: "pagina_publicar",
   title: "Publicar la página de un workflow",
@@ -428,6 +491,7 @@ export const MCP_TOOLS: McpTool[] = [
   DATOS_LISTAR_TOOL,
   DATOS_OBTENER_TOOL,
   WORKFLOW_LISTAR_TOOL,
+  WORKFLOW_EJECUTAR_TOOL,
   PAGINA_PUBLICAR_TOOL,
   PAGINA_LEER_TOOL,
 ];

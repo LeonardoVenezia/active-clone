@@ -134,6 +134,32 @@ test("pagina_publicar avisa si el workflow no existe", async () => {
   assert.match(String(result.texto), /No existe el workflow/);
 });
 
+test("workflow_ejecutar arranca la corrida y devuelve el id", async () => {
+  const workflows = fakeWorkflows();
+  const c = ctx({ workflows });
+  const result = await call(
+    "workflow_ejecutar",
+    { workflowId: WORKFLOW_ID, input: { desde: "mcp" } },
+    c
+  );
+  assert.equal(result.contenido.ok, true);
+  assert.equal(result.contenido.ejecucionId, "exec-1");
+  assert.deepEqual(workflows.corridas, [
+    { workflowId: WORKFLOW_ID, input: { desde: "mcp" } },
+  ]);
+});
+
+test("workflow_ejecutar no arranca nada si el workflow no es de la empresa", async () => {
+  const workflows = fakeWorkflows();
+  const result = await call(
+    "workflow_ejecutar",
+    { workflowId: "wf-ajeno" },
+    ctx({ workflows })
+  );
+  assert.equal(result.contenido.ok, false);
+  assert.equal(workflows.corridas.length, 0);
+});
+
 test("pagina_leer sin página publicada lo dice sin romper", async () => {
   const result = await call("pagina_leer", { workflowId: WORKFLOW_ID });
   assert.equal(result.contenido.ok, true);

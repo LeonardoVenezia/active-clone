@@ -104,7 +104,13 @@ export function fakeWorkflows(
 ) {
   const store = new Map<
     string,
-    { id: string; nombre: string; nodos: unknown[]; actualizado: string }
+    {
+      id: string;
+      nombre: string;
+      nodos: unknown[];
+      aristas: unknown[];
+      actualizado: string;
+    }
   >([
     [
       WORKFLOW_ID,
@@ -112,12 +118,15 @@ export function fakeWorkflows(
         id: WORKFLOW_ID,
         nombre: "Stock bajo",
         nodos: nodes,
+        aristas: [],
         actualizado: "2026-12-16T18:00:00.000Z",
       },
     ],
   ]);
+  const corridas: { workflowId: string; input: Record<string, unknown> }[] = [];
   return {
     store,
+    corridas,
     listar: () =>
       Promise.resolve(
         [...store.values()].map((w) => ({
@@ -129,6 +138,19 @@ export function fakeWorkflows(
     obtener: (id: string) => {
       const found = store.get(id);
       return Promise.resolve(found ? { ...found } : null);
+    },
+    ejecutar: (request: {
+      workflowId: string;
+      input: Record<string, unknown>;
+    }) => {
+      corridas.push({
+        workflowId: request.workflowId,
+        input: request.input,
+      });
+      return Promise.resolve({
+        ok: true as const,
+        ejecucionId: `exec-${corridas.length}`,
+      });
     },
     guardarNodos: (
       id: string,

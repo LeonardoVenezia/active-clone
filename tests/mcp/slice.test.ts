@@ -147,7 +147,18 @@ test("un agente arma el caso chico de punta a punta por MCP", async () => {
     assert.equal(applied.success, true);
   }
 
-  // 7. La página leída de nuevo refleja el cambio, sin tocar nada más.
+  // 7. El agente dispara el workflow desde MCP, sin abrir la app.
+  const corrida = await tool(ctx, "workflow_ejecutar", {
+    workflowId: WORKFLOW_ID,
+    input: { origen: "mcp" },
+  });
+  assert.equal(corrida.contenido.ok, true, corrida.texto);
+  assert.equal(corrida.contenido.ejecucionId, "exec-1");
+  assert.deepEqual(workflows.corridas, [
+    { workflowId: WORKFLOW_ID, input: { origen: "mcp" } },
+  ]);
+
+  // 8. La página leída de nuevo refleja el cambio, sin tocar nada más.
   const leida = await tool(ctx, "pagina_leer", { workflowId: WORKFLOW_ID });
   assert.equal(leida.contenido.publicada, true);
   assert.ok(spec);
