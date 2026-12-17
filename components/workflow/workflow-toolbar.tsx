@@ -566,7 +566,9 @@ function useWorkflowHandlers({
     const asked = manualInputFields(nodes as never);
     if (asked.length) {
       const got = await askRunInput("Datos para ejecutar", asked);
-      if (!got) return;
+      if (!got) {
+        return;
+      }
       runInput = got;
     }
 
@@ -574,8 +576,9 @@ function useWorkflowHandlers({
       startingRunRef.current ||
       store.get(isExecutingAtom) ||
       store.get(isSavingAtom)
-    )
+    ) {
       return;
+    }
     startingRunRef.current = true;
     setIsSaving(true);
     try {
@@ -877,7 +880,9 @@ function useWorkflowActions(state: ReturnType<typeof useWorkflowState>) {
       confirmVariant: "destructive" as const,
       destructive: true,
       onConfirm: async () => {
-        if (!currentWorkflowId) return;
+        if (!currentWorkflowId) {
+          return;
+        }
         try {
           await api.workflow.delete(currentWorkflowId);
           toast.success("Workflow deleted successfully");

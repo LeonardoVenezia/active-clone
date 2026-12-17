@@ -118,9 +118,6 @@ export async function DELETE(
 
     // Delete logs first (if there are any executions)
     if (executionIds.length > 0) {
-      const { workflowExecutionLogs } = await import("@/lib/db/schema");
-      const { inArray } = await import("drizzle-orm");
-
       await db
         .delete(workflowExecutionLogs)
         .where(inArray(workflowExecutionLogs.executionId, executionIds));

@@ -1,7 +1,5 @@
 "use client";
 
-import type { TemplateDiagnostic } from "@/lib/template-diagnostics";
-
 import { useAtom } from "jotai";
 import {
   Check,
@@ -22,6 +20,7 @@ import {
   OUTPUT_DISPLAY_CONFIGS,
   type OutputDisplayConfig,
 } from "@/lib/output-display-configs";
+import type { TemplateDiagnostic } from "@/lib/template-diagnostics";
 import { cn } from "@/lib/utils";
 import { getRelativeTime } from "@/lib/utils/time";
 import {
@@ -437,10 +436,14 @@ function ApprovalActions({
         }
       );
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || "No se pudo enviar la decisión.");
+      if (!r.ok) {
+        throw new Error(d.error || "No se pudo enviar la decisión.");
+      }
       onDecided();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo enviar la decisión.");
+      setError(
+        e instanceof Error ? e.message : "No se pudo enviar la decisión."
+      );
     } finally {
       setBusy("");
     }
@@ -450,11 +453,7 @@ function ApprovalActions({
       <p className="font-medium text-sm">Aprobación pendiente</p>
       <p className="text-muted-foreground text-sm">{message}</p>
       <div className="flex gap-2">
-        <Button
-          disabled={busy !== ""}
-          onClick={() => decide(true)}
-          size="sm"
-        >
+        <Button disabled={busy !== ""} onClick={() => decide(true)} size="sm">
           {busy === "approve" ? "Aprobando…" : "Aprobar"}
         </Button>
         <Button
@@ -496,7 +495,7 @@ function ExecutionLogEntry({
   return (
     <div className="relative flex gap-3" key={log.id}>
       {/* Timeline connector */}
-      <div className="relative -ml-px flex flex-col items-center pt-2">
+      <div className="-ml-px relative flex flex-col items-center pt-2">
         {!isFirst && (
           <div className="absolute bottom-full h-2 w-px bg-border" />
         )}
@@ -533,8 +532,12 @@ function ExecutionLogEntry({
                   {log.nodeName || log.nodeType}
                 </span>
                 {!!log.warnings?.length && (
-                  <span className="shrink-0 text-amber-700 text-xs dark:text-amber-400" title="Avisos no bloqueantes de referencias">
-                    {log.warnings.length} {log.warnings.length === 1 ? "aviso" : "avisos"}
+                  <span
+                    className="shrink-0 text-amber-700 text-xs dark:text-amber-400"
+                    title="Avisos no bloqueantes de referencias"
+                  >
+                    {log.warnings.length}{" "}
+                    {log.warnings.length === 1 ? "aviso" : "avisos"}
                   </span>
                 )}
               </div>
@@ -584,9 +587,9 @@ function ExecutionLogEntry({
                     >
                       {warning.kind === "formula-empty-input" ? (
                         <>
-                          la Entrada de la Fórmula está vacía: corre sin datos
-                          y el resultado puede ser vacío (null). Si la fórmula
-                          no usa datos de entrada, ignorá este aviso.
+                          la Entrada de la Fórmula está vacía: corre sin datos y
+                          el resultado puede ser vacío (null). Si la fórmula no
+                          usa datos de entrada, ignorá este aviso.
                         </>
                       ) : (
                         <>
@@ -631,7 +634,12 @@ function ExecutionLogEntry({
                 </pre>
               </CollapsibleSection>
             )}
-            {!(log.input || log.output || log.error || log.warnings?.length) && (
+            {!(
+              log.input ||
+              log.output ||
+              log.error ||
+              log.warnings?.length
+            ) && (
               <div className="rounded-lg border bg-muted/30 py-4 text-center text-muted-foreground text-xs">
                 No data recorded
               </div>
@@ -707,7 +715,12 @@ export function WorkflowRuns({
         nodeId: string;
         nodeName: string;
         nodeType: string;
-        status: "pending" | "running" | "success" | "error" | "waiting_approval";
+        status:
+          | "pending"
+          | "running"
+          | "success"
+          | "error"
+          | "waiting_approval";
         warnings?: TemplateDiagnostic[] | null;
         input: unknown;
         output: unknown;
@@ -985,13 +998,26 @@ export function WorkflowRuns({
                   </span>
                   {sinPasos && (
                     <span
-                      className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800"
+                      className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-[10px] text-amber-800"
                       title="La corrida termino sin ejecutar ningun paso: el workflow no tiene disparador."
                     >
                       Sin pasos ejecutados
                     </span>
                   )}
-                  {(() => { const o = (execution as { output?: unknown }).output as { skipped?: boolean; message?: string } | null | undefined; return o && typeof o === "object" && o.skipped === true ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800" title={o.message}>Filtro no cumplido: pasos omitidos</span> : null; })()}
+                  {(() => {
+                    const o = (execution as { output?: unknown }).output as
+                      | { skipped?: boolean; message?: string }
+                      | null
+                      | undefined;
+                    return o && typeof o === "object" && o.skipped === true ? (
+                      <span
+                        className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-[10px] text-amber-800"
+                        title={o.message}
+                      >
+                        Filtro no cumplido: pasos omitidos
+                      </span>
+                    ) : null;
+                  })()}
                 </div>
                 <div className="flex items-center gap-2 font-mono text-muted-foreground text-xs">
                   <span>{getRelativeTime(execution.startedAt)}</span>

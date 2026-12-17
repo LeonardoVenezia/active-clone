@@ -42,10 +42,7 @@ test("un workflow vacío es válido", () => {
 });
 
 test("un workflow con pasos y sin disparador sigue siendo inválido", () => {
-  const errors = validateFlow(
-    [actionNode] as never,
-    []
-  );
+  const errors = validateFlow([actionNode] as never, []);
   assert.ok(
     errors.some((e) => e.includes("no trigger node")),
     `esperaba el error de disparador, llegaron: ${errors.join(" | ")}`
@@ -53,9 +50,10 @@ test("un workflow con pasos y sin disparador sigue siendo inválido", () => {
 });
 
 test("con disparador no aparece el error", () => {
-  const errors = validateFlow([triggerNode, actionNode] as never, [
-    { id: "e1", source: "trigger-1", target: "action-1" },
-  ] as never);
+  const errors = validateFlow(
+    [triggerNode, actionNode] as never,
+    [{ id: "e1", source: "trigger-1", target: "action-1" }] as never
+  );
   assert.deepEqual(
     errors.filter((e) => e.includes("no trigger node")),
     []

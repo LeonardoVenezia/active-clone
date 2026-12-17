@@ -18,8 +18,8 @@ import {
   prepareInput,
 } from "@/lib/manual-input";
 import { executeWorkflow } from "@/lib/workflow-executor.workflow";
-import { hasTriggerNode, NO_TRIGGER_ERROR } from "@/lib/workflow-trigger";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
+import { hasTriggerNode, NO_TRIGGER_ERROR } from "@/lib/workflow-trigger";
 
 // biome-ignore lint/nursery/useMaxParams: Background execution requires all workflow context
 async function executeWorkflowBackground(

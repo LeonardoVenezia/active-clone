@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { hasTriggerNode, NO_TRIGGER_ERROR } from "@/lib/workflow-trigger";
 import { canRunWithCompanyVariables } from "@/lib/company/run-policy";
 import { companyVariableKeys } from "@/lib/company-variables";
 import { consoleContext } from "@/lib/console/context";
@@ -13,6 +12,7 @@ import {
   isLeoConsoleFixture,
   leoProductionGrant,
 } from "@/lib/demo/console-scope";
+import { hasTriggerNode, NO_TRIGGER_ERROR } from "@/lib/workflow-trigger";
 
 function allowedOrigin(request: Request) {
   return (
