@@ -32,6 +32,7 @@ import { nanoid } from "nanoid";
 import {
   addNodeAtom,
   autosaveAtom,
+  chatOpenAtom,
   currentWorkflowIdAtom,
   edgesAtom,
   hasUnsavedChangesAtom,
@@ -104,6 +105,8 @@ export function WorkflowCanvas() {
   const setHasUnsavedChanges = useSetAtom(hasUnsavedChangesAtom);
   const triggerAutosave = useSetAtom(autosaveAtom);
   const setActiveTab = useSetAtom(propertiesPanelActiveTabAtom);
+  // Con el chat abierto la tarjeta del lienzo vacío se corre para no quedar tapada.
+  const chatOpen = useAtomValue(chatOpenAtom);
   const rfInstance = useReactFlow();
   const { screenToFlowPosition } = rfInstance;
 
@@ -574,7 +577,10 @@ export function WorkflowCanvas() {
 
       {/* Lienzo vacío: el primer paso se agrega desde acá */}
       {!hasRealNodes && (
-        <div className="pointer-events-none absolute inset-0 z-[4] flex items-center justify-center p-6">
+        <div
+          className="pointer-events-none absolute inset-y-0 right-0 z-[4] flex items-center justify-center p-6"
+          style={{ left: chatOpen ? "min(352px, 85vw)" : 0 }}
+        >
           <div className="pointer-events-auto max-w-sm rounded-xl border border-dashed bg-background/90 p-6 text-center shadow-sm backdrop-blur-sm">
             <p className="font-semibold">Este workflow está vacío</p>
             <p className="mt-1 text-muted-foreground text-sm">
