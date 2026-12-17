@@ -45,6 +45,29 @@ export function nextStepPosition(
   return position;
 }
 
+/**
+ * Primer paso de un workflow vacío: el disparador, marcado como placeholder
+ * para que la persona elija cómo arranca (Manual, Webhook, horario) antes de
+ * ejecutar. Un workflow necesita exactamente un disparador.
+ */
+export function firstTriggerNode(position: {
+  x: number;
+  y: number;
+}): WorkflowNode {
+  return {
+    id: nanoid(),
+    type: "trigger",
+    position,
+    data: {
+      label: "",
+      description: "",
+      type: "trigger",
+      config: { triggerType: "Manual", placeholder: true },
+      status: "idle",
+    },
+  };
+}
+
 /** Paso de acción vacío: la acción se elige después, en Propiedades. */
 export function newActionNode(position: {
   x: number;

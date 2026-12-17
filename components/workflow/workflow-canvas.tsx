@@ -24,7 +24,7 @@ import {
   fitInVisibleArea,
   fitWhenReady,
 } from "@/lib/visible-area";
-import { newActionNode, nextStepPosition } from "@/lib/workflow-step";
+import { firstTriggerNode, nextStepPosition } from "@/lib/workflow-step";
 import "@xyflow/react/dist/style.css";
 
 import { PlayCircle, Plus, Zap } from "lucide-react";
@@ -254,7 +254,7 @@ export function WorkflowCanvas() {
     if (!position) {
       return;
     }
-    const node = newActionNode(position);
+    const node = firstTriggerNode(position);
     addNode(node);
     setSelectedNode(node.id);
     setActiveTab("properties");
@@ -584,8 +584,8 @@ export function WorkflowCanvas() {
           <div className="pointer-events-auto max-w-sm rounded-xl border border-dashed bg-background/90 p-6 text-center shadow-sm backdrop-blur-sm">
             <p className="font-semibold">Este workflow está vacío</p>
             <p className="mt-1 text-muted-foreground text-sm">
-              Agregá tu primer paso, elegí la acción y completá sus datos. El
-              chat es opcional.
+              Agregá tu primer paso, elegí cómo arranca el workflow y completá
+              sus datos. El chat es opcional.
             </p>
             <Button className="mt-4 gap-2" onClick={addFirstStep}>
               <Plus className="size-4" />
