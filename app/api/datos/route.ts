@@ -25,9 +25,6 @@ import { getIntegrationLabels } from "@/plugins/registry";
 // (scope + Frontend node config); nothing else in the request can choose them.
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: una sola lectura con sus guards (acceso, panel genérico, página publicada, fuentes)
 export async function GET(request: Request) {
-  if (!datosEnabled()) {
-    return NextResponse.json({ enabled: false, records: [] });
-  }
   try {
     const workflowId =
       new URL(request.url).searchParams.get("workflowId") || "";
@@ -46,6 +43,12 @@ export async function GET(request: Request) {
     // Una página json-render publicada no necesita el panel genérico: puede
     // vivir sin colección (por ejemplo, una página que sólo llama al workflow).
     const publishedSpec = pageSpecFromNodes(ctx.nodes);
+    // Datos apagado: una página publicada igual se resuelve, porque puede no
+    // tocar colecciones (por ejemplo, una que sólo llama al workflow).
+    const enabled = datosEnabled();
+    if (!enabled && !publishedSpec) {
+      return NextResponse.json({ enabled: false, records: [] });
+    }
     if (!(view || publishedSpec)) {
       return NextResponse.json(
         {
@@ -55,7 +58,7 @@ export async function GET(request: Request) {
         { status: 404 }
       );
     }
-    const result = view
+    const result = enabled && view
       ? await datosList(pgDatosRepo, ctx.organizationId, {
           collection: view.collection,
           limit: 50,
@@ -64,7 +67,7 @@ export async function GET(request: Request) {
     if (result && !result.success) {
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
-    const fields = view?.showForm
+    const fields = enabled && view?.showForm
       ? await datosGetFields(pgDatosRepo, ctx.organizationId, view.collection)
       : null;
     const viewWithSlots = solution?.frontend
@@ -89,8 +92,8 @@ export async function GET(request: Request) {
       : undefined;
     return NextResponse.json(
       {
-        enabled: true,
-        view: view ? viewWithSlots : null,
+        enabled,
+        view: enabled && view ? viewWithSlots : null,
         canRun: true,
         fields,
         records: result?.records ?? [],
