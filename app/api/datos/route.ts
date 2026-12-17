@@ -6,6 +6,8 @@ import { frontendViewFromNodes } from "@/lib/datos/frontend";
 import { pgDatosRepo } from "@/lib/datos/repo";
 import { db } from "@/lib/db";
 import { workflowExecutionLogs, workflowExecutions } from "@/lib/db/schema";
+import { resolvePublishedPage } from "@/lib/render/data";
+import { pageSpecFromNodes } from "@/lib/render/published";
 import {
   integrationFromActionType,
   solutionConfigFromNodes,
@@ -21,10 +23,8 @@ import { getIntegrationLabels } from "@/plugins/registry";
 // Read-only data for the Frontend page of ONE workflow. Query: workflowId only.
 // Organization and collection both come from the server copy of the workflow
 // (scope + Frontend node config); nothing else in the request can choose them.
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: una sola lectura con sus guards (acceso, panel genérico, página publicada, fuentes)
 export async function GET(request: Request) {
-  if (!datosEnabled()) {
-    return NextResponse.json({ enabled: false, records: [] });
-  }
   try {
     const workflowId =
       new URL(request.url).searchParams.get("workflowId") || "";
@@ -40,7 +40,16 @@ export async function GET(request: Request) {
     const view = frontendViewFromNodes(ctx.nodes);
     // Slots declarativos de diseño de la solución (nodo "Solución", servidor).
     const solution = solutionConfigFromNodes(ctx.nodes);
-    if (!view) {
+    // Una página json-render publicada no necesita el panel genérico: puede
+    // vivir sin colección (por ejemplo, una página que sólo llama al workflow).
+    const publishedSpec = pageSpecFromNodes(ctx.nodes);
+    // Datos apagado: una página publicada igual se resuelve, porque puede no
+    // tocar colecciones (por ejemplo, una que sólo llama al workflow).
+    const enabled = datosEnabled();
+    if (!(enabled || publishedSpec)) {
+      return NextResponse.json({ enabled: false, records: [] });
+    }
+    if (!(view || publishedSpec)) {
       return NextResponse.json(
         {
           error:
@@ -49,16 +58,20 @@ export async function GET(request: Request) {
         { status: 404 }
       );
     }
-    const result = await datosList(pgDatosRepo, ctx.organizationId, {
-      collection: view.collection,
-      limit: 50,
-    });
-    if (!result.success) {
+    const result =
+      enabled && view
+        ? await datosList(pgDatosRepo, ctx.organizationId, {
+            collection: view.collection,
+            limit: 50,
+          })
+        : null;
+    if (result && !result.success) {
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
-    const fields = view.showForm
-      ? await datosGetFields(pgDatosRepo, ctx.organizationId, view.collection)
-      : null;
+    const fields =
+      enabled && view?.showForm
+        ? await datosGetFields(pgDatosRepo, ctx.organizationId, view.collection)
+        : null;
     const viewWithSlots = solution?.frontend
       ? { ...view, solution: solution.frontend }
       : view;
@@ -66,14 +79,28 @@ export async function GET(request: Request) {
     // error / al día), derivado de la config y del último run: el panel del
     // cliente nunca muestra un vacío ambiguo como si fuera éxito.
     const sources = await sourcesViewForWorkflow(workflowId, solution);
+    // Página json-render publicada (si el workflow tiene una): el panel
+    // genérico queda como fallback y no se toca.
+    const spec = publishedSpec;
+    const render = spec
+      ? {
+          pagina: spec,
+          plan: await resolvePublishedPage(
+            pgDatosRepo,
+            ctx.organizationId,
+            spec
+          ),
+        }
+      : undefined;
     return NextResponse.json(
       {
-        enabled: true,
-        view: viewWithSlots,
+        enabled,
+        view: enabled && view ? viewWithSlots : null,
         canRun: true,
         fields,
-        records: result.records,
+        records: result?.records ?? [],
         ...(sources ? { sources } : {}),
+        ...(render ? { render } : {}),
       },
       { headers: { "Cache-Control": "no-store" } }
     );

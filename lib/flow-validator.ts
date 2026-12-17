@@ -34,7 +34,7 @@ const SYSTEM_OUTPUTS: OutputsMap = {
   Loop: ["results", "items", "failed", "filtered", "count", "completed", "failedCount", "filteredCount"],
   Approval: ["approved", "note"],
   Fórmula: ["result"],
-  Frontend: ["page", "success"],
+  Frontend: ["page", "success", "datos"],
   Datos: ["record", "found", "records", "count", "success", "creado", "actualizado", "aplicado", "valor", "motivo"],
   "HTTP Request": ["data", "status", "success"],
   "Database Query": ["rows", "count", "success"],
