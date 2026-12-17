@@ -1,5 +1,4 @@
 "use client";
-import { fitInVisibleArea, fitWhenReady } from "@/lib/visible-area";
 
 import {
   ConnectionMode,
@@ -15,13 +14,20 @@ import {
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas } from "@/components/ai-elements/canvas";
+import { ChatPanel } from "@/components/ai-elements/chat-panel";
 import { Connection } from "@/components/ai-elements/connection";
 import { Controls } from "@/components/ai-elements/controls";
-import { ChatPanel } from "@/components/ai-elements/chat-panel";
+import { Button } from "@/components/ui/button";
 import { WorkflowToolbar } from "@/components/workflow/workflow-toolbar";
+import {
+  centerInVisibleArea,
+  fitInVisibleArea,
+  fitWhenReady,
+} from "@/lib/visible-area";
+import { newActionNode, nextStepPosition } from "@/lib/workflow-step";
 import "@xyflow/react/dist/style.css";
 
-import { PlayCircle, Zap } from "lucide-react";
+import { PlayCircle, Plus, Zap } from "lucide-react";
 import { nanoid } from "nanoid";
 import {
   addNodeAtom,
@@ -157,7 +163,12 @@ export function WorkflowCanvas() {
       hadRealNodesRef.current = true;
       // Fit view to center the new node
       setTimeout(() => {
-        fitInVisibleArea(rfInstance, { maxZoom: 0.7, minZoom: 0.5, padding: 0.2, duration: 0 });
+        fitInVisibleArea(rfInstance, {
+          maxZoom: 0.7,
+          minZoom: 0.5,
+          padding: 0.2,
+          duration: 0,
+        });
         viewportInitialized.current = true;
         setIsCanvasReady(true);
       }, 0);
@@ -232,6 +243,30 @@ export function WorkflowCanvas() {
     },
     []
   );
+
+  // Primer paso a mano: el lienzo vacío tiene que ofrecer un "+" visible, no
+  // depender del chat.
+  const addFirstStep = useCallback(() => {
+    const position = nextStepPosition(rfInstance, nodes);
+    if (!position) {
+      return;
+    }
+    const node = newActionNode(position);
+    addNode(node);
+    setSelectedNode(node.id);
+    setActiveTab("properties");
+    setTimeout(
+      () =>
+        centerInVisibleArea(
+          rfInstance,
+          position.x + 96,
+          position.y + 96,
+          Math.max(rfInstance.getZoom(), 0.6),
+          300
+        ),
+      100
+    );
+  }, [addNode, nodes, rfInstance, setActiveTab, setSelectedNode]);
 
   const onConnect: OnConnect = useCallback(
     (connection: XYFlowConnection) => {
@@ -536,6 +571,23 @@ export function WorkflowCanvas() {
           <MiniMap bgColor="var(--sidebar)" nodeStrokeColor="var(--border)" />
         )}
       </Canvas>
+
+      {/* Lienzo vacío: el primer paso se agrega desde acá */}
+      {!hasRealNodes && (
+        <div className="pointer-events-none absolute inset-0 z-[4] flex items-center justify-center p-6">
+          <div className="pointer-events-auto max-w-sm rounded-xl border border-dashed bg-background/90 p-6 text-center shadow-sm backdrop-blur-sm">
+            <p className="font-semibold">Este workflow está vacío</p>
+            <p className="mt-1 text-muted-foreground text-sm">
+              Agregá tu primer paso, elegí la acción y completá sus datos. El
+              chat es opcional.
+            </p>
+            <Button className="mt-4 gap-2" onClick={addFirstStep}>
+              <Plus className="size-4" />
+              Agregá tu primer paso
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* AI Prompt */}
       {currentWorkflowId && <ChatPanel workflowId={currentWorkflowId} />}

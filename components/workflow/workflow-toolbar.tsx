@@ -19,13 +19,9 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import { nanoid } from "nanoid";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { centerInVisibleArea } from "@/lib/visible-area";
-import { manualInputFields } from "@/lib/manual-input";
-import { askRunInput } from "./run-input-dialog";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import {
@@ -38,11 +34,16 @@ import {
 import { api } from "@/lib/api-client";
 import { authClient, useSession } from "@/lib/auth-client";
 import { integrationsAtom } from "@/lib/integrations-store";
+import { manualInputFields } from "@/lib/manual-input";
 import type { IntegrationType } from "@/lib/types/integration";
+import { centerInVisibleArea } from "@/lib/visible-area";
+import { newActionNode, nextStepPosition } from "@/lib/workflow-step";
 import {
   addNodeAtom,
+  canEditWorkflowAtom,
   canRedoAtom,
   canUndoAtom,
+  chatOpenAtom,
   clearWorkflowAtom,
   currentWorkflowIdAtom,
   currentWorkflowNameAtom,
@@ -54,7 +55,6 @@ import {
   isExecutingAtom,
   isGeneratingAtom,
   isSavingAtom,
-  canEditWorkflowAtom,
   isWorkflowOwnerAtom,
   nodesAtom,
   propertiesPanelActiveTabAtom,
@@ -82,6 +82,7 @@ import { MakePublicOverlay } from "../overlays/make-public-overlay";
 import { useOverlay } from "../overlays/overlay-provider";
 import { WorkflowIssuesOverlay } from "../overlays/workflow-issues-overlay";
 import { WorkflowIcon } from "../ui/workflow-icon";
+import { askRunInput } from "./run-input-dialog";
 
 type WorkflowToolbarProps = {
   workflowId?: string;
@@ -424,7 +425,11 @@ async function executeTestWorkflow({
 
     if (!response.ok) {
       const errBody = await response.json().catch(() => null);
-      throw new Error(response.status === 400 && typeof errBody?.error === "string" ? errBody.error : "No se pudo ejecutar el workflow");
+      throw new Error(
+        response.status === 400 && typeof errBody?.error === "string"
+          ? errBody.error
+          : "No se pudo ejecutar el workflow"
+      );
     }
 
     const result = await response.json();
@@ -565,26 +570,39 @@ function useWorkflowHandlers({
       runInput = got;
     }
 
-    if (startingRunRef.current || store.get(isExecutingAtom) || store.get(isSavingAtom)) return;
+    if (
+      startingRunRef.current ||
+      store.get(isExecutingAtom) ||
+      store.get(isSavingAtom)
+    )
+      return;
     startingRunRef.current = true;
     setIsSaving(true);
     try {
       // Execute API reads the saved workflow, so persist this exact canvas first.
       await api.workflow.update(currentWorkflowId, { nodes, edges });
       if (store.get(currentWorkflowIdAtom) !== currentWorkflowId) {
-        toast.error("El workflow cambió mientras se guardaba. Ejecución detenida.");
+        toast.error(
+          "El workflow cambió mientras se guardaba. Ejecución detenida."
+        );
         return;
       }
-      if (JSON.stringify(store.get(nodesAtom)) !== JSON.stringify(nodes) ||
-          JSON.stringify(store.get(edgesAtom)) !== JSON.stringify(edges)) {
-        toast.error("El canvas cambió mientras se guardaba. Ejecutá de nuevo para incluir tus últimos cambios.");
+      if (
+        JSON.stringify(store.get(nodesAtom)) !== JSON.stringify(nodes) ||
+        JSON.stringify(store.get(edgesAtom)) !== JSON.stringify(edges)
+      ) {
+        toast.error(
+          "El canvas cambió mientras se guardaba. Ejecutá de nuevo para incluir tus últimos cambios."
+        );
         return;
       }
       setHasUnsavedChanges(false);
       setIsExecuting(true);
     } catch (error) {
       console.error("Failed to save before run:", error);
-      toast.error("No se pudieron guardar los cambios. No se ejecutó nada. Probá de nuevo.");
+      toast.error(
+        "No se pudieron guardar los cambios. No se ejecutó nada. Probá de nuevo."
+      );
       return;
     } finally {
       setIsSaving(false);
@@ -630,7 +648,11 @@ function useWorkflowHandlers({
 
   const handleExecute = async () => {
     // Guard against concurrent executions
-    if (startingRunRef.current || store.get(isExecutingAtom) || store.get(isSavingAtom)) {
+    if (
+      startingRunRef.current ||
+      store.get(isExecutingAtom) ||
+      store.get(isSavingAtom)
+    ) {
       return;
     }
 
@@ -638,7 +660,8 @@ function useWorkflowHandlers({
       nodes.some(
         (n) =>
           n.data?.type === "trigger" &&
-          (n.data?.config as { placeholder?: boolean } | undefined)?.placeholder === true
+          (n.data?.config as { placeholder?: boolean } | undefined)
+            ?.placeholder === true
       )
     ) {
       toast.error("Elegí cómo arranca el workflow antes de ejecutarlo.");
@@ -1057,6 +1080,36 @@ function useWorkflowActions(state: ReturnType<typeof useWorkflowState>) {
   };
 }
 
+/** "+ Agregar paso" para el lienzo con el chat cerrado. */
+function AddStepButton({
+  state,
+}: {
+  state: ReturnType<typeof useWorkflowState>;
+}) {
+  const rf = useReactFlow();
+  return (
+    <Button
+      className="h-9 gap-2 border px-3 hover:bg-black/5 dark:hover:bg-white/5"
+      onClick={() => {
+        const position = nextStepPosition(rf, state.nodes);
+        if (!position) {
+          return;
+        }
+        const node = newActionNode(position);
+        state.addNode(node);
+        state.setSelectedNodeId(node.id);
+        state.setActiveTab("properties");
+      }}
+      size="sm"
+      title="Agregar paso"
+      variant="secondary"
+    >
+      <Plus className="size-4" />
+      <span>Agregar paso</span>
+    </Button>
+  );
+}
+
 // Toolbar Actions Component - handles add step, undo/redo, save, and run buttons
 function ToolbarActions({
   workflowId,
@@ -1075,7 +1128,6 @@ function ToolbarActions({
   const deleteNode = useSetAtom(deleteNodeAtom);
   const deleteEdge = useSetAtom(deleteEdgeAtom);
   const rf = useReactFlow();
-  const { screenToFlowPosition } = rf;
 
   const selectedNode = nodes.find((node) => node.id === selectedNodeId);
   const selectedEdge = edges.find((edge) => edge.id === selectedEdgeId);
@@ -1111,62 +1163,20 @@ function ToolbarActions({
   };
 
   const handleAddStep = () => {
-    // Get the ReactFlow wrapper (the visible canvas container)
-    const flowWrapper = document.querySelector(".react-flow");
-    if (!flowWrapper) {
+    const position = nextStepPosition(rf, state.nodes);
+    if (!position) {
       return;
     }
-
-    const rect = flowWrapper.getBoundingClientRect();
-    // Calculate center in absolute screen coordinates
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-
-    // Convert to flow coordinates
-    const position = screenToFlowPosition({ x: centerX, y: centerY });
-
-    // Adjust for node dimensions to center it properly
-    // Action node is 192px wide and 192px tall (w-48 h-48 in Tailwind)
-    const nodeWidth = 192;
-    const nodeHeight = 192;
-    position.x -= nodeWidth / 2;
-    position.y -= nodeHeight / 2;
-
-    // Find a free spot: shift right until no node box overlaps
-    const finalPosition = { ...position };
-    let attempts = 0;
-    while (
-      attempts < 30 &&
-      state.nodes.some(
-        (node) =>
-          Math.abs(node.position.x - finalPosition.x) < nodeWidth + 40 &&
-          Math.abs(node.position.y - finalPosition.y) < nodeHeight + 40
-      )
-    ) {
-      finalPosition.x += nodeWidth + 60;
-      attempts += 1;
-    }
-
-    // Create new action node
-    const newNode: WorkflowNode = {
-      id: nanoid(),
-      type: "action",
-      position: finalPosition,
-      data: {
-        label: "",
-        description: "",
-        type: "action",
-        config: {},
-        status: "idle",
-      },
-    };
-
+    const newNode = newActionNode(position);
     state.addNode(newNode);
     state.setSelectedNodeId(newNode.id);
     state.setActiveTab("properties");
-    const cx = finalPosition.x + 96;
-    const cy = finalPosition.y + 96;
-    setTimeout(() => centerInVisibleArea(rf, cx, cy, Math.max(rf.getZoom(), 0.6), 300), 100);
+    const cx = position.x + 96;
+    const cy = position.y + 96;
+    setTimeout(
+      () => centerInVisibleArea(rf, cx, cy, Math.max(rf.getZoom(), 0.6), 300),
+      100
+    );
   };
 
   return (
@@ -1456,7 +1466,10 @@ function RunButtonGroup({
     <Button
       className="border hover:bg-black/5 disabled:opacity-100 dark:hover:bg-white/5 disabled:[&>svg]:text-muted-foreground"
       disabled={
-        state.isExecuting || state.isSaving || state.nodes.length === 0 || state.isGenerating
+        state.isExecuting ||
+        state.isSaving ||
+        state.nodes.length === 0 ||
+        state.isGenerating
       }
       onClick={() => actions.handleExecute()}
       size="icon"
@@ -1651,11 +1664,13 @@ function WorkflowMenuComponent({
 export const WorkflowToolbar = ({ workflowId }: WorkflowToolbarProps) => {
   const state = useWorkflowState();
   const actions = useWorkflowActions(state);
+  // Con el chat cerrado el lienzo muestra su propio menú: nombre, cambio y "+".
+  const chatOpen = useAtomValue(chatOpenAtom);
 
   return (
     <>
       <Panel
-        className="hidden"
+        className={chatOpen ? "hidden" : "flex items-center"}
         position="top-left"
       >
         <div className="flex items-center gap-2">
@@ -1664,6 +1679,7 @@ export const WorkflowToolbar = ({ workflowId }: WorkflowToolbarProps) => {
             state={state}
             workflowId={workflowId}
           />
+          {workflowId && state.canEdit && <AddStepButton state={state} />}
           {workflowId && !state.canEdit && (
             <span className="hidden text-muted-foreground text-xs uppercase lg:inline">
               Read-only
@@ -1686,7 +1702,6 @@ export const WorkflowToolbar = ({ workflowId }: WorkflowToolbarProps) => {
                 onDuplicate={actions.handleDuplicate}
               />
             )}
-
           </div>
         </div>
       </div>
