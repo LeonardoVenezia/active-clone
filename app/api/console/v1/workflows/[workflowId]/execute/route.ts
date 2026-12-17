@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { hasTriggerNode, NO_TRIGGER_ERROR } from "@/lib/workflow-trigger";
 import { canRunWithCompanyVariables } from "@/lib/company/run-policy";
 import { companyVariableKeys } from "@/lib/company-variables";
 import { consoleContext } from "@/lib/console/context";
@@ -157,6 +158,12 @@ export async function POST(
           error:
             "Datos no está disponible para este workflow. No se inició ningún servicio.",
         },
+        { status: 409 }
+      );
+    }
+    if (!hasTriggerNode(w.nodes)) {
+      return NextResponse.json(
+        { error: NO_TRIGGER_ERROR, noTrigger: true },
         { status: 409 }
       );
     }

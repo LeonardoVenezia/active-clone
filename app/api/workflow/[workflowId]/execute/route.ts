@@ -18,6 +18,7 @@ import {
   prepareInput,
 } from "@/lib/manual-input";
 import { executeWorkflow } from "@/lib/workflow-executor.workflow";
+import { hasTriggerNode, NO_TRIGGER_ERROR } from "@/lib/workflow-trigger";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
 
 // biome-ignore lint/nursery/useMaxParams: Background execution requires all workflow context
@@ -203,6 +204,14 @@ export async function POST(
       return NextResponse.json(
         { error: "Workflow contains invalid integration references" },
         { status: 403 }
+      );
+    }
+
+    // Sin disparador no hay corrida posible: se rechaza antes de crear la fila.
+    if (!hasTriggerNode(workflow.nodes)) {
+      return NextResponse.json(
+        { error: NO_TRIGGER_ERROR, noTrigger: true },
+        { status: 400 }
       );
     }
 

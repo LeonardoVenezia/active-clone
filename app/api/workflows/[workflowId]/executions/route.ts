@@ -1,8 +1,12 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { workflowExecutions, workflows } from "@/lib/db/schema";
+import {
+  workflowExecutionLogs,
+  workflowExecutions,
+  workflows,
+} from "@/lib/db/schema";
 
 export async function GET(
   request: Request,
@@ -40,7 +44,29 @@ export async function GET(
       limit: 50,
     });
 
-    return NextResponse.json(executions);
+    // Pasos registrados por corrida: una corrida "exitosa" sin pasos es una
+    // corrida que no ejecutó nada (workflow sin disparador) y no debe leerse
+    // como un éxito.
+    const ids = executions.map((e) => e.id);
+    const conteo = ids.length
+      ? await db
+          .select({
+            executionId: workflowExecutionLogs.executionId,
+          })
+          .from(workflowExecutionLogs)
+          .where(inArray(workflowExecutionLogs.executionId, ids))
+      : [];
+    const pasosPorCorrida = new Map<string, number>();
+    for (const fila of conteo) {
+      pasosPorCorrida.set(
+        fila.executionId,
+        (pasosPorCorrida.get(fila.executionId) ?? 0) + 1
+      );
+    }
+
+    return NextResponse.json(
+      executions.map((e) => ({ ...e, pasos: pasosPorCorrida.get(e.id) ?? 0 }))
+    );
   } catch (error) {
     console.error("Failed to get executions:", error);
     return NextResponse.json(

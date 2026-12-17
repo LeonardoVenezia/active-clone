@@ -56,6 +56,8 @@ type WorkflowExecution = {
   completedAt: Date | null;
   duration: string | null;
   error: string | null;
+  /** Pasos registrados: 0 en una corrida exitosa significa que no ejecuto nada. */
+  pasos?: number;
 };
 
 type WorkflowRunsProps = {
@@ -882,6 +884,8 @@ export function WorkflowRuns({
 
   const getStatusIcon = (status: string) => {
     switch (status) {
+      case "vacia":
+        return <Clock className="h-3 w-3 text-white" />;
       case "success":
         return <Check className="h-3 w-3 text-white" />;
       case "error":
@@ -895,6 +899,8 @@ export function WorkflowRuns({
 
   const getStatusDotClass = (status: string) => {
     switch (status) {
+      case "vacia":
+        return "bg-amber-500";
       case "success":
         return "bg-green-600";
       case "error":
@@ -931,6 +937,9 @@ export function WorkflowRuns({
   return (
     <div className="space-y-3">
       {executions.map((execution, index) => {
+        const sinPasos =
+          execution.status === "success" && execution.pasos === 0;
+        const estadoVisible = sinPasos ? "vacia" : execution.status;
         const isExpanded = expandedRuns.has(execution.id);
         const isSelected = selectedExecutionId === execution.id;
         const executionLogs = (logs[execution.id] || []).sort((a, b) => {
@@ -958,10 +967,10 @@ export function WorkflowRuns({
                 <div
                   className={cn(
                     "flex size-5 items-center justify-center rounded-full border-0",
-                    getStatusDotClass(execution.status)
+                    getStatusDotClass(estadoVisible)
                   )}
                 >
-                  {getStatusIcon(execution.status)}
+                  {getStatusIcon(estadoVisible)}
                 </div>
               </button>
 
@@ -974,6 +983,14 @@ export function WorkflowRuns({
                   <span className="font-semibold text-sm">
                     Run #{executions.length - index}
                   </span>
+                  {sinPasos && (
+                    <span
+                      className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800"
+                      title="La corrida termino sin ejecutar ningun paso: el workflow no tiene disparador."
+                    >
+                      Sin pasos ejecutados
+                    </span>
+                  )}
                   {(() => { const o = (execution as { output?: unknown }).output as { skipped?: boolean; message?: string } | null | undefined; return o && typeof o === "object" && o.skipped === true ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800" title={o.message}>Filtro no cumplido: pasos omitidos</span> : null; })()}
                 </div>
                 <div className="flex items-center gap-2 font-mono text-muted-foreground text-xs">
