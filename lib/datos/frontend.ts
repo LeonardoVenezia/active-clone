@@ -226,6 +226,8 @@ export function authorizeFrontendRun(input: {
   nodes: unknown;
   requestOrigin: string | null;
   urlOrigin: string;
+  /** Especificación json-render publicada, si la hay (página que llama al workflow). */
+  spec?: { acciones: { tipo: string }[] } | null;
 }): FrontendRunDecision {
   if (!input.facts.signedIn || input.facts.anonymous) {
     return { ok: false, status: 401, reason: "Iniciá sesión." };
@@ -238,7 +240,12 @@ export function authorizeFrontendRun(input: {
     return { ok: false, status: 403, reason: "Sin acceso a este workflow." };
   }
   const view = frontendViewFromNodes(input.nodes);
-  if (!view?.showRun) {
+  // Una página json-render puede correr el workflow sin el panel genérico:
+  // alcanza con que declare la acción, y el servidor ya validó el resto.
+  const declaredRun = (input.spec?.acciones ?? []).some(
+    (a) => a.tipo === "ejecutar_workflow" || a.tipo === "llamar_workflow"
+  );
+  if (!(view?.showRun || declaredRun)) {
     return {
       ok: false,
       status: 404,

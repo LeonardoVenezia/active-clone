@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { workflowAccessFacts } from "@/lib/datos/access";
 import { authorizeFrontendRun } from "@/lib/datos/frontend";
+import { pageSpecFromNodes } from "@/lib/render/published";
 import { POST as executeWorkflowRoute } from "../../../workflow/[workflowId]/execute/route";
 
 // Run a workflow from its Frontend page. Dedicated route: it applies the full
@@ -23,6 +24,7 @@ export async function POST(
       nodes,
       requestOrigin: request.headers.get("origin"),
       urlOrigin: new URL(request.url).origin,
+      spec: pageSpecFromNodes(nodes),
     });
     if (!decision.ok) {
       return NextResponse.json(
