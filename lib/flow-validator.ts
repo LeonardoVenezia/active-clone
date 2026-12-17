@@ -141,7 +141,10 @@ export function validateFlow(
   }
 
   const triggers = nodes.filter(isTrigger);
-  if (triggers.length === 0) errors.push("grafo: the workflow has no trigger node");
+  // Un workflow vacío es válido (recién creado, sin pasos todavía). Con nodos
+  // y sin trigger, en cambio, no hay por dónde empezar.
+  if (triggers.length === 0 && nodes.length > 0)
+    errors.push("grafo: the workflow has no trigger node");
   if (triggers.length > 1) errors.push(`grafo: ${triggers.length} trigger nodes; exactly one is required`);
   for (const t of triggers) {
     const tcfg = (t.data?.config ?? {}) as Record<string, unknown>;

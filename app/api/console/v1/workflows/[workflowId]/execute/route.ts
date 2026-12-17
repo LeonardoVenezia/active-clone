@@ -12,6 +12,7 @@ import {
   isLeoConsoleFixture,
   leoProductionGrant,
 } from "@/lib/demo/console-scope";
+import { hasTriggerNode, NO_TRIGGER_ERROR } from "@/lib/workflow-trigger";
 
 function allowedOrigin(request: Request) {
   return (
@@ -157,6 +158,12 @@ export async function POST(
           error:
             "Datos no está disponible para este workflow. No se inició ningún servicio.",
         },
+        { status: 409 }
+      );
+    }
+    if (!hasTriggerNode(w.nodes)) {
+      return NextResponse.json(
+        { error: NO_TRIGGER_ERROR, noTrigger: true },
         { status: 409 }
       );
     }

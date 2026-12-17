@@ -22,6 +22,8 @@ export type WorkflowEdge = Edge;
 export type WorkflowVisibility = "private" | "public";
 
 // Atoms for workflow state (now backed by database)
+/** El chat se puede cerrar: el lienzo tiene que seguir siendo usable sin él. */
+export const chatOpenAtom = atom<boolean>(true);
 export const nodesAtom = atom<WorkflowNode[]>([]);
 export const edgesAtom = atom<WorkflowEdge[]>([]);
 export const selectedNodeAtom = atom<string | null>(null);

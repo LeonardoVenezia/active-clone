@@ -1,7 +1,6 @@
 "use client";
 
 import { useAtomValue, useSetAtom } from "jotai";
-import { nanoid } from "nanoid";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -15,21 +14,8 @@ import {
   nodesAtom,
 } from "@/lib/workflow-store";
 
-// Helper function to create a default trigger node
-function createDefaultTriggerNode() {
-  return {
-    id: nanoid(),
-    type: "trigger" as const,
-    position: { x: 0, y: 0 },
-    data: {
-      label: "",
-      description: "",
-      type: "trigger" as const,
-      config: { triggerType: "Manual", placeholder: true },
-      status: "idle" as const,
-    },
-  };
-}
+/** Nodos iniciales: ninguno. El workflow nace vacío y el lienzo ofrece el primer paso. */
+type InitialNode = import("@/lib/workflow-store").WorkflowNode;
 
 const Home = () => {
   const router = useRouter();
@@ -39,10 +25,10 @@ const Home = () => {
   const setCurrentWorkflowName = useSetAtom(currentWorkflowNameAtom);
   const setHasSidebarBeenShown = useSetAtom(hasSidebarBeenShownAtom);
   const setIsTransitioningFromHomepage = useSetAtom(
-    isTransitioningFromHomepageAtom,
+    isTransitioningFromHomepageAtom
   );
   const hasCreatedWorkflowRef = useRef(false);
-  const [initialNodes, setInitialNodes] = useState<ReturnType<typeof createDefaultTriggerNode>[] | null>(null);
+  const [initialNodes, setInitialNodes] = useState<InitialNode[] | null>(null);
   const currentWorkflowName = useAtomValue(currentWorkflowNameAtom);
 
   // Reset sidebar animation state when on homepage
@@ -63,13 +49,13 @@ const Home = () => {
     }
   }, [session]);
 
-  // Initialize with a ready trigger node so no click is needed to start.
+  // El workflow arranca vacío: el primer paso lo elige la persona (o el chat).
   useEffect(() => {
-    const freshNodes = [createDefaultTriggerNode()];
-    setNodes(freshNodes);
+    const freshNodes: InitialNode[] = [];
+    setNodes(freshNodes as never);
     setInitialNodes(freshNodes);
     setEdges([]);
-    setCurrentWorkflowName("New Workflow");
+    setCurrentWorkflowName("Nuevo workflow");
     hasCreatedWorkflowRef.current = false;
   }, [setNodes, setEdges, setCurrentWorkflowName]);
 
@@ -81,11 +67,11 @@ const Home = () => {
       if (isPending || !initialNodes) {
         return;
       }
-      // The initial snapshot contains only the fresh trigger.
+      // El workflow vacío también se crea: el lienzo le pide el primer paso.
       const realNodes = initialNodes;
 
       // Create once per visit, after the session is ready.
-      if (realNodes.length === 0 || hasCreatedWorkflowRef.current) {
+      if (hasCreatedWorkflowRef.current) {
         return;
       }
       hasCreatedWorkflowRef.current = true;
@@ -95,7 +81,7 @@ const Home = () => {
 
         // Create workflow with all real nodes
         const newWorkflow = await api.workflow.create({
-          name: "Untitled Workflow",
+          name: "Nuevo workflow",
           description: "",
           nodes: realNodes,
           edges: [],
