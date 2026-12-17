@@ -38,7 +38,13 @@ async function esperarResultado(
     );
     const sd = await consulta.json().catch(() => ({}));
     if (sd.status === "success") {
-      return { ok: true, salida: sd.output };
+      // El nodo Frontend devuelve donde vive la pagina y lo que la pagina
+      // muestra; aca interesa lo segundo.
+      const salida =
+        sd.output && typeof sd.output === "object" && "datos" in sd.output
+          ? (sd.output as { datos: unknown }).datos
+          : sd.output;
+      return { ok: true, salida };
     }
     if (sd.status === "error" || sd.status === "cancelled") {
       return { ok: false, error: sd.error ?? "El workflow falló." };
