@@ -11,7 +11,7 @@ import {
   RENDER_SPEC_KEY,
 } from "../../lib/render/published";
 import { parsePageSpec } from "../../lib/render/spec";
-import { stockPage, workflowNodes } from "./fixture";
+import { stockPage, workflowCallPage, workflowNodes } from "./fixture";
 
 const parsed = () => {
   const result = parsePageSpec(stockPage());
@@ -34,6 +34,19 @@ test("la config derivada es la que ya entiende el panel", () => {
   assert.equal(config.actions, "reponer=Reponer,descartar=Descartar");
   assert.deepEqual(advertencias, []);
   assert.ok(JSON.parse(config[RENDER_SPEC_KEY]).raiz);
+});
+
+test("una página que llama al workflow habilita la corrida", () => {
+  const spec = parsePageSpec(workflowCallPage());
+  assert.equal(spec.ok, true);
+  if (!spec.ok) {
+    return;
+  }
+  const { config } = deriveFrontendConfig(spec.spec);
+  // showRun es lo que autoriza /api/frontend/<id>/run: sin esto la página no podría llamar.
+  assert.equal(config.showRun, "true");
+  assert.equal(config.showForm, "true");
+  assert.equal(config.collection, "");
 });
 
 test("publicar y leer la página da la misma especificación", () => {

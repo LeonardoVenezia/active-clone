@@ -110,7 +110,9 @@ export function deriveFrontendConfig(spec: PageSpec): DerivedConfig {
   const config: Record<string, string> = {
     title: spec.titulo,
     collection,
-    showRun: spec.acciones.some((a) => a.tipo === "ejecutar_workflow")
+    showRun: spec.acciones.some(
+      (a) => a.tipo === "ejecutar_workflow" || a.tipo === "llamar_workflow"
+    )
       ? "true"
       : "false",
     showForm: form ? "true" : "false",
