@@ -105,7 +105,7 @@
         "components/workflow/workflow-runs.tsx",
         "components/workflow/workflow-toolbar.tsx",
         "components/workflow/workflow-canvas.tsx",
-        "app/api/console/v1/workflows/[workflowId]/execute/route.ts"
+        "app/api/console/v1/workflows/*/execute/route.ts"
       ],
       "linter": {
         "rules": {
