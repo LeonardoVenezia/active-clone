@@ -10,9 +10,9 @@ en rama `feat/mcp-v1`, sin merge y sin producción.
   (`Authorization: Bearer wfb_...`, las mismas de `/api/api-keys`). La empresa
   sale de la membresía del usuario, nunca del cuerpo; con más de una se elige
   con el header `X-empresa` (id o slug).
-- **Nueve herramientas**: `catalogo_componentes`, `datos_definir_campos`,
+- **Diez herramientas**: `catalogo_componentes`, `datos_definir_campos`,
   `datos_guardar`, `datos_listar`, `datos_obtener`, `workflow_listar`,
-  `workflow_ejecutar`, `pagina_publicar`, `pagina_leer`.
+  `workflow_ejecutar`, `workflow_historial`, `pagina_publicar`, `pagina_leer`.
 - **json-render**: catálogo cerrado de 11 componentes y 3 acciones
   (`lib/render/catalog.ts`), validador con errores por ruta
   (`lib/render/spec.ts`), plan resuelto (`lib/render/resolve.ts`), renderer
@@ -52,6 +52,22 @@ advertencia, y `/api/datos` la sirve sin panel genérico.
 - Nombres y descripciones de las herramientas en español, igual que el resto
   del vocabulario del producto. Pasarlas a inglés es cosmético.
 - Sin `GET` (no hay stream) ni sesiones: cada POST es independiente.
+
+## Historial de corridas (17-dic)
+
+`workflow_historial` cierra el ciclo del agente: después de `workflow_ejecutar`
+puede leer cómo terminó sin abrir la app. Devuelve poco por defecto, porque un
+workflow con meses de corridas no puede volcar todo en una respuesta.
+
+- Lista: las últimas corridas (10 por defecto, `limite` de 1 a 50), de la más
+  nueva a la más vieja, con `total` (cuántas hay), `devueltas` y `limite`. Cada
+  corrida trae estado, inicio, fin, duración, entrada, salida y error; los
+  payloads de más de 2.000 caracteres se recortan con la marca `(recortado)`.
+- Detalle: con `ejecucionId` devuelve esa corrida y sus pasos (nodo, tipo,
+  estado, duración, error), hasta 50, con `totalPasos` aparte.
+- Alcance: el workflow tiene que estar asignado a la empresa, igual que el
+  resto de las herramientas; una ejecución de otro workflow se rechaza aunque
+  el id exista.
 
 ## Ejecución: qué se compartió y qué no
 
@@ -100,7 +116,5 @@ microVM aparte), que tiene costo por segundo y arranque en frío.
   tiene scope `workflow`. Los tests corren en local con
   `pnpm exec tsx --test tests/render/*.test.ts tests/mcp/*.test.ts`. Con un
   token con scope, la línea entra sola.
-- `workflow_historial` (leer ejecuciones y logs desde MCP) para cerrar el ciclo
-  del agente sin abrir la app.
 - Alcance de claves (lectura / escritura / ejecución) y claves por empresa.
 - Página con datos en vivo sin polling de 5 s.

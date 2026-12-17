@@ -157,9 +157,79 @@ export function fakeWorkflows(
     ],
   ]);
   const corridas: { workflowId: string; input: Record<string, unknown> }[] = [];
+  // Historial de mentira: dos corridas del workflow del fixture, con sus pasos,
+  // para probar el contrato de workflow_historial sin base.
+  const ejecuciones = [
+    {
+      ejecucionId: "exec-2",
+      estado: "error",
+      inicio: "2026-12-17T13:10:00.000Z",
+      fin: "2026-12-17T13:10:01.000Z",
+      duracionMs: 1000,
+      entrada: { sku: "QA-002" },
+      salida: null,
+      error: "Fallo el paso Calcular.",
+    },
+    {
+      ejecucionId: "exec-1",
+      estado: "success",
+      inicio: "2026-12-17T13:00:00.000Z",
+      fin: "2026-12-17T13:00:02.000Z",
+      duracionMs: 2100,
+      entrada: { sku: "QA-001" },
+      salida: { sello: "qa-mcp-17dic" },
+      error: null,
+    },
+  ];
+  const pasos = [
+    {
+      ejecucionId: "exec-1",
+      nodo: "Inicio",
+      tipo: "trigger",
+      estado: "success",
+      inicio: "2026-12-17T13:00:00.100Z",
+      duracionMs: 10,
+      error: null,
+    },
+    {
+      ejecucionId: "exec-1",
+      nodo: "Calcular",
+      tipo: "Formula",
+      estado: "success",
+      inicio: "2026-12-17T13:00:00.500Z",
+      duracionMs: 20,
+      error: null,
+    },
+  ];
+  const historialLlamadas: { workflowId: string; limite: number }[] = [];
   return {
     store,
     corridas,
+    ejecuciones,
+    historialLlamadas,
+    historial: (request: { workflowId: string; limite: number }) => {
+      historialLlamadas.push(request);
+      const delWorkflow = request.workflowId === WORKFLOW_ID ? ejecuciones : [];
+      return Promise.resolve({
+        total: delWorkflow.length,
+        ejecuciones: delWorkflow.slice(0, request.limite),
+      });
+    },
+    ejecucion: (workflowId: string, ejecucionId: string) => {
+      if (workflowId !== WORKFLOW_ID) {
+        return Promise.resolve(null);
+      }
+      const encontrada = ejecuciones.find((e) => e.ejecucionId === ejecucionId);
+      if (!encontrada) {
+        return Promise.resolve(null);
+      }
+      const suyos = pasos.filter((p) => p.ejecucionId === ejecucionId);
+      return Promise.resolve({
+        ejecucion: encontrada,
+        pasos: suyos.map(({ ejecucionId: _id, ...paso }) => paso),
+        totalPasos: suyos.length,
+      });
+    },
     listar: () =>
       Promise.resolve(
         [...store.values()].map((w) => ({

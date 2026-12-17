@@ -48,6 +48,39 @@ export type RunOutcome =
   | { ok: true; ejecucionId: string }
   | { ok: false; error: string };
 
+/** Una corrida tal como la lee un agente: poco por defecto, sin logs. */
+export type ExecutionSummary = {
+  ejecucionId: string;
+  estado: string;
+  inicio: string;
+  fin: string | null;
+  duracionMs: number | null;
+  entrada: unknown;
+  salida: unknown;
+  error: string | null;
+};
+
+/** Un paso de una corrida, sin sus payloads. */
+export type ExecutionStep = {
+  nodo: string;
+  tipo: string;
+  estado: string;
+  inicio: string;
+  duracionMs: number | null;
+  error: string | null;
+};
+
+export type HistoryPage = {
+  total: number;
+  ejecuciones: ExecutionSummary[];
+};
+
+export type ExecutionDetail = {
+  ejecucion: ExecutionSummary;
+  pasos: ExecutionStep[];
+  totalPasos: number;
+};
+
 /** Lo que la superficie MCP necesita de los workflows (sin acoplarse a Drizzle). */
 export type WorkflowPort = {
   listar(): Promise<WorkflowSummary[]>;
@@ -58,6 +91,16 @@ export type WorkflowPort = {
   ): Promise<{ ok: true } | { ok: false; error: string }>;
   /** Arranca una corrida con las mismas reglas que el botón Ejecutar. */
   ejecutar(request: RunRequest): Promise<RunOutcome>;
+  /** Últimas corridas del workflow, de la más nueva a la más vieja. */
+  historial(request: {
+    workflowId: string;
+    limite: number;
+  }): Promise<HistoryPage>;
+  /** Una corrida con el detalle de sus pasos; null si no es de este workflow. */
+  ejecucion(
+    workflowId: string,
+    ejecucionId: string
+  ): Promise<ExecutionDetail | null>;
 };
 
 export type McpContext = {
@@ -115,6 +158,39 @@ const requireString = (
     return { ok: false, error: `Falta "${key}" (texto).` };
   }
   return { ok: true, value: value.trim() };
+};
+
+const HISTORIAL_DEFAULT = 10;
+const HISTORIAL_MAX = 50;
+const PAYLOAD_MAX = 2000;
+
+const requireNumber = (
+  args: Record<string, unknown>,
+  key: string
+): { ok: true; value: number } | { ok: false; error: string } => {
+  const value = args[key];
+  if (typeof value !== "number" || !Number.isInteger(value)) {
+    return { ok: false, error: `"${key}" tiene que ser un número entero.` };
+  }
+  if (value < 1 || value > HISTORIAL_MAX) {
+    return {
+      ok: false,
+      error: `"${key}" va de 1 a ${HISTORIAL_MAX}.`,
+    };
+  }
+  return { ok: true, value };
+};
+
+/** Un payload largo se recorta: el agente pide el detalle si lo necesita. */
+const recortar = (valor: unknown): unknown => {
+  if (valor === undefined || valor === null) {
+    return null;
+  }
+  const texto = JSON.stringify(valor);
+  if (texto.length <= PAYLOAD_MAX) {
+    return valor;
+  }
+  return `${texto.slice(0, PAYLOAD_MAX)}…(recortado)`;
 };
 
 const datosOff = (ctx: McpContext): McpToolResult | null =>
@@ -484,6 +560,120 @@ const PAGINA_LEER_TOOL: McpTool = {
   },
 };
 
+/** Detalle de una corrida: la ejecución y sus pasos, sin payloads por paso. */
+async function historialDetalle(
+  ctx: McpContext,
+  workflowId: string,
+  ejecucionId: string
+): Promise<McpToolResult> {
+  const detalle = await ctx.workflows.ejecucion(workflowId, ejecucionId);
+  if (!detalle) {
+    return fail(`No existe la ejecución "${ejecucionId}" en ese workflow.`);
+  }
+  const fallidos = detalle.pasos.filter((p) => p.estado === "error");
+  const pasos =
+    detalle.totalPasos === detalle.pasos.length
+      ? `${detalle.pasos.length} paso(s): ${detalle.pasos.map((p) => `${p.nodo} ${p.estado}`).join(", ")}.`
+      : `${detalle.totalPasos} pasos; muestro ${detalle.pasos.length}.`;
+  return ok(
+    {
+      workflowId,
+      ejecucion: detalle.ejecucion,
+      pasos: detalle.pasos,
+      totalPasos: detalle.totalPasos,
+    },
+    [
+      `${ejecucionId}: ${detalle.ejecucion.estado} (${detalle.ejecucion.duracionMs ?? "?"} ms).`,
+      pasos,
+      fallidos.length
+        ? `Falló: ${fallidos.map((p) => `${p.nodo}: ${p.error ?? "sin mensaje"}`).join("; ")}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" ")
+  );
+}
+
+/** Lista corta: las últimas corridas, con el total aparte. */
+async function historialLista(
+  ctx: McpContext,
+  workflowId: string,
+  limite: number
+): Promise<McpToolResult> {
+  const pagina = await ctx.workflows.historial({ workflowId, limite });
+  const ejecuciones = pagina.ejecuciones.map((e) => ({
+    ...e,
+    entrada: recortar(e.entrada),
+    salida: recortar(e.salida),
+  }));
+  return ok(
+    {
+      workflowId,
+      total: pagina.total,
+      devueltas: ejecuciones.length,
+      limite,
+      ejecuciones,
+    },
+    pagina.total === 0
+      ? "Ese workflow todavía no tiene corridas."
+      : `${pagina.total} corrida(s) en total; devuelvo las últimas ${ejecuciones.length}: ${ejecuciones
+          .map((e) => `${e.ejecucionId} ${e.estado}`)
+          .join(", ")}.`
+  );
+}
+
+const WORKFLOW_HISTORIAL_TOOL: McpTool = {
+  name: "workflow_historial",
+  title: "Historial de corridas de un workflow",
+  description: `Devuelve las últimas corridas de un workflow (por defecto ${HISTORIAL_DEFAULT}, máximo ${HISTORIAL_MAX}) y cuántas hay en total, de la más nueva a la más vieja. Con ejecucionId devuelve esa corrida con el detalle de sus pasos. Sirve para cerrar el ciclo después de workflow_ejecutar sin abrir la app.`,
+  inputSchema: {
+    type: "object",
+    properties: {
+      workflowId: { type: "string" },
+      ejecucionId: {
+        type: "string",
+        description:
+          "Si viene, devuelve esa corrida con sus pasos en vez de la lista.",
+      },
+      limite: {
+        type: "integer",
+        minimum: 1,
+        maximum: HISTORIAL_MAX,
+        default: HISTORIAL_DEFAULT,
+        description: `Cuántas corridas devolver (por defecto ${HISTORIAL_DEFAULT}).`,
+      },
+    },
+    required: ["workflowId"],
+    additionalProperties: false,
+  },
+  handler: async (args, ctx) => {
+    const id = requireString(args, "workflowId");
+    if (!id.ok) {
+      return fail(id.error);
+    }
+    const ejecucionId =
+      typeof args.ejecucionId === "string" ? args.ejecucionId.trim() : "";
+    if (args.ejecucionId !== undefined && !ejecucionId) {
+      return fail('"ejecucionId" tiene que ser texto.');
+    }
+    let limite = HISTORIAL_DEFAULT;
+    if (args.limite !== undefined) {
+      const pedido = requireNumber(args, "limite");
+      if (!pedido.ok) {
+        return fail(pedido.error);
+      }
+      limite = pedido.value;
+    }
+    const workflow = await ctx.workflows.obtener(id.value);
+    if (!workflow) {
+      return fail(`No existe el workflow "${id.value}" en esta empresa.`);
+    }
+    return ejecucionId
+      ? historialDetalle(ctx, id.value, ejecucionId)
+      : historialLista(ctx, id.value, limite);
+  },
+};
+
 export const MCP_TOOLS: McpTool[] = [
   CATALOGO_TOOL,
   DATOS_DEFINIR_TOOL,
@@ -492,6 +682,7 @@ export const MCP_TOOLS: McpTool[] = [
   DATOS_OBTENER_TOOL,
   WORKFLOW_LISTAR_TOOL,
   WORKFLOW_EJECUTAR_TOOL,
+  WORKFLOW_HISTORIAL_TOOL,
   PAGINA_PUBLICAR_TOOL,
   PAGINA_LEER_TOOL,
 ];

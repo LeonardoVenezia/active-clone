@@ -165,3 +165,71 @@ test("pagina_leer sin página publicada lo dice sin romper", async () => {
   assert.equal(result.contenido.ok, true);
   assert.equal(result.contenido.publicada, false);
 });
+
+test("workflow_historial devuelve las últimas corridas con un límite chico por defecto", async () => {
+  const workflows = fakeWorkflows();
+  const result = await call(
+    "workflow_historial",
+    { workflowId: WORKFLOW_ID },
+    ctx({ workflows })
+  );
+  assert.equal(result.contenido.ok, true);
+  assert.equal(result.contenido.total, 2);
+  assert.equal(result.contenido.devueltas, 2);
+  assert.equal(result.contenido.limite, 10);
+  assert.equal(workflows.historialLlamadas[0].limite, 10);
+  assert.match(result.texto, /2 corrida\(s\) en total/);
+});
+
+test("workflow_historial respeta el límite que pide el agente", async () => {
+  const workflows = fakeWorkflows();
+  const result = await call(
+    "workflow_historial",
+    { workflowId: WORKFLOW_ID, limite: 1 },
+    ctx({ workflows })
+  );
+  assert.equal(result.contenido.ok, true);
+  assert.equal(result.contenido.total, 2);
+  assert.equal(result.contenido.devueltas, 1);
+  assert.equal(workflows.historialLlamadas[0].limite, 1);
+});
+
+test("workflow_historial rechaza un límite fuera de rango", async () => {
+  for (const limite of [0, 51, 1.5]) {
+    const result = await call("workflow_historial", {
+      workflowId: WORKFLOW_ID,
+      limite,
+    });
+    assert.equal(result.contenido.ok, false, `limite ${limite}`);
+    assert.match(String(result.texto), /va de 1 a 50|entero/);
+  }
+});
+
+test("workflow_historial con ejecucionId devuelve los pasos de esa corrida", async () => {
+  const result = await call("workflow_historial", {
+    workflowId: WORKFLOW_ID,
+    ejecucionId: "exec-1",
+  });
+  assert.equal(result.contenido.ok, true);
+  const ejecucion = result.contenido.ejecucion as { estado: string };
+  assert.equal(ejecucion.estado, "success");
+  const pasos = result.contenido.pasos as { nodo: string }[];
+  assert.equal(pasos.length, 2);
+  assert.equal(result.contenido.totalPasos, 2);
+  assert.match(result.texto, /Inicio success, Calcular success/);
+});
+
+test("workflow_historial avisa cuando la ejecución no es de ese workflow", async () => {
+  const result = await call("workflow_historial", {
+    workflowId: WORKFLOW_ID,
+    ejecucionId: "exec-otra",
+  });
+  assert.equal(result.contenido.ok, false);
+  assert.match(String(result.texto), /No existe la ejecución/);
+});
+
+test("workflow_historial avisa cuando el workflow no es de la empresa", async () => {
+  const result = await call("workflow_historial", { workflowId: "wf-ajeno" });
+  assert.equal(result.contenido.ok, false);
+  assert.match(String(result.texto), /No existe el workflow/);
+});

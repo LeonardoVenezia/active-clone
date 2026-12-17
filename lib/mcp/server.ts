@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import { canRunWithCompanyVariables } from "@/lib/company/run-policy";
 import { companyVariableKeys } from "@/lib/company-variables";
 import { managementWorkflowScopes } from "@/lib/console/schema";
@@ -9,7 +9,12 @@ import { canDefineDatosFields } from "@/lib/datos/frontend";
 import { pgDatosRepo } from "@/lib/datos/repo";
 import { db } from "@/lib/db";
 import { validateWorkflowIntegrations } from "@/lib/db/integrations";
-import { type Workflow, workflows } from "@/lib/db/schema";
+import {
+  type Workflow,
+  workflowExecutionLogs,
+  workflowExecutions,
+  workflows,
+} from "@/lib/db/schema";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
 import {
   needsDatosContext,
@@ -17,6 +22,10 @@ import {
   startWorkflowRun,
 } from "@/lib/workflows/start-run";
 import type {
+  ExecutionDetail,
+  ExecutionStep,
+  ExecutionSummary,
+  HistoryPage,
   McpContext,
   RunOutcome,
   RunRequest,
@@ -36,6 +45,13 @@ import type {
  */
 
 const LIST_LIMIT = 100;
+/** Pasos que se devuelven por corrida; el total va aparte. */
+const PASOS_LIMIT = 50;
+
+const ms = (duration: string | null): number | null => {
+  const value = Number(duration);
+  return Number.isFinite(value) ? value : null;
+};
 
 async function scopedWorkflow(workflowId: string, organizationId: string) {
   const [row] = await db
@@ -169,6 +185,116 @@ export function mcpContext(
           .set({ nodes: nodos as Workflow["nodes"], updatedAt: new Date() })
           .where(eq(workflows.id, id));
         return { ok: true as const };
+      },
+      async historial(request: {
+        workflowId: string;
+        limite: number;
+      }): Promise<HistoryPage> {
+        const row = await scopedWorkflow(request.workflowId, organizationId);
+        if (!row) {
+          return { total: 0, ejecuciones: [] };
+        }
+        const [total] = await db
+          .select({ n: count() })
+          .from(workflowExecutions)
+          .where(eq(workflowExecutions.workflowId, row.id));
+        const rows = await db
+          .select({
+            id: workflowExecutions.id,
+            status: workflowExecutions.status,
+            input: workflowExecutions.input,
+            output: workflowExecutions.output,
+            error: workflowExecutions.error,
+            startedAt: workflowExecutions.startedAt,
+            completedAt: workflowExecutions.completedAt,
+            duration: workflowExecutions.duration,
+          })
+          .from(workflowExecutions)
+          .where(eq(workflowExecutions.workflowId, row.id))
+          .orderBy(desc(workflowExecutions.startedAt))
+          .limit(request.limite);
+        return {
+          total: Number(total?.n ?? 0),
+          ejecuciones: rows.map((r) => ({
+            ejecucionId: r.id,
+            estado: r.status,
+            inicio: r.startedAt.toISOString(),
+            fin: r.completedAt ? r.completedAt.toISOString() : null,
+            duracionMs: ms(r.duration),
+            entrada: r.input,
+            salida: r.output,
+            error: r.error,
+          })),
+        };
+      },
+      async ejecucion(
+        workflowId: string,
+        ejecucionId: string
+      ): Promise<ExecutionDetail | null> {
+        const row = await scopedWorkflow(workflowId, organizationId);
+        if (!row) {
+          return null;
+        }
+        const [execution] = await db
+          .select({
+            id: workflowExecutions.id,
+            status: workflowExecutions.status,
+            input: workflowExecutions.input,
+            output: workflowExecutions.output,
+            error: workflowExecutions.error,
+            startedAt: workflowExecutions.startedAt,
+            completedAt: workflowExecutions.completedAt,
+            duration: workflowExecutions.duration,
+          })
+          .from(workflowExecutions)
+          .where(
+            and(
+              eq(workflowExecutions.id, ejecucionId),
+              eq(workflowExecutions.workflowId, row.id)
+            )
+          )
+          .limit(1);
+        if (!execution) {
+          return null;
+        }
+        const [totalPasos] = await db
+          .select({ n: count() })
+          .from(workflowExecutionLogs)
+          .where(eq(workflowExecutionLogs.executionId, execution.id));
+        const logs = await db
+          .select({
+            nodo: workflowExecutionLogs.nodeName,
+            tipo: workflowExecutionLogs.nodeType,
+            estado: workflowExecutionLogs.status,
+            inicio: workflowExecutionLogs.timestamp,
+            duration: workflowExecutionLogs.duration,
+            error: workflowExecutionLogs.error,
+          })
+          .from(workflowExecutionLogs)
+          .where(eq(workflowExecutionLogs.executionId, execution.id))
+          .orderBy(workflowExecutionLogs.timestamp)
+          .limit(PASOS_LIMIT);
+        const pasos: ExecutionStep[] = logs.map((l) => ({
+          nodo: l.nodo,
+          tipo: l.tipo,
+          estado: l.estado,
+          inicio: l.inicio.toISOString(),
+          duracionMs: ms(l.duration),
+          error: l.error,
+        }));
+        const ejecucion: ExecutionSummary = {
+          ejecucionId: execution.id,
+          estado: execution.status,
+          inicio: execution.startedAt.toISOString(),
+          fin: execution.completedAt
+            ? execution.completedAt.toISOString()
+            : null,
+          duracionMs: ms(execution.duration),
+          entrada: execution.input,
+          salida: execution.output,
+          error: execution.error,
+        };
+        return { ejecucion, pasos, totalPasos: Number(totalPasos?.n ?? 0) };
       },
       async ejecutar(request: RunRequest): Promise<RunOutcome> {
         const row = await scopedWorkflow(request.workflowId, organizationId);
