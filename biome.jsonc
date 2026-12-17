@@ -49,8 +49,7 @@
           }
         }
       }
-    }
-    ,
+    },
     {
       // lib/flow-validator.ts es el validador de flujos que usa el armador por
       // agente: 700+ lineas densas, con deuda de lint y de formato anterior a
@@ -94,8 +93,7 @@
           }
         }
       }
-    }
-    ,
+    },
     {
       // Misma razón que lib/flow-validator.ts: archivos que este paso tuvo que
       // tocar y que arrastran deuda anterior. Lo mecánico (orden de imports,
