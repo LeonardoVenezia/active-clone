@@ -16,7 +16,7 @@ export async function frontendStep(input: FrontendInput) {
   "use step";
 
   const { _context, input: datos } = input;
-  return withStepLogging(
+  const resultado = await withStepLogging(
     { _context } as FrontendInput,
     async () => ({
       success: true as const,
@@ -24,5 +24,6 @@ export async function frontendStep(input: FrontendInput) {
       datos: datos ?? null,
     })
   );
+  return resultado;
 }
 frontendStep.maxRetries = 0;

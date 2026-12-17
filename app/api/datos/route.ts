@@ -46,7 +46,7 @@ export async function GET(request: Request) {
     // Datos apagado: una página publicada igual se resuelve, porque puede no
     // tocar colecciones (por ejemplo, una que sólo llama al workflow).
     const enabled = datosEnabled();
-    if (!enabled && !publishedSpec) {
+    if (!(enabled || publishedSpec)) {
       return NextResponse.json({ enabled: false, records: [] });
     }
     if (!(view || publishedSpec)) {
@@ -58,18 +58,20 @@ export async function GET(request: Request) {
         { status: 404 }
       );
     }
-    const result = enabled && view
-      ? await datosList(pgDatosRepo, ctx.organizationId, {
-          collection: view.collection,
-          limit: 50,
-        })
-      : null;
+    const result =
+      enabled && view
+        ? await datosList(pgDatosRepo, ctx.organizationId, {
+            collection: view.collection,
+            limit: 50,
+          })
+        : null;
     if (result && !result.success) {
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
-    const fields = enabled && view?.showForm
-      ? await datosGetFields(pgDatosRepo, ctx.organizationId, view.collection)
-      : null;
+    const fields =
+      enabled && view?.showForm
+        ? await datosGetFields(pgDatosRepo, ctx.organizationId, view.collection)
+        : null;
     const viewWithSlots = solution?.frontend
       ? { ...view, solution: solution.frontend }
       : view;
