@@ -1,0 +1,158 @@
+import "server-only";
+
+import { eq } from "drizzle-orm";
+import { start } from "workflow/api";
+import { db } from "@/lib/db";
+import { workflowExecutions } from "@/lib/db/schema";
+import {
+  MANUAL_INPUT_MAX_VALUE,
+  manualInputConfigProblems,
+  manualInputFields,
+  prepareInput,
+} from "@/lib/manual-input";
+import { executeWorkflow } from "@/lib/workflow-executor.workflow";
+import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
+
+/**
+ * Arranque de una corrida, compartido por la ruta del editor
+ * (/api/workflow/[id]/execute) y por la herramienta MCP `workflow_ejecutar`.
+ *
+ * Acá vive SÓLO la cola común: las reglas del disparador Manual, el registro
+ * de la ejecución y el disparo del motor. Las autorizaciones NO se comparten
+ * porque son distintas por diseño: la ruta decide con la sesión (dueño o
+ * compartido), MCP decide con la empresa a la que está asignado el workflow.
+ * Cada una resuelve sus datos y después llama a esto.
+ */
+
+/** Pasos que leen o escriben Datos: si están, la corrida necesita el contexto de la empresa. */
+const DATOS_ACTION_TYPES = [
+  "Datos",
+  "Comparar Stock",
+  "Conciliar Pagos",
+  "Revisar Envíos",
+  "Alertas de Stock",
+  "Preparar Avisos",
+  "Preparar Respuestas",
+] as const;
+
+export function needsDatosContext(nodes: unknown): boolean {
+  if (!Array.isArray(nodes)) {
+    return false;
+  }
+  return nodes.some((node) => {
+    const actionType = (
+      node as { data?: { config?: { actionType?: unknown } } }
+    ).data?.config?.actionType;
+    return (DATOS_ACTION_TYPES as readonly unknown[]).includes(actionType);
+  });
+}
+
+export type StartRunInput = {
+  workflowId: string;
+  nodes: WorkflowNode[];
+  edges: WorkflowEdge[];
+  /** Usuario que queda como dueño de la ejecución (el que corre). */
+  runnerUserId: string;
+  input: Record<string, unknown>;
+  companyScope?: { userId: string; organizationId: string };
+  dataOrganizationId?: string;
+  dataCanDefineFields?: boolean;
+};
+
+export type RunRefusal = {
+  ok: false;
+  status: 400 | 403 | 409 | 500;
+  error: string;
+  extra?: Record<string, unknown>;
+};
+
+export type ManualRunPreparation =
+  | { ok: true; input: Record<string, unknown> }
+  | RunRefusal;
+
+/**
+ * Reglas del disparador Manual: si pide datos, sólo se aceptan las claves
+ * declaradas y ninguna obligatoria puede faltar. Las mismas reglas para el
+ * botón Ejecutar y para un agente.
+ */
+export function prepareManualRun(
+  nodes: WorkflowNode[],
+  input: Record<string, unknown>
+): ManualRunPreparation {
+  if (manualInputConfigProblems(nodes as never).length > 0) {
+    return {
+      ok: false,
+      status: 400,
+      error:
+        "El disparador Manual tiene mal definidos los datos que pide (inputFields). No se ejecutó nada: corregilo desde el chat o el panel del disparador.",
+      extra: { invalidInputFields: true },
+    };
+  }
+  const asked = manualInputFields(nodes as never);
+  if (asked.length === 0) {
+    return { ok: true, input };
+  }
+  const prepared = prepareInput(asked, input);
+  if (prepared.missing.length > 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Falta completar: ${prepared.missing.join(", ")}`,
+      extra: { missingInput: prepared.missing },
+    };
+  }
+  if (prepared.tooLong.length > 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Demasiado largo (máximo ${MANUAL_INPUT_MAX_VALUE} caracteres): ${prepared.tooLong.join(", ")}`,
+      extra: { tooLongInput: prepared.tooLong },
+    };
+  }
+  return { ok: true, input: prepared.input };
+}
+
+/** Crea la ejecución y dispara el motor en segundo plano. */
+export async function startWorkflowRun(
+  request: StartRunInput
+): Promise<{ ok: true; executionId: string } | RunRefusal> {
+  const [execution] = await db
+    .insert(workflowExecutions)
+    .values({
+      workflowId: request.workflowId,
+      userId: request.runnerUserId,
+      status: "running",
+      input: request.input,
+    })
+    .returning();
+  try {
+    start(executeWorkflow, [
+      {
+        nodes: request.nodes,
+        edges: request.edges,
+        triggerInput: request.input,
+        executionId: execution.id,
+        workflowId: request.workflowId,
+        userId: request.companyScope?.userId,
+        organizationId: request.companyScope?.organizationId,
+        dataOrganizationId: request.dataOrganizationId,
+        dataCanDefineFields: request.dataCanDefineFields,
+      },
+    ]);
+    return { ok: true, executionId: execution.id };
+  } catch (error) {
+    await db
+      .update(workflowExecutions)
+      .set({
+        status: "error",
+        error: error instanceof Error ? error.message : "Unknown error",
+        completedAt: new Date(),
+      })
+      .where(eq(workflowExecutions.id, execution.id));
+    return {
+      ok: false,
+      status: 500,
+      error: error instanceof Error ? error.message : "No se pudo iniciar.",
+    };
+  }
+}

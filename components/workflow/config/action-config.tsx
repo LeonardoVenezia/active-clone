@@ -427,6 +427,20 @@ function FrontendFields({
         </>
       )}
       <div className="space-y-2">
+        <Label htmlFor="frontend-input">Qué muestra la página</Label>
+        <TemplateBadgeInput
+          disabled={disabled}
+          id="frontend-input"
+          onChange={(value) => onUpdateConfig("input", value)}
+          placeholder="{{@formula-1:Calcular}}"
+          value={(config?.input as string) || ""}
+        />
+        <p className="text-muted-foreground text-xs">
+          Salida de un paso anterior que la página muestra al terminar la
+          corrida. Usá @ para referenciar nodos anteriores.
+        </p>
+      </div>
+      <div className="space-y-2">
         <Label htmlFor="frontend-run">Botón Ejecutar</Label>
         <select
           className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
