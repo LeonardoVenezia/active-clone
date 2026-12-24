@@ -131,7 +131,7 @@ export function workflowConCorridas(
       comoSeguir:
         'Si es lo que querés, repetí la llamada con { "confirmar": true }. Si no, dejalo como está.',
       quienPuede:
-        "El historial de un workflow sólo lo puede conservar alguien que no lo borre: no hay forma de borrar el workflow y quedarse con las corridas.",
+        "El dueño del proyecto, o quien tenga el workflow compartido, decide si se borra junto con sus corridas. No hay forma de borrar el workflow y quedarse con el historial.",
       donde: "En la app, /workflows, el workflow, Historial, para revisarlas antes.",
     },
     { corridas, requiereConfirmacion: true }
