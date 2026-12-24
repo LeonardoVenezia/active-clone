@@ -1,9 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { apiKeys } from "@/lib/db/schema";
+import { apiKeys, members } from "@/lib/db/schema";
+import {
+  ALCANCES_POR_DEFECTO,
+  alcancesPermitidos,
+  esAlcance,
+} from "@/lib/mcp/scopes";
 
 // Generate a secure API key
 function generateApiKey(): { key: string; hash: string; prefix: string } {
@@ -31,6 +36,9 @@ export async function GET(request: Request) {
         id: true,
         name: true,
         keyPrefix: true,
+        organizationId: true,
+        scopes: true,
+        expiresAt: true,
         createdAt: true,
         lastUsedAt: true,
       },
@@ -73,6 +81,53 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const name = body.name || null;
 
+    // Clave de proyecto: proyecto, alcances y vencimiento se eligen acá. Sin
+    // proyecto, la clave sigue siendo de la cuenta, como en la v1.
+    const organizationId =
+      typeof body.organizationId === "string" && body.organizationId.trim()
+        ? body.organizationId.trim()
+        : null;
+    let scopes: string[] = [];
+    let expiresAt: Date | null = null;
+    if (organizationId) {
+      const [membresia] = await db
+        .select({ role: members.role })
+        .from(members)
+        .where(
+          and(
+            eq(members.organizationId, organizationId),
+            eq(members.userId, session.user.id)
+          )
+        )
+        .limit(1);
+      if (!membresia) {
+        return NextResponse.json(
+          {
+            error:
+              "Ese proyecto no es tuyo. Las claves de un proyecto las emite el dueño o un admin del proyecto.",
+          },
+          { status: 403 }
+        );
+      }
+      if (membresia.role !== "owner" && membresia.role !== "admin") {
+        return NextResponse.json(
+          {
+            error:
+              "Solo el dueño o un admin del proyecto pueden emitir claves. Pedísela a quien administra el proyecto.",
+          },
+          { status: 403 }
+        );
+      }
+      const pedidos = Array.isArray(body.scopes)
+        ? body.scopes.filter((s: unknown) => esAlcance(s))
+        : ALCANCES_POR_DEFECTO;
+      scopes = alcancesPermitidos(membresia.role, pedidos);
+      const dias = Number(body.expiresInDays);
+      if (Number.isInteger(dias) && dias > 0 && dias <= 365) {
+        expiresAt = new Date(Date.now() + dias * 24 * 60 * 60 * 1000);
+      }
+    }
+
     // Generate new API key
     const { key, hash, prefix } = generateApiKey();
 
@@ -84,11 +139,18 @@ export async function POST(request: Request) {
         name,
         keyHash: hash,
         keyPrefix: prefix,
+        organizationId,
+        scopes,
+        expiresAt,
+        createdByUserId: session.user.id,
       })
       .returning({
         id: apiKeys.id,
         name: apiKeys.name,
         keyPrefix: apiKeys.keyPrefix,
+        organizationId: apiKeys.organizationId,
+        scopes: apiKeys.scopes,
+        expiresAt: apiKeys.expiresAt,
         createdAt: apiKeys.createdAt,
       });
 

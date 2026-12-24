@@ -1,6 +1,12 @@
 "use client";
 
 import { Copy, Key, Trash2 } from "lucide-react";
+import {
+  ALCANCES,
+  ALCANCE_ETIQUETA,
+  ALCANCES_POR_DEFECTO,
+  type Alcance,
+} from "@/lib/mcp/scopes";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -15,6 +21,9 @@ type ApiKey = {
   id: string;
   name: string | null;
   keyPrefix: string;
+  organizationId?: string | null;
+  scopes?: string[];
+  expiresAt?: string | null;
   createdAt: string;
   lastUsedAt: string | null;
   key?: string;
@@ -30,14 +39,25 @@ type ApiKeysOverlayProps = {
  */
 function CreateApiKeyOverlay({
   overlayId,
+  organizationId,
   onCreated,
 }: {
   overlayId: string;
+  organizationId?: string;
   onCreated: (key: ApiKey) => void;
 }) {
   const { pop } = useOverlay();
   const [keyName, setKeyName] = useState("");
+  const [alcances, setAlcances] = useState<Alcance[]>(ALCANCES_POR_DEFECTO);
+  const [vence, setVence] = useState("90");
   const [creating, setCreating] = useState(false);
+
+  const alternar = (alcance: Alcance) =>
+    setAlcances((prev) =>
+      prev.includes(alcance)
+        ? prev.filter((a) => a !== alcance)
+        : [...prev, alcance]
+    );
 
   const handleCreate = async () => {
     setCreating(true);
@@ -45,7 +65,12 @@ function CreateApiKeyOverlay({
       const response = await fetch("/api/api-keys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: keyName || null }),
+        body: JSON.stringify({
+          name: keyName || null,
+          organizationId,
+          scopes: alcances,
+          expiresInDays: vence === "nunca" ? undefined : Number(vence),
+        }),
       });
 
       if (!response.ok) {
@@ -74,16 +99,71 @@ function CreateApiKeyOverlay({
       title="Create API Key"
     >
       <p className="mb-4 text-muted-foreground text-sm">
-        Create a new API key for webhook authentication
+        Una clave de agente deja que un agente externo (Claude Code u otro)
+        trabaje sobre este proyecto. Elegí qué puede hacer.
       </p>
-      <div className="space-y-2">
-        <Label htmlFor="key-name">Label (optional)</Label>
-        <Input
-          id="key-name"
-          onChange={(e) => setKeyName(e.target.value)}
-          placeholder="e.g., Production, Testing"
-          value={keyName}
-        />
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="key-name">Nombre (opcional)</Label>
+          <Input
+            id="key-name"
+            onChange={(e) => setKeyName(e.target.value)}
+            placeholder="por ejemplo: claude-code"
+            value={keyName}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label>Qué puede hacer</Label>
+          <div className="space-y-2 rounded-md border p-3">
+            {ALCANCES.map((alcance) => (
+              <label
+                className="flex items-start gap-2 text-sm"
+                htmlFor={`alcance-${alcance}`}
+                key={alcance}
+              >
+                <input
+                  checked={alcances.includes(alcance)}
+                  className="mt-0.5"
+                  id={`alcance-${alcance}`}
+                  onChange={() => alternar(alcance)}
+                  type="checkbox"
+                />
+                <span>
+                  <span className="font-medium">{alcance}</span>
+                  <span className="block text-muted-foreground">
+                    {ALCANCE_ETIQUETA[alcance]}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <p className="text-muted-foreground text-xs">
+            Si cerrás uno, el agente recibe un error que le dice qué necesitaba,
+            qué opción lo habilita y a quién pedírselo. Lo demás sigue
+            funcionando. Con un paso de pago no hay opción que alcance: eso lo
+            corre siempre una persona.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="key-expira">Vence</Label>
+          <select
+            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+            id="key-expira"
+            onChange={(e) => setVence(e.target.value)}
+            value={vence}
+          >
+            <option value="30">En 30 días</option>
+            <option value="90">En 90 días</option>
+            <option value="365">En un año</option>
+            <option value="nunca">No vence</option>
+          </select>
+          <p className="text-muted-foreground text-xs">
+            Cuando vence, la clave deja de entrar y el agente recibe el aviso con
+            la fecha. Se reemplaza creando otra y borrando la vieja.
+          </p>
+        </div>
       </div>
     </Overlay>
   );
