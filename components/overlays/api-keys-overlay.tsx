@@ -276,6 +276,7 @@ export function ApiKeysOverlay({ overlayId }: ApiKeysOverlayProps) {
       }
 
       setApiKeys((prev) => prev.filter((k) => k.id !== keyId));
+      setNewlyCreatedKey(null);
       toast.success("Clave borrada. La próxima llamada con esa clave ya no entra.");
     } catch (error) {
       console.error("Failed to delete API key:", error);
