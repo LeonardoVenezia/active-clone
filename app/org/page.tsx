@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AccessPanel } from "@/components/org/access-panel";
 import { authClient, useSession } from "@/lib/auth-client";
 
 type Org = { id: string; name: string; slug: string };
@@ -423,6 +424,7 @@ export default function OrgPage() {
                 )}
               </div>
 
+              {activeOrg && <AccessPanel organizationId={activeOrg.id} />}
               {activeOrg && (
                 <div className="space-y-4 rounded-xl border p-5">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
