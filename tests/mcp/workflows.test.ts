@@ -8,7 +8,7 @@ import { datosAdd, datosApplyTogether, memoryRepo } from "../../lib/datos/core";
 import { stockPage } from "../render/fixture";
 import { bloqueosParaEjecutar } from "../../lib/mcp/guards";
 import { findTool, integracionesEnTexto, type McpContext } from "../../lib/mcp/tools";
-import { validarPasos } from "../../lib/mcp/steps";
+import { catalogoEnTexto, REFERENCIAS, validarPasos } from "../../lib/mcp/steps";
 import { fakeWorkflows, WORKFLOW_ID } from "../render/fixture";
 
 const ctx = (overrides: Partial<McpContext> = {}): McpContext => {
@@ -574,27 +574,63 @@ test("workflow_editar acepta operations como texto JSON, que es como lo devuelve
   assert.equal(result.contenido.ok, true, result.texto);
 });
 
-test("una accion de integracion que no existe se avisa con las que hay", () => {
-  const conocidas = new Set(["resend/send-email", "resend/get-email", "slack/send-message"]);
-  const r = validarPasos(
-    [disparador(), paso("mail", "Avisar", "zzz/qqq", {})],
-    { integracionesConocidas: conocidas }
-  );
-  assert.equal(r.errores.length, 0);
-  assert.match(r.advertencias.join(" "), /no es una acción de integración que exista/);
-  assert.match(r.advertencias.join(" "), /integraciones_catalogo/);
+test("una accion de integracion que no existe se rechaza, salvo con confirmar", () => {
+  const conocidas = new Map([
+    ["resend/send-email", { requeridos: ["emailTo", "emailSubject", "emailBody"] }],
+    ["resend/get-email", { requeridos: ["emailId"] }],
+    ["slack/send-message", { requeridos: [] }],
+  ]);
+  const inventada = validarPasos([disparador(), paso("mail", "Avisar", "zzz/qqq", {})], {
+    integracionesConocidas: conocidas,
+  });
+  assert.equal(inventada.errores.length, 1);
+  assert.match(inventada.errores.join(" "), /no es una acción de integración que exista/);
+  assert.match(inventada.errores.join(" "), /confirmar/);
 
-  const mismoServicio = validarPasos(
-    [disparador(), paso("mail", "Avisar", "resend/send-mail", {})],
-    { integracionesConocidas: conocidas }
-  );
-  assert.match(mismoServicio.advertencias.join(" "), /De resend hay: resend\/send-email, resend\/get-email/);
+  const conConfirmacion = validarPasos([disparador(), paso("mail", "Avisar", "zzz/qqq", {})], {
+    integracionesConocidas: conocidas,
+    permitirIntegracionesDesconocidas: true,
+  });
+  assert.equal(conConfirmacion.errores.length, 0);
+  assert.match(conConfirmacion.advertencias.join(" "), /no es una acción de integración que exista/);
+
+  const casi = validarPasos([disparador(), paso("mail", "Avisar", "resend/send-mail", {})], {
+    integracionesConocidas: conocidas,
+  });
+  assert.match(casi.errores.join(" "), /De resend hay: resend\/send-email, resend\/get-email/);
 
   const buena = validarPasos(
-    [disparador(), paso("mail", "Avisar", "resend/send-email", {})],
+    [
+      disparador(),
+      paso("mail", "Avisar", "resend/send-email", {
+        emailTo: "cliente@ejemplo.com",
+        emailSubject: "Tu pedido",
+        emailBody: "Listo",
+      }),
+    ],
     { integracionesConocidas: conocidas }
   );
+  assert.equal(buena.errores.length, 0);
   assert.doesNotMatch(buena.advertencias.join(" "), /no es una acción/);
+});
+
+test("a una integracion le faltan parametros obligatorios y se rechaza nombrandolos", () => {
+  const conocidas = new Map([
+    ["resend/send-email", { requeridos: ["emailTo", "emailSubject", "emailBody"] }],
+  ]);
+  const r = validarPasos(
+    [disparador(), paso("mail", "Avisar", "resend/send-email", { emailSubject: "Hola" })],
+    { integracionesConocidas: conocidas }
+  );
+  assert.equal(r.errores.length, 1);
+  assert.match(r.errores.join(" "), /le faltan "emailTo", "emailBody"/);
+});
+
+test("las referencias se documentan con la sintaxis que resuelve el motor", () => {
+  assert.match(REFERENCIAS, /\{\{@idDelPaso:EtiquetaDelPaso\.campo\}\}/);
+  assert.match(REFERENCIAS, /no la resuelve el motor/);
+  const texto = catalogoEnTexto();
+  assert.match(texto, /\{\{@/);
 });
 
 test("el texto del catalogo de integraciones trae acciones y parametros", () => {

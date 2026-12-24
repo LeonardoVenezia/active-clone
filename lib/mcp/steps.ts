@@ -595,9 +595,16 @@ function validarDatos(
  * Revisa los pasos de un grafo. Devuelve errores (no se guarda) y
  * advertencias (se guarda, pero la respuesta no dice que esté listo).
  */
+export type IntegracionConocida = {
+  /** Parámetros obligatorios de la acción, por su clave de config. */
+  requeridos: string[];
+};
+
 export type OpcionesValidacion = {
-  /** Ids de acción de integración que existen ("resend/send-email"). */
-  integracionesConocidas?: ReadonlySet<string>;
+  /** Acciones de integración que existen ("resend/send-email") y sus obligatorios. */
+  integracionesConocidas?: ReadonlyMap<string, IntegracionConocida>;
+  /** Con confirmación explícita, una integración desconocida se avisa en vez de rechazarse. */
+  permitirIntegracionesDesconocidas?: boolean;
 };
 
 export function validarPasos(
@@ -624,20 +631,37 @@ export function validarPasos(
     if (!def) {
       if (esIntegracion(actionType)) {
         const conocidas = opciones.integracionesConocidas;
-        if (conocidas && !conocidas.has(actionType)) {
+        const def = conocidas?.get(actionType);
+        if (conocidas && !def) {
           const servicio = actionType.split("/")[0];
-          const delMismoServicio = [...conocidas].filter((id) => id.startsWith(`${servicio}/`));
-          advertencias.push(
-            `paso ${etiqueta}: "${actionType}" no es una acción de integración que exista.${
-              delMismoServicio.length
-                ? ` De ${servicio} hay: ${delMismoServicio.join(", ")}.`
-                : " Mirá integraciones_catalogo para ver las que hay."
-            } La corrida va a fallar si queda así.`
-          );
+          const delMismoServicio = [...conocidas.keys()].filter((id) => id.startsWith(`${servicio}/`));
+          const mensaje = `paso ${etiqueta}: "${actionType}" no es una acción de integración que exista.${
+            delMismoServicio.length
+              ? ` De ${servicio} hay: ${delMismoServicio.join(", ")}.`
+              : " Mirá integraciones_catalogo para ver las que hay."
+          } La corrida va a fallar así. Si igual la querés guardar, repetí la llamada con { "confirmar": true }.`;
+          if (opciones.permitirIntegracionesDesconocidas) {
+            advertencias.push(mensaje);
+          } else {
+            errores.push(mensaje);
+          }
           return;
         }
+        if (def) {
+          const faltan = def.requeridos.filter((campo) => {
+            const v = config[campo];
+            return v === undefined || v === null || (typeof v === "string" && v.trim() === "");
+          });
+          if (faltan.length > 0) {
+            errores.push(
+              `paso ${etiqueta}: a ${actionType} le falta${faltan.length > 1 ? "n" : ""} ${faltan
+                .map((f) => `"${f}"`)
+                .join(", ")}. Son obligatorios para esa acción (mirá integraciones_catalogo para los nombres y tipos).`
+            );
+          }
+        }
         advertencias.push(
-          `paso ${etiqueta}: es una integración (${actionType}) y desde acá no se puede revisar su configuración; se revisa en el editor. Un agente no lo corre: lo arma y la corrida la dispara una persona.`
+          `paso ${etiqueta}: es una integración (${actionType}). Los parámetros obligatorios se revisan acá, pero lo que hace el servicio y sus credenciales se prueban en el editor. Un agente no la corre: la corrida la dispara una persona.`
         );
         return;
       }
@@ -694,6 +718,14 @@ export function validarPasos(
   return { errores, advertencias };
 }
 
+/**
+ * Cómo se escribe una referencia a la salida de otro paso. Es la única forma
+ * que resuelve el motor (lib/workflow-executor.workflow.ts, processTemplates):
+ * la forma vieja "{{Etiqueta.campo}}" NO se resuelve y llega literal al texto.
+ */
+export const REFERENCIAS =
+  'Referencias a la salida de otro paso: {{@idDelPaso:EtiquetaDelPaso.campo}}, por ejemplo {{@d:Guardar artículo.record.value.stock}} para el stock que dejó el paso "d". La forma sin arroba ({{Etiqueta.campo}}) no la resuelve el motor: si la usás, el texto llega tal cual al mail o al campo.';
+
 /** Texto del catálogo para la herramienta pasos_catalogo. */
 export function catalogoEnTexto(): string {
   const lineas: string[] = [];
@@ -725,7 +757,8 @@ export function catalogoEnTexto(): string {
     `Disparadores (config.triggerType): ${DISPARADORES_CATALOGO.map((d) => `${d.tipo} — ${d.detalle}`).join("; ")}.`
   );
   lineas.push(
-    "Un paso de integración va como \"servicio/accion\" (por ejemplo \"slack/send-message\"): se puede armar, pero no se valida desde acá y un agente no lo corre."
+    "Un paso de integración va como \"servicio/accion\" (por ejemplo \"slack/send-message\"): se puede armar y sus parámetros obligatorios se revisan, pero un agente no lo corre."
   );
+  lineas.push(REFERENCIAS);
   return lineas.join("\n");
 }

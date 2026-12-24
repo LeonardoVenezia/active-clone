@@ -25,7 +25,7 @@ import {
   SCHEMA_COLLECTION,
 } from "../datos/core";
 import { validateFlow } from "../flow-validator";
-import { catalogoEnTexto, PASOS_CATALOGO, validarPasos } from "./steps";
+import { catalogoEnTexto, PASOS_CATALOGO, REFERENCIAS, validarPasos } from "./steps";
 import type { FlowEdge, FlowNode } from "../flow-validator";
 import { catalogForAgent, SPEC_LIMITS, SPEC_VERSION } from "../render/catalog";
 import {
@@ -949,11 +949,18 @@ const WORKFLOW_CREAR_TOOL: McpTool = {
     );
     const aristas = Array.isArray(args.aristas) ? args.aristas : [];
     const errores = validateFlow(nodos as FlowNode[], aristas as FlowEdge[]);
-    const pasos = validarPasos(nodos, { integracionesConocidas: await accionesDeIntegracion() });
+    const pasos = validarPasos(nodos, {
+      integracionesConocidas: await accionesDeIntegracion(),
+      permitirIntegracionesDesconocidas: args.confirmar === true,
+    });
     if (errores.length > 0 || pasos.errores.length > 0) {
       return flujoInvalido([...errores, ...pasos.errores]);
     }
-    const created = await ctx.workflows.crear({ nombre: nombre.value, nodos, aristas });
+    const created = await ctx.workflows.crear({
+      nombre: nombre.value,
+      nodos: normalizarOperaciones(nodos),
+      aristas,
+    });
     if (!created.ok) {
       return fail(created.error);
     }
@@ -983,6 +990,11 @@ const WORKFLOW_EDITAR_TOOL: McpTool = {
       workflowId: { type: "string" },
       nodos: { type: "array", items: { type: "object" } },
       aristas: { type: "array", items: { type: "object" } },
+      confirmar: {
+        type: "boolean",
+        description:
+          "Sólo para guardar a sabiendas una integración que no existe en la instalación. Sin esto, se rechaza.",
+      },
     },
     required: ["workflowId", "nodos", "aristas"],
     additionalProperties: false,
@@ -1009,7 +1021,10 @@ const WORKFLOW_EDITAR_TOOL: McpTool = {
     }
     const nodos = normalizarNodos(args.nodos);
     const errores = validateFlow(nodos as FlowNode[], args.aristas as FlowEdge[]);
-    const pasos = validarPasos(nodos, { integracionesConocidas: await accionesDeIntegracion() });
+    const pasos = validarPasos(nodos, {
+      integracionesConocidas: await accionesDeIntegracion(),
+      permitirIntegracionesDesconocidas: args.confirmar === true,
+    });
     if (errores.length > 0 || pasos.errores.length > 0) {
       return flujoInvalido([...errores, ...pasos.errores]);
     }
@@ -1022,7 +1037,7 @@ const WORKFLOW_EDITAR_TOOL: McpTool = {
       );
     }
     const saved = await ctx.workflows.guardar(id.value, {
-      nodos,
+      nodos: normalizarOperaciones(nodos),
       aristas: args.aristas,
     });
     if (!saved.ok) {
@@ -1159,6 +1174,16 @@ export type IntegracionLite = {
 let cacheIntegraciones: IntegracionLite[] | null = null;
 
 /**
+ * Los plugins documentan la referencia vieja "{{Etiqueta.campo}}" en sus
+ * placeholders. El motor sólo resuelve "{{@id:Etiqueta.campo}}", así que no la
+ * repetimos: sería una trampa.
+ */
+function sanearPlaceholder(texto: string): string {
+  if (!texto.includes("{{")) return texto;
+  return texto.replace(/\{\{(?!@)([^}]+)\}\}/g, (_m, dentro: string) => `{{@id:${dentro.trim()}}}`);
+}
+
+/**
  * Carga el registro de integraciones en el momento (import dinámico): el
  * registro vive en `plugins/` y arrastra íconos de React, así que no conviene
  * que entre al grafo del servidor MCP salvo cuando hace falta.
@@ -1193,8 +1218,8 @@ export async function cargarIntegraciones(): Promise<IntegracionLite[]> {
           nombre: f.key,
           etiqueta: f.label,
           tipo: f.type,
-            obligatorio: f.required === true,
-            detalle: f.helpText ?? f.placeholder ?? "",
+              obligatorio: f.required === true,
+            detalle: sanearPlaceholder(f.helpText ?? f.placeholder ?? ""),
           })),
         devuelve: (a.outputFields ?? []).map((o) => `${o.field}: ${o.description}`),
       })),
@@ -1205,11 +1230,19 @@ export async function cargarIntegraciones(): Promise<IntegracionLite[]> {
   return cacheIntegraciones;
 }
 
-/** Ids de acción de integración que existen ("resend/send-email"). */
-async function accionesDeIntegracion(): Promise<ReadonlySet<string> | undefined> {
+/** Acciones de integración que existen, con sus parámetros obligatorios. */
+async function accionesDeIntegracion(): Promise<Map<string, { requeridos: string[] }> | undefined> {
   const integraciones = await cargarIntegraciones();
   if (integraciones.length === 0) return undefined;
-  return new Set(integraciones.flatMap((i) => i.acciones.map((a) => a.actionType)));
+  const mapa = new Map<string, { requeridos: string[] }>();
+  for (const i of integraciones) {
+    for (const a of i.acciones) {
+      mapa.set(a.actionType, {
+        requeridos: a.parametros.filter((p) => p.obligatorio).map((p) => p.nombre),
+      });
+    }
+  }
+  return mapa;
 }
 
 /** Texto del catálogo de integraciones. */
@@ -1229,9 +1262,29 @@ export function integracionesEnTexto(integraciones: IntegracionLite[]): string {
     }
   }
   lineas.push(
-    "Para usarlas, el paso lleva config.actionType con ese id. Un agente lo arma; la corrida la dispara una persona."
+    "Para usarlas, el paso lleva config.actionType con ese id. Los parámetros son las claves de config (emailTo, emailSubject, emailBody en resend/send-email). Un agente lo arma; la corrida la dispara una persona."
   );
+  lineas.push(REFERENCIAS);
   return lineas.join("\n");
+}
+
+/**
+ * El campo `operations` de "aplicar cambios juntos" se guarda SIEMPRE como el
+ * texto JSON que espera el motor: `processTemplates` sólo resuelve las
+ * referencias {{@...}} dentro de valores de texto, así que si quedara como
+ * lista las referencias de adentro no se resolverían y el paso fallaría.
+ * Si llega como lista, se serializa acá para que lo releído sea siempre igual.
+ */
+export function normalizarOperaciones(nodos: unknown[]): unknown[] {
+  return (nodos as Record<string, unknown>[]).map((nodo) => {
+    const data = nodo?.data as Record<string, unknown> | undefined;
+    const config = data?.config as Record<string, unknown> | undefined;
+    if (!config || !Array.isArray(config.operations)) return nodo;
+    return {
+      ...nodo,
+      data: { ...data, config: { ...config, operations: JSON.stringify(config.operations) } },
+    };
+  });
 }
 
 /** Cierre del texto cuando algo no se pudo validar: nunca decir que está listo. */
