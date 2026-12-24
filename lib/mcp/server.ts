@@ -177,13 +177,68 @@ export function mcpContext(
         if (!row) {
           return {
             ok: false as const,
-            error: `No existe el workflow "${id}" en esta empresa.`,
+            error: `No existe el workflow "${id}" en este proyecto.`,
           };
         }
         await db
           .update(workflows)
           .set({ nodes: nodos as Workflow["nodes"], updatedAt: new Date() })
           .where(eq(workflows.id, id));
+        return { ok: true as const };
+      },
+      async crear(request: {
+        nombre: string;
+        nodos: unknown[];
+        aristas: unknown[];
+      }) {
+        try {
+          const id = await db.transaction(async (tx) => {
+            const [created] = await tx
+              .insert(workflows)
+              .values({
+                name: request.nombre,
+                nodes: request.nodos as Workflow["nodes"],
+                edges: request.aristas as Workflow["edges"],
+                userId,
+              })
+              .returning({ id: workflows.id });
+            if (!created) {
+              throw new Error("insert sin fila");
+            }
+            await tx.insert(managementWorkflowScopes).values({
+              workflowId: created.id,
+              organizationId,
+              assignedBy: userId,
+            });
+            return created.id;
+          });
+          return { ok: true as const, id };
+        } catch (cause) {
+          return {
+            ok: false as const,
+            error: `No se pudo crear el workflow: ${cause instanceof Error ? cause.message : "error desconocido"}.`,
+          };
+        }
+      },
+      async guardar(
+        workflowId: string,
+        request: { nodos: unknown[]; aristas: unknown[] }
+      ) {
+        const row = await scopedWorkflow(workflowId, organizationId);
+        if (!row) {
+          return {
+            ok: false as const,
+            error: `No existe el workflow "${workflowId}" en este proyecto.`,
+          };
+        }
+        await db
+          .update(workflows)
+          .set({
+            nodes: request.nodos as Workflow["nodes"],
+            edges: request.aristas as Workflow["edges"],
+            updatedAt: new Date(),
+          })
+          .where(eq(workflows.id, workflowId));
         return { ok: true as const };
       },
       async historial(request: {

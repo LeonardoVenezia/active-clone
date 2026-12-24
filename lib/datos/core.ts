@@ -37,6 +37,8 @@ export interface DatosRepo {
   get(orgId: string, collection: string, key: string): Promise<DatosRecord | null>;
   list(orgId: string, collection: string, limit: number): Promise<DatosRecord[]>;
   count(orgId: string, collection: string): Promise<number>;
+  /** Borra un registro. Devuelve false si no existía. */
+  remove(orgId: string, collection: string, key: string): Promise<boolean>;
   /** Atomic upsert: the 5000-record check and the write run under the same per-collection lock as insertIfAbsent. */
   putWithQuota(orgId: string, collection: string, key: string, value: unknown, maxRecords: number): Promise<{ status: "saved" | "full"; record: DatosRecord | null }>;
   /** Atomic: creates only if the key is absent (quota checked under a per-collection lock). */
@@ -389,6 +391,14 @@ export async function datosList(repo: DatosRepo, orgId: unknown, args: { collect
   return { success: true, records, count: records.length };
 }
 
+/** Borra un registro puntual. Nunca borra la colección ni sus campos definidos. */
+export async function datosDelete(repo: DatosRepo, orgId: unknown, args: { collection: unknown; key: unknown }, enabled = datosEnabled()): Promise<DatosResult<{ borrado: boolean }>> {
+  const g = guard(orgId, enabled) ?? checkNames(args.collection, args.key);
+  if (g) return { success: false, error: g };
+  const borrado = await repo.remove(orgId as string, args.collection as string, args.key as string);
+  return { success: true, borrado };
+}
+
 /** In-memory repository for tests and local prototyping. */
 export function memoryRepo(): DatosRepo {
   const m = new Map<string, DatosRecord>();
@@ -412,6 +422,7 @@ export function memoryRepo(): DatosRepo {
     async get(o, c, key) { return m.get(k(o, c, key)) ?? null; },
     async list(o, c, limit) { return [...m.entries()].filter(([id]) => { const [oo, cc] = JSON.parse(id); return oo === o && cc === c; }).map(([, r]) => r).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, limit); },
     async count(o, c) { return [...m.keys()].filter((id) => { const [oo, cc] = JSON.parse(id); return oo === o && cc === c; }).length; },
+    async remove(o, c, key) { return m.delete(k(o, c, key)); },
     async putWithQuota(o, c, key, value, max) {
       if (!m.has(k(o, c, key)) && [...m.keys()].filter((id) => { const [oo, cc] = JSON.parse(id); return oo === o && cc === c; }).length >= max) return { status: "full", record: null };
       const r = { collection: c, key, value, updatedAt: new Date(1_700_000_000_000 + ++tick * 1000).toISOString() }; m.set(k(o, c, key), r); return { status: "saved", record: r };

@@ -99,7 +99,7 @@ test("con Datos apagado las herramientas de datos no tocan nada", async () => {
     ctx({ datosHabilitado: false })
   );
   assert.equal(result.contenido.ok, false);
-  assert.match(String(result.texto), /no está habilitado/);
+  assert.match(String(result.texto), /Datos está apagado/);
 });
 
 test("workflow_listar sólo ve los workflows de la empresa", async () => {

@@ -72,7 +72,7 @@ test("notifications/initialized no responde", async () => {
   assert.equal(outcome.kind, "none");
 });
 
-test("tools/list publica las diez herramientas con esquema", async () => {
+test("tools/list publica las catorce herramientas con esquema", async () => {
   const outcome = await handleRpc(
     { jsonrpc: "2.0", id: 3, method: "tools/list" },
     ctx()
@@ -94,7 +94,11 @@ test("tools/list publica las diez herramientas con esquema", async () => {
       "datos_guardar",
       "datos_listar",
       "datos_obtener",
+      "datos_borrar",
       "workflow_listar",
+      "workflow_obtener",
+      "workflow_crear",
+      "workflow_editar",
       "workflow_ejecutar",
       "workflow_historial",
       "pagina_publicar",

@@ -12,14 +12,27 @@
  * workflows se inyectan (pruebas offline con memoryRepo).
  */
 
+import { randomUUID } from "node:crypto";
 import type { DatosRepo } from "../datos/core";
 import {
   datosDefineFields,
+  datosDelete,
   datosList,
   datosRead,
   datosSave,
 } from "../datos/core";
+import { validateFlow } from "../flow-validator";
+import type { FlowEdge, FlowNode } from "../flow-validator";
 import { catalogForAgent, SPEC_LIMITS, SPEC_VERSION } from "../render/catalog";
+import {
+  datosApagado,
+  explicar,
+  flujoInvalido,
+  faltaDato,
+  pasoBloqueado,
+  workflowAjeno,
+} from "./errors";
+import { bloqueoPrincipal, bloqueosParaEjecutar } from "./guards";
 import { resolvePublishedPage } from "../render/data";
 import { applyPageSpecToNodes, pageSpecFromNodes } from "../render/published";
 import { outlinePage } from "../render/resolve";
@@ -101,6 +114,17 @@ export type WorkflowPort = {
     workflowId: string,
     ejecucionId: string
   ): Promise<ExecutionDetail | null>;
+  /** Crea un workflow nuevo en el proyecto, sin activarlo. */
+  crear(request: {
+    nombre: string;
+    nodos: unknown[];
+    aristas: unknown[];
+  }): Promise<{ ok: true; id: string } | { ok: false; error: string }>;
+  /** Guarda nodos y conexiones de un workflow existente, sin activarlo. */
+  guardar(
+    workflowId: string,
+    request: { nodos: unknown[]; aristas: unknown[] }
+  ): Promise<{ ok: true } | { ok: false; error: string }>;
 };
 
 export type McpContext = {
@@ -194,9 +218,7 @@ const recortar = (valor: unknown): unknown => {
 };
 
 const datosOff = (ctx: McpContext): McpToolResult | null =>
-  ctx.datosHabilitado
-    ? null
-    : fail("Datos no está habilitado en esta instalación.");
+  ctx.datosHabilitado ? null : datosApagado();
 
 const CATALOGO_TOOL: McpTool = {
   name: "catalogo_componentes",
@@ -391,7 +413,7 @@ const WORKFLOW_LISTAR_TOOL: McpTool = {
   name: "workflow_listar",
   title: "Listar workflows",
   description:
-    "Lista los workflows de la empresa con su id. El id es el que usan pagina_publicar y pagina_leer.",
+    "Lista los workflows del proyecto con su id. El id es el que usan workflow_obtener, workflow_editar, workflow_ejecutar y pagina_publicar.",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   handler: async (_args, ctx) => {
     const list = await ctx.workflows.listar();
@@ -399,7 +421,7 @@ const WORKFLOW_LISTAR_TOOL: McpTool = {
       { workflows: list },
       list.length
         ? `${list.length} workflow(s): ${list.map((w) => `${w.nombre} (${w.id})`).join(", ")}.`
-        : "La empresa no tiene workflows todavía."
+        : "El proyecto no tiene workflows todavía. Creá el primero con workflow_crear."
     );
   },
 };
@@ -408,7 +430,7 @@ const WORKFLOW_EJECUTAR_TOOL: McpTool = {
   name: "workflow_ejecutar",
   title: "Ejecutar un workflow",
   description:
-    "Inicia una corrida del workflow y devuelve el id de ejecución. Aplica las mismas reglas que el botón Ejecutar: datos del disparador Manual, integraciones conectadas y, si el flujo usa Datos, el contexto de la empresa. No espera a que termine: el resultado se consulta en el historial de la app.",
+    "Inicia una corrida del workflow y devuelve el id de ejecución. Aplica las mismas reglas que el botón Ejecutar: datos del disparador Manual, integraciones conectadas y, si el flujo usa Datos, el contexto del proyecto. No espera a que termine: el resultado se consulta con workflow_historial. No ejecuta workflows con pasos de pago ni con pasos contra servicios externos: esos los corre una persona.",
   inputSchema: {
     type: "object",
     properties: {
@@ -425,14 +447,23 @@ const WORKFLOW_EJECUTAR_TOOL: McpTool = {
   handler: async (args, ctx) => {
     const id = requireString(args, "workflowId");
     if (!id.ok) {
-      return fail(id.error);
+      return faltaDato("workflowId", 'workflow_ejecutar { "workflowId": "wf_..." }');
     }
     if (args.input !== undefined && !isRecord(args.input)) {
-      return fail("input tiene que ser un objeto.");
+      return explicar({
+        error: '"input" tiene que ser un objeto.',
+        comoSeguir:
+          'Mandalo así: { "input": { "email": "a@b.com" } }. Si el disparador no pide datos, omitilo.',
+      });
     }
     const workflow = await ctx.workflows.obtener(id.value);
     if (!workflow) {
-      return fail(`No existe el workflow "${id.value}" en esta empresa.`);
+      return workflowAjeno(id.value);
+    }
+    const bloqueos = bloqueosParaEjecutar(workflow.nodos);
+    const principal = bloqueoPrincipal(bloqueos);
+    if (principal) {
+      return pasoBloqueado(principal);
     }
     const run = await ctx.workflows.ejecutar({
       workflowId: id.value,
@@ -445,7 +476,7 @@ const WORKFLOW_EJECUTAR_TOOL: McpTool = {
     }
     return ok(
       { workflowId: id.value, ejecucionId: run.ejecucionId },
-      `Corrida iniciada: ${run.ejecucionId}.`
+      `Corrida iniciada: ${run.ejecucionId}. Consultá el resultado con workflow_historial { "workflowId": "${id.value}", "ejecucionId": "${run.ejecucionId}" }.`
     );
   },
 };
@@ -484,7 +515,7 @@ const PAGINA_PUBLICAR_TOOL: McpTool = {
     }
     const workflow = await ctx.workflows.obtener(id.value);
     if (!workflow) {
-      return fail(`No existe el workflow "${id.value}" en esta empresa.`);
+      return workflowAjeno(id.value);
     }
     const applied = applyPageSpecToNodes(workflow.nodos, parsed.spec);
     if (!applied.ok) {
@@ -531,7 +562,7 @@ const PAGINA_LEER_TOOL: McpTool = {
     }
     const workflow = await ctx.workflows.obtener(id.value);
     if (!workflow) {
-      return fail(`No existe el workflow "${id.value}" en esta empresa.`);
+      return workflowAjeno(id.value);
     }
     const spec = pageSpecFromNodes(workflow.nodos);
     if (!spec) {
@@ -666,11 +697,276 @@ const WORKFLOW_HISTORIAL_TOOL: McpTool = {
     }
     const workflow = await ctx.workflows.obtener(id.value);
     if (!workflow) {
-      return fail(`No existe el workflow "${id.value}" en esta empresa.`);
+      return workflowAjeno(id.value);
     }
     return ejecucionId
       ? historialDetalle(ctx, id.value, ejecucionId)
       : historialLista(ctx, id.value, limite);
+  },
+};
+
+/** Resumen legible de un workflow: qué pasos tiene y si un agente puede correrlo. */
+function resumenFlujo(nodos: unknown[], aristas: unknown[]): {
+  pasos: { id: string; etiqueta: string; tipo: string; accion: string }[];
+  conexiones: number;
+} {
+  const pasos = (Array.isArray(nodos) ? nodos : []).map((crudo, i) => {
+    const nodo = (crudo ?? {}) as {
+      id?: unknown;
+      type?: unknown;
+      data?: { label?: unknown; type?: unknown; config?: { actionType?: unknown; triggerType?: unknown } };
+    };
+    const accion =
+      typeof nodo.data?.config?.actionType === "string"
+        ? nodo.data.config.actionType
+        : typeof nodo.data?.config?.triggerType === "string"
+          ? `Disparador: ${nodo.data.config.triggerType}`
+          : "";
+    return {
+      id: typeof nodo.id === "string" ? nodo.id : `nodo-${i + 1}`,
+      etiqueta:
+        typeof nodo.data?.label === "string" && nodo.data.label.trim()
+          ? nodo.data.label.trim()
+          : `paso ${i + 1}`,
+      tipo: typeof nodo.type === "string" ? nodo.type : "action",
+      accion,
+    };
+  });
+  return { pasos, conexiones: Array.isArray(aristas) ? aristas.length : 0 };
+}
+
+/** Los nodos que llegan de un agente pueden no traer data.type (el editor siempre lo pone). */
+const normalizarNodos = (nodos: unknown[]): unknown[] =>
+  nodos.map((crudo) => {
+    const nodo = (crudo ?? {}) as Record<string, unknown>;
+    const data = (nodo.data ?? {}) as Record<string, unknown>;
+    return { ...nodo, data: { ...data, type: data.type ?? nodo.type } };
+  });
+
+const disparadorManual = () => ({
+  id: randomUUID(),
+  type: "trigger" as const,
+  position: { x: 0, y: 0 },
+  data: {
+    label: "Ejecutar manualmente",
+    description: "",
+    type: "trigger" as const,
+    config: { triggerType: "Manual" },
+    status: "idle" as const,
+  },
+});
+
+const WORKFLOW_OBTENER_TOOL: McpTool = {
+  name: "workflow_obtener",
+  title: "Leer un workflow completo",
+  description:
+    "Devuelve los nodos y las conexiones de un workflow tal como están guardados, un resumen legible de los pasos y si un agente puede correrlo. Leelo antes de editarlo: workflow_editar reemplaza el grafo entero.",
+  inputSchema: {
+    type: "object",
+    properties: { workflowId: { type: "string" } },
+    required: ["workflowId"],
+    additionalProperties: false,
+  },
+  handler: async (args, ctx) => {
+    const id = requireString(args, "workflowId");
+    if (!id.ok) {
+      return faltaDato("workflowId", 'workflow_obtener { "workflowId": "wf_..." }');
+    }
+    const workflow = await ctx.workflows.obtener(id.value);
+    if (!workflow) {
+      return workflowAjeno(id.value);
+    }
+    const resumen = resumenFlujo(workflow.nodos, workflow.aristas);
+    const bloqueos = bloqueosParaEjecutar(workflow.nodos);
+    const pasos = resumen.pasos
+      .map((p) => `${p.etiqueta}${p.accion ? ` (${p.accion})` : ""}`)
+      .join(" → ");
+    return ok(
+      {
+        workflowId: workflow.id,
+        nombre: workflow.nombre,
+        actualizado: workflow.actualizado,
+        nodos: workflow.nodos,
+        aristas: workflow.aristas,
+        resumen,
+        puedeEjecutarAgente: bloqueos.length === 0,
+        bloqueos,
+      },
+      `${workflow.nombre} (${workflow.id}): ${resumen.pasos.length} paso(s): ${pasos || "sin pasos"}. ${
+        bloqueos.length
+          ? `Un agente no puede ejecutarlo: ${bloqueos.map((b) => `${b.nodo} (${b.accion})`).join(", ")}.`
+          : "Un agente puede ejecutarlo."
+      }`
+    );
+  },
+};
+
+const WORKFLOW_CREAR_TOOL: McpTool = {
+  name: "workflow_crear",
+  title: "Crear un workflow",
+  description:
+    "Crea un workflow nuevo en el proyecto y lo guarda como borrador (no queda activo). Sin nodos, arranca con un disparador Manual. Con nodos, se validan con el mismo validador del editor antes de guardar. Devuelve el id que usan las demás herramientas.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      nombre: { type: "string", description: "Nombre visible del workflow." },
+      nodos: {
+        type: "array",
+        description:
+          "Nodos del workflow. Cada uno: { id, type: 'trigger'|'action', position, data: { label, type, config } }.",
+        items: { type: "object" },
+      },
+      aristas: {
+        type: "array",
+        description: "Conexiones: { id, source, target }.",
+        items: { type: "object" },
+      },
+    },
+    required: ["nombre"],
+    additionalProperties: false,
+  },
+  handler: async (args, ctx) => {
+    const nombre = requireString(args, "nombre");
+    if (!nombre.ok) {
+      return faltaDato("nombre", 'workflow_crear { "nombre": "Reponer stock" }');
+    }
+    if (args.nodos !== undefined && !Array.isArray(args.nodos)) {
+      return explicar({
+        error: '"nodos" tiene que ser una lista.',
+        comoSeguir: "Mandá una lista de nodos, o omitilo y arranco con un disparador Manual.",
+      });
+    }
+    if (args.aristas !== undefined && !Array.isArray(args.aristas)) {
+      return explicar({
+        error: '"aristas" tiene que ser una lista.',
+        comoSeguir: 'Mandá una lista de conexiones { "id", "source", "target" }, o omitila.',
+      });
+    }
+    const nodos = normalizarNodos(
+      Array.isArray(args.nodos) && args.nodos.length > 0
+        ? args.nodos
+        : [disparadorManual()]
+    );
+    const aristas = Array.isArray(args.aristas) ? args.aristas : [];
+    const errores = validateFlow(nodos as FlowNode[], aristas as FlowEdge[]);
+    if (errores.length > 0) {
+      return flujoInvalido(errores);
+    }
+    const created = await ctx.workflows.crear({ nombre: nombre.value, nodos, aristas });
+    if (!created.ok) {
+      return fail(created.error);
+    }
+    const resumen = resumenFlujo(nodos, aristas);
+    return ok(
+      {
+        workflowId: created.id,
+        nombre: nombre.value,
+        borrador: true,
+        resumen,
+        url: `/workflows/${created.id}`,
+      },
+      `Creado "${nombre.value}" (${created.id}) como borrador, con ${resumen.pasos.length} paso(s). No queda activo: la persona lo revisa en /workflows/${created.id} y lo activa cuando quiere.`
+    );
+  },
+};
+
+const WORKFLOW_EDITAR_TOOL: McpTool = {
+  name: "workflow_editar",
+  title: "Editar los pasos de un workflow",
+  description:
+    "Reemplaza los nodos y las conexiones de un workflow existente. Pasa por el mismo validador del editor: si algo no cierra, no guarda y devuelve los errores con el nodo. No activa ni desactiva el workflow, y no toca sus corridas. Para un cambio chico, leé primero con workflow_obtener y mandá el grafo completo con el cambio.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      workflowId: { type: "string" },
+      nodos: { type: "array", items: { type: "object" } },
+      aristas: { type: "array", items: { type: "object" } },
+    },
+    required: ["workflowId", "nodos", "aristas"],
+    additionalProperties: false,
+  },
+  handler: async (args, ctx) => {
+    const id = requireString(args, "workflowId");
+    if (!id.ok) {
+      return faltaDato("workflowId", 'workflow_editar { "workflowId": "wf_...", "nodos": [], "aristas": [] }');
+    }
+    if (!Array.isArray(args.nodos) || !Array.isArray(args.aristas)) {
+      return explicar({
+        error: '"nodos" y "aristas" tienen que ser listas.',
+        comoSeguir:
+          "workflow_editar reemplaza el grafo entero: mandá los nodos y las conexiones completos, no sólo lo que cambia. Los sacás de workflow_obtener.",
+      });
+    }
+    const workflow = await ctx.workflows.obtener(id.value);
+    if (!workflow) {
+      return workflowAjeno(id.value);
+    }
+    const nodos = normalizarNodos(args.nodos);
+    const errores = validateFlow(nodos as FlowNode[], args.aristas as FlowEdge[]);
+    if (errores.length > 0) {
+      return flujoInvalido(errores);
+    }
+    const saved = await ctx.workflows.guardar(id.value, {
+      nodos,
+      aristas: args.aristas,
+    });
+    if (!saved.ok) {
+      return fail(saved.error);
+    }
+    const resumen = resumenFlujo(nodos, args.aristas);
+    const bloqueos = bloqueosParaEjecutar(nodos);
+    return ok(
+      {
+        workflowId: id.value,
+        guardado: true,
+        resumen,
+        puedeEjecutarAgente: bloqueos.length === 0,
+        bloqueos,
+      },
+      `Guardado ${workflow.nombre} (${id.value}) con ${resumen.pasos.length} paso(s) y ${resumen.conexiones} conexión(es). ${
+        bloqueos.length
+          ? `Un agente no puede ejecutarlo: ${bloqueos.map((b) => `${b.nodo} (${b.accion})`).join(", ")}.`
+          : "Un agente puede ejecutarlo."
+      }`
+    );
+  },
+};
+
+const DATOS_BORRAR_TOOL: McpTool = {
+  name: "datos_borrar",
+  title: "Borrar un registro",
+  description:
+    "Borra un registro de una colección. Devuelve si existía. No borra la colección ni sus campos: para eso se cambian los campos con datos_definir_campos.",
+  inputSchema: {
+    type: "object",
+    properties: { coleccion: { type: "string" }, clave: { type: "string" } },
+    required: ["coleccion", "clave"],
+    additionalProperties: false,
+  },
+  handler: async (args, ctx) => {
+    const off = datosOff(ctx);
+    if (off) {
+      return off;
+    }
+    const result = await datosDelete(
+      ctx.repo,
+      ctx.organizacionId,
+      { collection: args.coleccion, key: args.clave },
+      ctx.datosHabilitado
+    );
+    if (!result.success) {
+      return fail(result.error);
+    }
+    if (!result.borrado) {
+      return explicar({
+        error: `No existía el registro "${String(args.clave)}" en "${String(args.coleccion)}".`,
+        comoSeguir: "Nada que borrar. Si querés confirmar, listá con datos_listar.",
+      });
+    }
+    return ok(
+      { coleccion: String(args.coleccion), clave: String(args.clave), borrado: true },
+      `Borrado ${String(args.coleccion)}/${String(args.clave)}.`
+    );
   },
 };
 
@@ -680,7 +976,11 @@ export const MCP_TOOLS: McpTool[] = [
   DATOS_GUARDAR_TOOL,
   DATOS_LISTAR_TOOL,
   DATOS_OBTENER_TOOL,
+  DATOS_BORRAR_TOOL,
   WORKFLOW_LISTAR_TOOL,
+  WORKFLOW_OBTENER_TOOL,
+  WORKFLOW_CREAR_TOOL,
+  WORKFLOW_EDITAR_TOOL,
   WORKFLOW_EJECUTAR_TOOL,
   WORKFLOW_HISTORIAL_TOOL,
   PAGINA_PUBLICAR_TOOL,

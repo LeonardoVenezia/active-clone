@@ -138,6 +138,10 @@ export const pgDatosRepo: DatosRepo = {
     const [r] = await db.select({ n: count() }).from(dataRecords).where(scope(o, c));
     return Number(r?.n ?? 0);
   },
+  async remove(o, c, key) {
+    const rows = await db.delete(dataRecords).where(and(scope(o, c), eq(dataRecords.key, key))).returning({ key: dataRecords.key });
+    return rows.length > 0;
+  },
   async insertIfAbsent(o, c, key, value, maxRecords, op) {
     return withLedger(o, c, key, op, (x) => insertIfAbsentInner(x, o, c, key, value, maxRecords), { conflict: () => ({ status: "conflict" as const, record: null }), tooLarge: () => ({ status: "snapshot_too_large" as const, record: null }) });
   },
