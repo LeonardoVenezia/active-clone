@@ -3,7 +3,9 @@
 import { Copy, Key, Trash2 } from "lucide-react";
 import {
   ALCANCES,
-  ALCANCE_ETIQUETA,
+  ALCANCE_AYUDA,
+  ALCANCE_NOMBRE,
+  ALCANCE_NOTA,
   ALCANCES_POR_DEFECTO,
   type Alcance,
 } from "@/lib/mcp/scopes";
@@ -75,17 +77,17 @@ function CreateApiKeyOverlay({
 
       if (!response.ok) {
         const error = await response.json();
-        throw new Error(error.error || "Failed to create API key");
+        throw new Error(error.error || "No se pudo crear la clave");
       }
 
       const newKey = await response.json();
       onCreated(newKey);
-      toast.success("API key created successfully");
+      toast.success("Clave creada");
       pop();
     } catch (error) {
       console.error("Failed to create API key:", error);
       toast.error(
-        error instanceof Error ? error.message : "Failed to create API key"
+        error instanceof Error ? error.message : "No se pudo crear la clave"
       );
     } finally {
       setCreating(false);
@@ -130,19 +132,25 @@ function CreateApiKeyOverlay({
                   type="checkbox"
                 />
                 <span>
-                  <span className="font-medium">{alcance}</span>
-                  <span className="block text-muted-foreground">
-                    {ALCANCE_ETIQUETA[alcance]}
+                  <span className="font-medium">{ALCANCE_NOMBRE[alcance]}</span>
+                  <span className="ml-2 font-mono text-[11px] text-muted-foreground">
+                    {alcance}
                   </span>
+                  <span className="block text-muted-foreground text-xs">
+                    {ALCANCE_AYUDA[alcance]}
+                  </span>
+                  {ALCANCE_NOTA[alcance] ? (
+                    <span className="mt-1 block text-xs">{ALCANCE_NOTA[alcance]}</span>
+                  ) : null}
                 </span>
               </label>
             ))}
           </div>
           <p className="text-muted-foreground text-xs">
-            Si cerrás uno, el agente recibe un error que le dice qué necesitaba,
-            qué opción lo habilita y a quién pedírselo. Lo demás sigue
-            funcionando. Con un paso de pago no hay opción que alcance: eso lo
-            corre siempre una persona.
+            Si cerrás uno, el agente recibe un error que dice qué necesitaba y a
+            quién pedírselo.
+            <br />
+            Lo demás sigue funcionando.
           </p>
         </div>
 
