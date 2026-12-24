@@ -949,7 +949,7 @@ const WORKFLOW_CREAR_TOOL: McpTool = {
     );
     const aristas = Array.isArray(args.aristas) ? args.aristas : [];
     const errores = validateFlow(nodos as FlowNode[], aristas as FlowEdge[]);
-    const pasos = validarPasos(nodos);
+    const pasos = validarPasos(nodos, { integracionesConocidas: await accionesDeIntegracion() });
     if (errores.length > 0 || pasos.errores.length > 0) {
       return flujoInvalido([...errores, ...pasos.errores]);
     }
@@ -1009,7 +1009,7 @@ const WORKFLOW_EDITAR_TOOL: McpTool = {
     }
     const nodos = normalizarNodos(args.nodos);
     const errores = validateFlow(nodos as FlowNode[], args.aristas as FlowEdge[]);
-    const pasos = validarPasos(nodos);
+    const pasos = validarPasos(nodos, { integracionesConocidas: await accionesDeIntegracion() });
     if (errores.length > 0 || pasos.errores.length > 0) {
       return flujoInvalido([...errores, ...pasos.errores]);
     }
@@ -1142,6 +1142,96 @@ const WORKFLOW_BORRAR_TOOL: McpTool = {
   },
 };
 
+/** Lo que el catálogo necesita de cada plugin, sin arrastrar íconos ni React. */
+export type IntegracionLite = {
+  integracion: string;
+  nombre: string;
+  descripcion: string;
+  acciones: {
+    actionType: string;
+    nombre: string;
+    descripcion: string;
+    parametros: { nombre: string; etiqueta: string; tipo: string; obligatorio: boolean; detalle: string }[];
+    devuelve: string[];
+  }[];
+};
+
+let cacheIntegraciones: IntegracionLite[] | null = null;
+
+/**
+ * Carga el registro de integraciones en el momento (import dinámico): el
+ * registro vive en `plugins/` y arrastra íconos de React, así que no conviene
+ * que entre al grafo del servidor MCP salvo cuando hace falta.
+ */
+export async function cargarIntegraciones(): Promise<IntegracionLite[]> {
+  if (cacheIntegraciones) return cacheIntegraciones;
+  try {
+    const mod = await import("../../plugins");
+    const plugins = mod.getAllIntegrations() as {
+      type: string;
+      label: string;
+      description?: string;
+      actions: {
+        slug: string;
+        label: string;
+        description?: string;
+        configFields?: { key: string; label: string; type: string; required?: boolean; helpText?: string; placeholder?: string }[];
+        outputFields?: { field: string; description: string }[];
+      }[];
+    }[];
+    cacheIntegraciones = plugins.map((p) => ({
+      integracion: p.type,
+      nombre: p.label,
+      descripcion: p.description ?? "",
+      acciones: p.actions.map((a) => ({
+        actionType: `${p.type}/${a.slug}`,
+        nombre: a.label,
+        descripcion: a.description ?? "",
+        parametros: (a.configFields ?? []).map((f) => ({
+          nombre: f.key,
+          etiqueta: f.label,
+          tipo: f.type,
+          obligatorio: f.required === true,
+          detalle: f.helpText ?? f.placeholder ?? "",
+        })),
+        devuelve: (a.outputFields ?? []).map((o) => `${o.field}: ${o.description}`),
+      })),
+    }));
+  } catch {
+    cacheIntegraciones = [];
+  }
+  return cacheIntegraciones;
+}
+
+/** Ids de acción de integración que existen ("resend/send-email"). */
+async function accionesDeIntegracion(): Promise<ReadonlySet<string> | undefined> {
+  const integraciones = await cargarIntegraciones();
+  if (integraciones.length === 0) return undefined;
+  return new Set(integraciones.flatMap((i) => i.acciones.map((a) => a.actionType)));
+}
+
+/** Texto del catálogo de integraciones. */
+export function integracionesEnTexto(integraciones: IntegracionLite[]): string {
+  const lineas: string[] = [];
+  for (const i of integraciones) {
+    lineas.push(`${i.integracion} (${i.nombre}): ${i.descripcion}`.trim());
+    for (const a of i.acciones) {
+      const params = a.parametros
+        .map((p) => `${p.nombre}:${p.tipo}${p.obligatorio ? " (obligatorio)" : ""}`)
+        .join(", ");
+      lineas.push(
+        `  - ${a.actionType}: ${a.descripcion || a.nombre}.${params ? ` Parámetros: ${params}.` : " Sin parámetros."}${
+          a.devuelve.length ? ` Devuelve: ${a.devuelve.join("; ")}.` : ""
+        }`
+      );
+    }
+  }
+  lineas.push(
+    "Para usarlas, el paso lleva config.actionType con ese id. Un agente lo arma; la corrida la dispara una persona."
+  );
+  return lineas.join("\n");
+}
+
 /** Cierre del texto cuando algo no se pudo validar: nunca decir que está listo. */
 function avisoTexto(advertencias: string[]): string {
   if (advertencias.length === 0) return "";
@@ -1231,9 +1321,49 @@ const DATOS_COLECCIONES_TOOL: McpTool = {
   },
 };
 
+const INTEGRACIONES_TOOL: McpTool = {
+  name: "integraciones_catalogo",
+  title: "Catálogo de integraciones",
+  description:
+    "Devuelve las integraciones conectables y las acciones de cada una, con sus parámetros y qué devuelve. El actionType de una acción es \"servicio/accion\" (por ejemplo resend/send-email). Un agente puede armar estos pasos pero no correrlos: la corrida la dispara una persona.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      integracion: {
+        type: "string",
+        description: "Opcional: el servicio (resend, slack, mercadopago...) para ver sólo ese.",
+      },
+    },
+    additionalProperties: false,
+  },
+  handler: async (args) => {
+    const pedida = typeof args.integracion === "string" ? args.integracion.trim().toLowerCase() : "";
+    const todas = await cargarIntegraciones();
+    if (todas.length === 0) {
+      return explicar({
+        error: "El catálogo de integraciones no está disponible en esta instalación.",
+        comoSeguir:
+          "Se puede seguir armando el workflow con los pasos de pasos_catalogo; las integraciones se conectan en la app, Connections.",
+        donde: "En la app, Connections.",
+      });
+    }
+    const integraciones = pedida
+      ? todas.filter((i) => i.integracion.toLowerCase() === pedida)
+      : todas;
+    if (integraciones.length === 0) {
+      return explicar({
+        error: `No hay ninguna integración "${pedida}" en esta instalación.`,
+        comoSeguir: `Las que hay: ${todas.map((i) => i.integracion).join(", ")}.`,
+      });
+    }
+    return ok({ integraciones }, integracionesEnTexto(integraciones));
+  },
+};
+
 export const MCP_TOOLS: McpTool[] = [
   CATALOGO_TOOL,
   PASOS_TOOL,
+  INTEGRACIONES_TOOL,
   DATOS_DEFINIR_TOOL,
   DATOS_GUARDAR_TOOL,
   DATOS_LISTAR_TOOL,

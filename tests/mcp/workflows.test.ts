@@ -4,10 +4,11 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { memoryRepo } from "../../lib/datos/core";
+import { datosAdd, datosApplyTogether, memoryRepo } from "../../lib/datos/core";
 import { stockPage } from "../render/fixture";
 import { bloqueosParaEjecutar } from "../../lib/mcp/guards";
-import { findTool, type McpContext } from "../../lib/mcp/tools";
+import { findTool, integracionesEnTexto, type McpContext } from "../../lib/mcp/tools";
+import { validarPasos } from "../../lib/mcp/steps";
 import { fakeWorkflows, WORKFLOW_ID } from "../render/fixture";
 
 const ctx = (overrides: Partial<McpContext> = {}): McpContext => {
@@ -501,4 +502,150 @@ test("una espera con minutos o segundos se acepta", async () => {
     c
   );
   assert.equal(result.contenido.ok, true, result.texto);
+});
+
+test("el paso add no deja el stock en negativo aunque amount y min vengan como texto", async () => {
+  const repo = memoryRepo();
+  await repo.put("org", "productos", "YER-1KG", { sku: "YER-1KG", stock: 3 });
+  const restar = await datosAdd(repo, "org", {
+    collection: "productos",
+    key: "YER-1KG",
+    field: "stock",
+    amount: "-5",
+    min: "0",
+  }, true);
+  assert.equal(restar.success, true);
+  assert.equal((restar as { aplicado: boolean }).aplicado, false);
+  assert.match(String((restar as { motivo?: string }).motivo), /por debajo del mínimo/);
+  const despues = await repo.get("org", "productos", "YER-1KG");
+  assert.equal((despues?.value as { stock: number }).stock, 3);
+
+  const justo = await datosAdd(repo, "org", {
+    collection: "productos",
+    key: "YER-1KG",
+    field: "stock",
+    amount: "-3",
+    min: "0",
+  }, true);
+  assert.equal((justo as { aplicado: boolean }).aplicado, true);
+  const cero = await repo.get("org", "productos", "YER-1KG");
+  assert.equal((cero?.value as { stock: number }).stock, 0);
+
+  const otraVez = await datosAdd(repo, "org", {
+    collection: "productos",
+    key: "YER-1KG",
+    field: "stock",
+    amount: "-1",
+    min: "0",
+  }, true);
+  assert.equal((otraVez as { aplicado: boolean }).aplicado, false);
+  const sigueCero = await repo.get("org", "productos", "YER-1KG");
+  assert.equal((sigueCero?.value as { stock: number }).stock, 0);
+});
+
+test("applyTogether tampoco deja el stock en negativo", async () => {
+  const repo = memoryRepo();
+  await repo.put("org", "productos", "YER-1KG", { sku: "YER-1KG", stock: 1 });
+  const r = await datosApplyTogether(repo, "org", {
+    operations: [
+      { operation: "saveIfAbsent", collection: "pedidos", key: "PED-9", value: { pedido: "PED-9" } },
+      { operation: "add", collection: "productos", key: "YER-1KG", field: "stock", amount: "-2", min: "0" },
+    ],
+  }, true);
+  assert.equal(r.success, true);
+  assert.equal((r as { estado: string }).estado, "rechazado");
+  const stock = await repo.get("org", "productos", "YER-1KG");
+  assert.equal((stock?.value as { stock: number }).stock, 1);
+  const pedido = await repo.get("org", "pedidos", "PED-9");
+  assert.equal(pedido, null);
+});
+
+test("workflow_editar acepta operations como texto JSON, que es como lo devuelve workflow_obtener", async () => {
+  const c = ctx();
+  const operations = JSON.stringify([
+    { operation: "add", collection: "productos", key: "YER-1KG", field: "stock", amount: "-1", min: "0" },
+  ]);
+  const nodos = [disparador(), paso("juntos", "Descontar", "Datos", { operation: "applyTogether", operations })];
+  const result = await call(
+    "workflow_editar",
+    { workflowId: WORKFLOW_ID, nodos, aristas: [conectar("inicio", "juntos")] },
+    c
+  );
+  assert.equal(result.contenido.ok, true, result.texto);
+});
+
+test("una accion de integracion que no existe se avisa con las que hay", () => {
+  const conocidas = new Set(["resend/send-email", "resend/get-email", "slack/send-message"]);
+  const r = validarPasos(
+    [disparador(), paso("mail", "Avisar", "zzz/qqq", {})],
+    { integracionesConocidas: conocidas }
+  );
+  assert.equal(r.errores.length, 0);
+  assert.match(r.advertencias.join(" "), /no es una acción de integración que exista/);
+  assert.match(r.advertencias.join(" "), /integraciones_catalogo/);
+
+  const mismoServicio = validarPasos(
+    [disparador(), paso("mail", "Avisar", "resend/send-mail", {})],
+    { integracionesConocidas: conocidas }
+  );
+  assert.match(mismoServicio.advertencias.join(" "), /De resend hay: resend\/send-email, resend\/get-email/);
+
+  const buena = validarPasos(
+    [disparador(), paso("mail", "Avisar", "resend/send-email", {})],
+    { integracionesConocidas: conocidas }
+  );
+  assert.doesNotMatch(buena.advertencias.join(" "), /no es una acción/);
+});
+
+test("el texto del catalogo de integraciones trae acciones y parametros", () => {
+  const texto = integracionesEnTexto([
+    {
+      integracion: "resend",
+      nombre: "Resend",
+      descripcion: "Send transactional emails",
+      acciones: [
+        {
+          actionType: "resend/send-email",
+          nombre: "Send Email",
+          descripcion: "Send an email via Resend",
+          parametros: [
+            { nombre: "emailFrom", etiqueta: "From", tipo: "template-input", obligatorio: true, detalle: "" },
+            { nombre: "emailTo", etiqueta: "To", tipo: "template-input", obligatorio: true, detalle: "" },
+          ],
+          devuelve: ["id: Email ID"],
+        },
+      ],
+    },
+  ]);
+  assert.match(texto, /resend\/send-email/);
+  assert.match(texto, /Parámetros: emailFrom:template-input \(obligatorio\), emailTo:template-input \(obligatorio\)/);
+  assert.match(texto, /Devuelve: id: Email ID/);
+  assert.match(texto, /la corrida la dispara una persona/);
+});
+
+test("la condicion tiene un solo campo: condition", async () => {
+  const c = ctx();
+  const conCondition = [
+    disparador(),
+    paso("cond", "Si queda cero", "Condition", { condition: "1 > 0" }),
+  ];
+  const uno = await call(
+    "workflow_editar",
+    { workflowId: WORKFLOW_ID, nodos: conCondition, aristas: [conectar("inicio", "cond")] },
+    c
+  );
+  assert.equal(uno.contenido.ok, true, uno.texto);
+  assert.doesNotMatch((uno.contenido.advertencias as string[]).join(" "), /el motor lee/);
+
+  const conExpression = [
+    disparador(),
+    paso("cond", "Si queda cero", "Condition", { expression: "1 > 0" }),
+  ];
+  const dos = await call(
+    "workflow_editar",
+    { workflowId: WORKFLOW_ID, nodos: conExpression, aristas: [conectar("inicio", "cond")] },
+    c
+  );
+  assert.equal(dos.contenido.ok, false, dos.texto);
+  assert.match(dos.texto, /mandala en "condition"/);
 });

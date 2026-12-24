@@ -7,6 +7,8 @@ Estado al 24-dic-2026, rama `feat/mcp-agente`. Sobre la v1 (`docs/mcp-v1.md`), q
 - **El agente puede crear y editar workflows.** `workflow_crear`, `workflow_editar` y `workflow_obtener`, con el mismo validador del builder (`lib/flow-validator.ts`) antes de guardar. Todo queda como borrador: no activa nada.
 - **El agente puede borrar lo que creó.** `workflow_borrar` con su propio alcance (`workflows:borrar`, apagado por defecto). Sólo borra borradores o workflows pausados: uno activo se pausa primero y el error dice dónde. Si el workflow tiene corridas guardadas, la primera llamada dice cuántas y pide `confirmar: true`; el borrado se lleva el workflow, sus corridas y sus logs.
 - **Los pasos se validan en el servidor.** `workflow_crear` y `workflow_editar` corren `lib/mcp/steps.ts` antes de guardar: un actionType que no existe o una operación de Datos que no existe se rechazan con el nodo y la lista de lo que sí hay (para restar se usa `add` con `amount` negativo). Lo que no se puede validar desde el servidor (una integración, una expresión de Fórmula) se guarda como **advertencia** y la respuesta no dice que esté listo. El editor web sigue validando en el cliente; esto es la misma regla del lado del servidor.
+- **El piso del stock se respeta.** `add` acepta `amount` y `min` como número o como texto (`"0"`, `"-{{@t:...}}"`): se parsean a número antes de operar y el mínimo se compara numéricamente. Si el resultado queda por debajo del mínimo, no se aplica y el motivo lo dice. Probado en `datosAdd` y en `applyTogether`.
+- **Ida y vuelta.** `workflow_obtener` devuelve `operations` como el texto JSON que guarda el editor; `workflow_editar` acepta lista o texto JSON, así que leer y volver a guardar no rompe.
 - **Catálogo de pasos.** `pasos_catalogo` devuelve cada actionType con sus operaciones, los parámetros de cada una con su tipo, qué devuelve y si un agente puede correrlo. Es la misma tabla que usa la validación: no hay dos verdades.
 - **Datos completo.** Se suma `datos_borrar`, `datos_colecciones`, y `datos_listar` distingue una colección que no existe de una vacía. Ya estaban definir campos, guardar, listar y obtener.
 - **Regla de plata.** `workflow_ejecutar` clasifica los pasos (`lib/mcp/guards.ts`): un workflow con un paso de pago no se ejecuta nunca desde una clave; uno con un paso contra un servicio externo tampoco, por ahora. El agente lo arma y la corrida la dispara una persona.
@@ -18,6 +20,7 @@ Estado al 24-dic-2026, rama `feat/mcp-agente`. Sobre la v1 (`docs/mcp-v1.md`), q
 | --- | --- |
 | `catalogo_componentes` | Catálogo cerrado de la página json-render, completo en el texto |
 | `pasos_catalogo` | Pasos, operaciones, parámetros y qué devuelve cada uno |
+| `integraciones_catalogo` | Integraciones, sus acciones, parámetros y qué devuelve cada una |
 | `datos_definir_campos` | Campos tipados de una colección |
 | `datos_guardar` | Crea o reemplaza un registro |
 | `datos_listar` | Lista registros (máx. 200); dice si la colección no existe |

@@ -231,13 +231,14 @@ export const PASOS_CATALOGO: PasoCatalogo[] = [
     detalle: "Corta el flujo según una condición: sigue por el lado que se cumple.",
     parametros: [
       {
-        nombre: "expression",
+        nombre: "condition",
         tipo: "texto",
         obligatorio: true,
-        detalle: 'Expresión booleana, por ejemplo "{{@d:Guardar.record.value.stock}} > 0".',
+        detalle:
+          'La expresión booleana, por ejemplo "{{@d:Guardar.record.value.stock}} > 0". Es el único campo que lee el motor; "expression" se acepta como alias.',
       },
     ],
-    devuelve: "condition: verdadero o falso.",
+    devuelve: "condition: verdadero o falso (y el resultado de la expresión).",
     correAgente: true,
     revisarEnEditor: "que la expresión sea válida se revisa en el editor.",
   },
@@ -423,18 +424,39 @@ const texto = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 const esObjeto = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** Un texto que es un número ("0", "-5") o una referencia que se resuelve en la corrida. */
+const esNumeroOTexto = (valor: unknown): boolean => {
+  if (typeof valor === "number") return Number.isFinite(valor);
+  if (typeof valor !== "string") return false;
+  const t = valor.trim();
+  if (t === "") return false;
+  if (/^-?\d+(\.\d+)?$/.test(t)) return true;
+  return /\{\{@[^}]+\}\}/.test(t);
+};
+
+const esListaOJson = (valor: unknown): boolean => {
+  if (Array.isArray(valor)) return true;
+  if (typeof valor !== "string") return false;
+  try {
+    const v = JSON.parse(valor);
+    return Array.isArray(v);
+  } catch {
+    return /\{\{@[^}]+\}\}/.test(valor);
+  }
+};
+
 const coincideTipo = (valor: unknown, tipo: TipoParametro): boolean => {
   switch (tipo) {
     case "texto":
       return typeof valor === "string" && valor.trim().length > 0;
     case "numero":
-      return typeof valor === "number" && Number.isFinite(valor);
+      return esNumeroOTexto(valor);
     case "booleano":
       return typeof valor === "boolean";
     case "objeto":
       return esObjeto(valor);
     case "lista":
-      return Array.isArray(valor);
+      return esListaOJson(valor);
     default:
       return valor !== undefined && valor !== null;
   }
@@ -506,7 +528,18 @@ function validarDatos(
     }
   }
   if (def.id === "applyTogether") {
-    const ops = config.operations;
+    const crudo = config.operations;
+    let ops: unknown = crudo;
+    if (typeof crudo === "string") {
+      try {
+        ops = JSON.parse(crudo);
+      } catch {
+        errores.push(
+          `paso ${etiqueta}: "operations" es texto pero no es una lista JSON válida. Mandala como lista o como texto JSON de una lista.`
+        );
+        return;
+      }
+    }
     if (Array.isArray(ops)) {
       if (ops.length === 0) {
         errores.push(`paso ${etiqueta}: "operations" está vacío; sin operaciones no hay nada que aplicar.`);
@@ -540,10 +573,21 @@ function validarDatos(
       });
     }
   }
-  if (def.id === "add" && config.amount === undefined) {
-    advertencias.push(
-      `paso ${etiqueta}: "add" sin "amount" no suma nada; revisalo en el editor.`
-    );
+  if (def.id === "add") {
+    if (config.amount === undefined) {
+      advertencias.push(
+        `paso ${etiqueta}: "add" sin "amount" no suma nada; revisalo en el editor.`
+      );
+    }
+    const min = config.min;
+    const max = config.max;
+    const nMin = typeof min === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(min) ? Number(min) : typeof min === "number" ? min : null;
+    const nMax = typeof max === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(max) ? Number(max) : typeof max === "number" ? max : null;
+    if (nMin !== null && nMax !== null && nMin > nMax) {
+      errores.push(
+        `paso ${etiqueta}: el mínimo (${nMin}) es mayor que el máximo (${nMax}), así que la suma nunca se va a aplicar.`
+      );
+    }
   }
 }
 
@@ -551,7 +595,15 @@ function validarDatos(
  * Revisa los pasos de un grafo. Devuelve errores (no se guarda) y
  * advertencias (se guarda, pero la respuesta no dice que esté listo).
  */
-export function validarPasos(nodos: unknown[]): ResultadoValidacion {
+export type OpcionesValidacion = {
+  /** Ids de acción de integración que existen ("resend/send-email"). */
+  integracionesConocidas?: ReadonlySet<string>;
+};
+
+export function validarPasos(
+  nodos: unknown[],
+  opciones: OpcionesValidacion = {}
+): ResultadoValidacion {
   const errores: string[] = [];
   const advertencias: string[] = [];
 
@@ -571,6 +623,19 @@ export function validarPasos(nodos: unknown[]): ResultadoValidacion {
     const def = POR_TIPO.get(actionType);
     if (!def) {
       if (esIntegracion(actionType)) {
+        const conocidas = opciones.integracionesConocidas;
+        if (conocidas && !conocidas.has(actionType)) {
+          const servicio = actionType.split("/")[0];
+          const delMismoServicio = [...conocidas].filter((id) => id.startsWith(`${servicio}/`));
+          advertencias.push(
+            `paso ${etiqueta}: "${actionType}" no es una acción de integración que exista.${
+              delMismoServicio.length
+                ? ` De ${servicio} hay: ${delMismoServicio.join(", ")}.`
+                : " Mirá integraciones_catalogo para ver las que hay."
+            } La corrida va a fallar si queda así.`
+          );
+          return;
+        }
         advertencias.push(
           `paso ${etiqueta}: es una integración (${actionType}) y desde acá no se puede revisar su configuración; se revisa en el editor. Un agente no lo corre: lo arma y la corrida la dispara una persona.`
         );
@@ -580,6 +645,20 @@ export function validarPasos(nodos: unknown[]): ResultadoValidacion {
         `paso ${etiqueta}: "${actionType}" no es un paso que exista. Los que existen: ${PASOS_CATALOGO.map((p) => p.actionType).join(", ")}. Si es una integración, va como "servicio/accion", por ejemplo "slack/send-message".`
       );
       return;
+    }
+
+    if (actionType === "Condition") {
+      // Un solo campo, el que lee el motor: config.condition. "expression" no
+      // se acepta como alias a propósito: tener dos nombres fue el problema.
+      if (!texto(config.condition)) {
+        errores.push(
+          `paso ${etiqueta}: a la condición le falta "condition", que es la expresión (por ejemplo "{{@d:Guardar.record.value.stock}} > 0"). ${
+            texto(config.expression)
+              ? 'Llegó en "expression": ese campo no lo lee el motor, mandala en "condition".'
+              : "Es el único campo que lee el motor."
+          }`
+        );
+      }
     }
 
     if (actionType === "Datos") {
