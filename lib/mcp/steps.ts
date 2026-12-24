@@ -1,0 +1,572 @@
+/**
+ * Catálogo y validación de pasos para la superficie MCP.
+ *
+ * Un agente que escribe a ciegas no puede adivinar qué actionTypes existen ni
+ * qué operaciones acepta cada uno. Este módulo es la única fuente de verdad
+ * para dos cosas:
+ *
+ *  - `PASOS_CATALOGO`: lo que se publica en la herramienta `pasos_catalogo`,
+ *    con las operaciones, sus parámetros, los tipos y qué devuelve cada paso.
+ *  - `validarPasos`: lo que corre en `workflow_crear` y `workflow_editar`
+ *    antes de guardar, del lado del servidor. El editor web valida lo mismo en
+ *    el cliente; si acá no se valida, un agente recibe un OK falso y se entera
+ *    recién cuando corre el workflow.
+ *
+ * Regla: lo que se puede verificar acá es error; lo que no, es advertencia.
+ * Nunca al revés: un paso que no se pudo revisar no se anuncia como listo.
+ *
+ * Módulo puro: no toca la base ni el editor.
+ */
+
+export type TipoParametro =
+  | "texto"
+  | "numero"
+  | "booleano"
+  | "objeto"
+  | "lista"
+  | "cualquiera";
+
+export type ParametroPaso = {
+  nombre: string;
+  tipo: TipoParametro;
+  obligatorio?: boolean;
+  detalle: string;
+};
+
+export type OperacionPaso = {
+  id: string;
+  nombre: string;
+  detalle: string;
+  parametros: ParametroPaso[];
+  devuelve: string;
+};
+
+export type PasoCatalogo = {
+  actionType: string;
+  nombre: string;
+  detalle: string;
+  /** Un paso con operaciones elige una; los parámetros dependen de cuál. */
+  operaciones?: OperacionPaso[];
+  /** Parámetros del paso cuando no tiene operaciones. */
+  parametros?: ParametroPaso[];
+  devuelve: string;
+  /** Si un agente puede correrlo, o sólo armarlo. */
+  correAgente: boolean;
+  /** Qué no se puede validar desde acá y hay que mirar en el editor. */
+  revisarEnEditor?: string;
+};
+
+const COLECCION: ParametroPaso = {
+  nombre: "collection",
+  tipo: "texto",
+  obligatorio: true,
+  detalle: 'Nombre de la colección de Datos, por ejemplo "productos".',
+};
+
+const CLAVE: ParametroPaso = {
+  nombre: "key",
+  tipo: "texto",
+  obligatorio: true,
+  detalle: "Clave del registro dentro de la colección.",
+};
+
+const VALOR: ParametroPaso = {
+  nombre: "value",
+  tipo: "cualquiera",
+  obligatorio: true,
+  detalle:
+    "El registro completo. Si la colección tiene campos definidos, se valida contra ellos al guardar.",
+};
+
+const OPERACIONES_DATOS: OperacionPaso[] = [
+  {
+    id: "save",
+    nombre: "Guardar (crea o reemplaza)",
+    detalle: "Escribe el registro con esa clave, pisa lo que hubiera.",
+    parametros: [COLECCION, CLAVE, VALOR],
+    devuelve: "record: el registro guardado.",
+  },
+  {
+    id: "saveIfAbsent",
+    nombre: "Guardar si no existe",
+    detalle:
+      "Crea el registro sólo si la clave está libre; si ya existe, no lo toca. Sirve para no duplicar en un reintento.",
+    parametros: [COLECCION, CLAVE, VALOR],
+    devuelve: "creado (booleano) y record.",
+  },
+  {
+    id: "updateIfMatches",
+    nombre: "Actualizar si coincide",
+    detalle:
+      "Reemplaza el registro sólo si su valor actual es igual a `expected`. Si no coincide, no cambia nada y lo dice.",
+    parametros: [
+      COLECCION,
+      CLAVE,
+      {
+        nombre: "expected",
+        tipo: "cualquiera",
+        obligatorio: true,
+        detalle: "El valor que esperás encontrar. Se compara entero.",
+      },
+      VALOR,
+    ],
+    devuelve: "actualizado (booleano), motivo cuando no actualizó, y record.",
+  },
+  {
+    id: "add",
+    nombre: "Sumar a un número",
+    detalle:
+      "Suma `amount` al campo `field` del registro. Para restar se suma un número negativo: no existe una operación de resta.",
+    parametros: [
+      COLECCION,
+      CLAVE,
+      {
+        nombre: "field",
+        tipo: "texto",
+        obligatorio: true,
+        detalle: "Nombre del campo numérico, por ejemplo \"stock\".",
+      },
+      {
+        nombre: "amount",
+        tipo: "numero",
+        obligatorio: true,
+        detalle: "Cuánto sumar. Negativo para restar.",
+      },
+      {
+        nombre: "startAtZero",
+        tipo: "booleano",
+        detalle: "Si el campo no existe, arranca en 0 en vez de fallar.",
+      },
+      { nombre: "min", tipo: "numero", detalle: "Piso: si el resultado baja de acá, no aplica." },
+      { nombre: "max", tipo: "numero", detalle: "Techo: si el resultado pasa de acá, no aplica." },
+    ],
+    devuelve: "aplicado (booleano), valor resultante, motivo cuando no aplicó, y record.",
+  },
+  {
+    id: "applyTogether",
+    nombre: "Varias operaciones juntas",
+    detalle:
+      "Aplica una lista de operaciones o ninguna: si una falla, no se aplica ninguna. Es la forma de guardar un pedido y descontar stock sin que quede a medias.",
+    parametros: [
+      {
+        nombre: "operations",
+        tipo: "lista",
+        obligatorio: true,
+        detalle:
+          'Lista de operaciones, cada una con "collection" y "operation" (save, saveIfAbsent, updateIfMatches, add, read, list), más los parámetros de esa operación.',
+      },
+    ],
+    devuelve: "estado (aplicado o rechazado), operacion que falló, motivo, y los registros tocados.",
+  },
+  {
+    id: "read",
+    nombre: "Leer un registro",
+    detalle: "Devuelve un registro por clave.",
+    parametros: [COLECCION, CLAVE],
+    devuelve: "found (booleano) y record.",
+  },
+  {
+    id: "list",
+    nombre: "Listar registros",
+    detalle: "Devuelve los registros de la colección, del más nuevo al más viejo.",
+    parametros: [
+      COLECCION,
+      { nombre: "limit", tipo: "numero", detalle: "Cuántos traer como máximo." },
+    ],
+    devuelve: "records y count.",
+  },
+  {
+    id: "fields",
+    nombre: "Definir campos de la colección",
+    detalle:
+      "Define los campos tipados de la colección. Sólo lo puede hacer el dueño o un admin del proyecto.",
+    parametros: [
+      COLECCION,
+      {
+        nombre: "fields",
+        tipo: "lista",
+        obligatorio: true,
+        detalle: 'Campos como "nombre:texto:obligatorio", separados por coma.',
+      },
+    ],
+    devuelve: "fields definidos.",
+  },
+];
+
+export const PASOS_CATALOGO: PasoCatalogo[] = [
+  {
+    actionType: "Datos",
+    nombre: "Datos",
+    detalle:
+      "Lee y escribe registros de las colecciones del proyecto. El proyecto sale de la clave, no del paso: no se puede elegir desde el nodo.",
+    operaciones: OPERACIONES_DATOS,
+    devuelve: "Lo que devuelve cada operación, en `steps.<id>.<campo>`.",
+    correAgente: true,
+  },
+  {
+    actionType: "Fórmula",
+    nombre: "Fórmula",
+    detalle:
+      "Evalúa una expresión JSONata sobre la entrada del paso y devuelve el resultado.",
+    parametros: [
+      {
+        nombre: "expression",
+        tipo: "texto",
+        obligatorio: true,
+        detalle: "Expresión JSONata, por ejemplo \"$sum(items.(precio * cantidad))\".",
+      },
+      {
+        nombre: "input",
+        tipo: "cualquiera",
+        detalle: "Datos de entrada de la expresión. Si falta, usa la salida del paso anterior.",
+      },
+    ],
+    devuelve: "result: lo que devuelve la expresión.",
+    correAgente: true,
+    revisarEnEditor: "que la expresión sea válida se revisa en el editor.",
+  },
+  {
+    actionType: "Condition",
+    nombre: "Condición",
+    detalle: "Corta el flujo según una condición: sigue por el lado que se cumple.",
+    parametros: [
+      {
+        nombre: "expression",
+        tipo: "texto",
+        obligatorio: true,
+        detalle: 'Expresión booleana, por ejemplo "{{@d:Guardar.record.value.stock}} > 0".',
+      },
+    ],
+    devuelve: "condition: verdadero o falso.",
+    correAgente: true,
+    revisarEnEditor: "que la expresión sea válida se revisa en el editor.",
+  },
+  {
+    actionType: "Delay",
+    nombre: "Espera",
+    detalle: "Espera un tiempo antes de seguir.",
+    parametros: [
+      {
+        nombre: "duracionMs",
+        tipo: "numero",
+        obligatorio: true,
+        detalle: "Cuántos milisegundos esperar.",
+      },
+    ],
+    devuelve: "Nada: sólo demora.",
+    correAgente: true,
+  },
+  {
+    actionType: "Approval",
+    nombre: "Aprobación",
+    detalle:
+      "Frena el workflow hasta que una persona apruebe o rechace desde la app.",
+    parametros: [
+      {
+        nombre: "mensaje",
+        tipo: "texto",
+        detalle: "Qué se le pide aprobar a la persona.",
+      },
+    ],
+    devuelve: "aprobado (booleano) y quién respondió.",
+    correAgente: true,
+  },
+  {
+    actionType: "Loop",
+    nombre: "Bucle",
+    detalle: "Repite los pasos internos sobre una lista.",
+    parametros: [
+      {
+        nombre: "items",
+        tipo: "cualquiera",
+        obligatorio: true,
+        detalle: "La lista sobre la que iterar.",
+      },
+      {
+        nombre: "steps",
+        tipo: "lista",
+        obligatorio: true,
+        detalle: "Los pasos internos que se repiten.",
+      },
+    ],
+    devuelve: "Los resultados de cada vuelta.",
+    correAgente: true,
+    revisarEnEditor: "el alcance de cada vuelta se revisa en el editor.",
+  },
+  {
+    actionType: "Unir",
+    nombre: "Unir",
+    detalle: "Junta varias ramas en una sola y sigue.",
+    parametros: [],
+    devuelve: "result: lo que traía la rama que llegó.",
+    correAgente: true,
+  },
+  {
+    actionType: "Frontend",
+    nombre: "Frontend (página)",
+    detalle:
+      "Publica la página del workflow: es lo que ve la persona. Se arma con pagina_publicar y se lee con pagina_leer.",
+    parametros: [
+      {
+        nombre: "pagina",
+        tipo: "objeto",
+        detalle: "La página json-render. Se publica con pagina_publicar, no editando el nodo a mano.",
+      },
+    ],
+    devuelve: "Nada: publica la página.",
+    correAgente: true,
+    revisarEnEditor: "el diseño de la página se revisa en el editor.",
+  },
+];
+
+/** Disparadores: el paso que arranca el workflow. */
+export const DISPARADORES_CATALOGO = [
+  { tipo: "Manual", detalle: "Lo dispara una persona desde la app o un agente con workflow_ejecutar." },
+  { tipo: "Schedule", detalle: "Se dispara solo, con una frecuencia." },
+  { tipo: "Webhook", detalle: "Lo llama un sistema externo por URL." },
+  { tipo: "Formulario", detalle: "Lo dispara una persona que completa un formulario." },
+];
+
+const POR_TIPO = new Map(PASOS_CATALOGO.map((p) => [p.actionType, p]));
+
+export const ACTION_TYPES_CONOCIDOS: ReadonlySet<string> = new Set(POR_TIPO.keys());
+
+export function pasoPorTipo(actionType: string): PasoCatalogo | undefined {
+  return POR_TIPO.get(actionType);
+}
+
+/** Un actionType con barra es una integración ("slack/send-message"). */
+export function esIntegracion(actionType: string): boolean {
+  return actionType.includes("/");
+}
+
+const texto = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+
+const esObjeto = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+const coincideTipo = (valor: unknown, tipo: TipoParametro): boolean => {
+  switch (tipo) {
+    case "texto":
+      return typeof valor === "string" && valor.trim().length > 0;
+    case "numero":
+      return typeof valor === "number" && Number.isFinite(valor);
+    case "booleano":
+      return typeof valor === "boolean";
+    case "objeto":
+      return esObjeto(valor);
+    case "lista":
+      return Array.isArray(valor);
+    default:
+      return valor !== undefined && valor !== null;
+  }
+};
+
+export type ResultadoValidacion = {
+  errores: string[];
+  advertencias: string[];
+};
+
+type NodoEntrada = {
+  id?: unknown;
+  type?: unknown;
+  data?: { label?: unknown; type?: unknown; config?: Record<string, unknown> };
+};
+
+const etiquetaDe = (nodo: NodoEntrada, i: number): string => {
+  const etiqueta = texto(nodo.data?.label);
+  const id = texto(nodo.id);
+  if (etiqueta && id) return `"${etiqueta}" (${id})`;
+  return etiqueta ? `"${etiqueta}"` : id ? `"${id}"` : `paso ${i + 1}`;
+};
+
+const esTrigger = (nodo: NodoEntrada): boolean => {
+  const tipo = texto(nodo.data?.type) || texto(nodo.type);
+  return tipo === "trigger" || texto(nodo.data?.config?.triggerType) !== "";
+};
+
+function validarDatos(
+  etiqueta: string,
+  config: Record<string, unknown>,
+  errores: string[],
+  advertencias: string[]
+): void {
+  const operacion = texto(config.operation);
+  if (!operacion) {
+    errores.push(
+      `paso ${etiqueta}: el paso Datos no dice qué operación hace. Elegí una: ${OPERACIONES_DATOS.map((o) => o.id).join(", ")} (en pasos_catalogo está el detalle de cada una).`
+    );
+    return;
+  }
+  const def = OPERACIONES_DATOS.find((o) => o.id === operacion);
+  if (!def) {
+    errores.push(
+      `paso ${etiqueta}: "${operacion}" no es una operación de Datos. Las que existen: ${OPERACIONES_DATOS.map((o) => o.id).join(", ")}. ${
+        operacion === "subtract" || operacion === "restar"
+          ? "Para restar se usa add con amount negativo."
+          : "Mirá pasos_catalogo para ver los parámetros de cada una."
+      }`
+    );
+    return;
+  }
+  for (const p of def.parametros) {
+    const valor = config[p.nombre];
+    if (valor === undefined || valor === null || valor === "") {
+      if (p.obligatorio) {
+        errores.push(
+          `paso ${etiqueta}: a la operación "${def.id}" le falta "${p.nombre}" (${p.tipo}). ${p.detalle}`
+        );
+      }
+      continue;
+    }
+    if (!coincideTipo(valor, p.tipo)) {
+      errores.push(
+        `paso ${etiqueta}: "${p.nombre}" tiene que ser ${p.tipo} y llegó ${
+          Array.isArray(valor) ? "una lista" : typeof valor
+        }. ${p.detalle}`
+      );
+    }
+  }
+  if (def.id === "applyTogether") {
+    const ops = config.operations;
+    if (Array.isArray(ops)) {
+      if (ops.length === 0) {
+        errores.push(`paso ${etiqueta}: "operations" está vacío; sin operaciones no hay nada que aplicar.`);
+      }
+      ops.forEach((op, i) => {
+        if (!esObjeto(op)) {
+          errores.push(`paso ${etiqueta}: la operación ${i + 1} de "operations" no es un objeto.`);
+          return;
+        }
+        const nombre = texto(op.operation);
+        const anidada = OPERACIONES_DATOS.find((o) => o.id === nombre);
+        if (!nombre || !anidada) {
+          errores.push(
+            `paso ${etiqueta}: la operación ${i + 1} de "operations" usa "${
+              nombre || "(sin operation)"
+            }", que no existe. Las que existen adentro de applyTogether: save, saveIfAbsent, updateIfMatches, add, read, list.`
+          );
+          return;
+        }
+        if (nombre === "applyTogether" || nombre === "fields") {
+          errores.push(
+            `paso ${etiqueta}: la operación ${i + 1} no puede ser "${nombre}" adentro de applyTogether.`
+          );
+          return;
+        }
+        if (!texto(op.collection)) {
+          errores.push(
+            `paso ${etiqueta}: la operación ${i + 1} (${nombre}) no dice "collection".`
+          );
+        }
+      });
+    }
+  }
+  if (def.id === "add" && config.amount === undefined) {
+    advertencias.push(
+      `paso ${etiqueta}: "add" sin "amount" no suma nada; revisalo en el editor.`
+    );
+  }
+}
+
+/**
+ * Revisa los pasos de un grafo. Devuelve errores (no se guarda) y
+ * advertencias (se guarda, pero la respuesta no dice que esté listo).
+ */
+export function validarPasos(nodos: unknown[]): ResultadoValidacion {
+  const errores: string[] = [];
+  const advertencias: string[] = [];
+
+  (nodos as NodoEntrada[]).forEach((nodo, i) => {
+    if (esTrigger(nodo)) return;
+    const etiqueta = etiquetaDe(nodo, i);
+    const config = esObjeto(nodo.data?.config) ? (nodo.data?.config as Record<string, unknown>) : {};
+    const actionType = texto(config.actionType);
+
+    if (!actionType) {
+      errores.push(
+        `paso ${etiqueta}: no tiene actionType. Los pasos que existen: ${PASOS_CATALOGO.map((p) => p.actionType).join(", ")} (detalle en pasos_catalogo).`
+      );
+      return;
+    }
+
+    const def = POR_TIPO.get(actionType);
+    if (!def) {
+      if (esIntegracion(actionType)) {
+        advertencias.push(
+          `paso ${etiqueta}: es una integración (${actionType}) y desde acá no se puede revisar su configuración; se revisa en el editor. Un agente no lo corre: lo arma y la corrida la dispara una persona.`
+        );
+        return;
+      }
+      errores.push(
+        `paso ${etiqueta}: "${actionType}" no es un paso que exista. Los que existen: ${PASOS_CATALOGO.map((p) => p.actionType).join(", ")}. Si es una integración, va como "servicio/accion", por ejemplo "slack/send-message".`
+      );
+      return;
+    }
+
+    if (actionType === "Datos") {
+      validarDatos(etiqueta, config, errores, advertencias);
+    } else if (def.parametros) {
+      for (const p of def.parametros) {
+        const valor = config[p.nombre];
+        if (valor === undefined || valor === null || valor === "") {
+          if (p.obligatorio) {
+            errores.push(
+              `paso ${etiqueta}: al paso ${actionType} le falta "${p.nombre}" (${p.tipo}). ${p.detalle}`
+            );
+          }
+          continue;
+        }
+        if (!coincideTipo(valor, p.tipo)) {
+          errores.push(
+            `paso ${etiqueta}: "${p.nombre}" tiene que ser ${p.tipo} y llegó ${
+              Array.isArray(valor) ? "una lista" : typeof valor
+            }. ${p.detalle}`
+          );
+        }
+      }
+    }
+
+    if (def.revisarEnEditor) {
+      advertencias.push(`paso ${etiqueta}: ${def.revisarEnEditor}`);
+    }
+  });
+
+  return { errores, advertencias };
+}
+
+/** Texto del catálogo para la herramienta pasos_catalogo. */
+export function catalogoEnTexto(): string {
+  const lineas: string[] = [];
+  lineas.push("Pasos que existen, con sus operaciones y parámetros:");
+  for (const paso of PASOS_CATALOGO) {
+    lineas.push("");
+    lineas.push(`${paso.actionType}${paso.correAgente ? "" : " (no lo corre un agente)"}: ${paso.detalle}`);
+    if (paso.operaciones) {
+      for (const op of paso.operaciones) {
+        const params = op.parametros
+          .map((p) => `${p.nombre}:${p.tipo}${p.obligatorio ? " (obligatorio)" : ""}`)
+          .join(", ");
+        lineas.push(`  - ${op.id}: ${op.detalle}${params ? ` Parámetros: ${params}.` : ""} Devuelve: ${op.devuelve}`);
+      }
+    } else if (paso.parametros && paso.parametros.length > 0) {
+      const params = paso.parametros
+        .map((p) => `${p.nombre}:${p.tipo}${p.obligatorio ? " (obligatorio)" : ""} — ${p.detalle}`)
+        .join("; ");
+      lineas.push(`  Parámetros: ${params}. Devuelve: ${paso.devuelve}`);
+    } else {
+      lineas.push(`  Sin parámetros. Devuelve: ${paso.devuelve}`);
+    }
+    if (paso.revisarEnEditor) {
+      lineas.push(`  Ojo: ${paso.revisarEnEditor}`);
+    }
+  }
+  lineas.push("");
+  lineas.push(
+    `Disparadores (config.triggerType): ${DISPARADORES_CATALOGO.map((d) => `${d.tipo} — ${d.detalle}`).join("; ")}.`
+  );
+  lineas.push(
+    "Un paso de integración va como \"servicio/accion\" (por ejemplo \"slack/send-message\"): se puede armar, pero no se valida desde acá y un agente no lo corre."
+  );
+  return lineas.join("\n");
+}

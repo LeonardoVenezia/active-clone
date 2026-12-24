@@ -138,6 +138,14 @@ export const pgDatosRepo: DatosRepo = {
     const [r] = await db.select({ n: count() }).from(dataRecords).where(scope(o, c));
     return Number(r?.n ?? 0);
   },
+  async collections(o) {
+    const rows = await db
+      .select({ collection: dataRecords.collection, n: count() })
+      .from(dataRecords)
+      .where(eq(dataRecords.organizationId, o))
+      .groupBy(dataRecords.collection);
+    return rows.map((r) => ({ collection: r.collection, count: Number(r.n ?? 0) }));
+  },
   async remove(o, c, key) {
     const rows = await db.delete(dataRecords).where(and(scope(o, c), eq(dataRecords.key, key))).returning({ key: dataRecords.key });
     return rows.length > 0;

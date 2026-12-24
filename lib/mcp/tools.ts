@@ -17,11 +17,15 @@ import type { DatosRepo } from "../datos/core";
 import {
   datosDefineFields,
   datosDelete,
+  datosGetFields,
   datosList,
   datosRead,
   datosSave,
+  OPS_COLLECTION,
+  SCHEMA_COLLECTION,
 } from "../datos/core";
 import { validateFlow } from "../flow-validator";
+import { catalogoEnTexto, PASOS_CATALOGO, validarPasos } from "./steps";
 import type { FlowEdge, FlowNode } from "../flow-validator";
 import { catalogForAgent, SPEC_LIMITS, SPEC_VERSION } from "../render/catalog";
 import {
@@ -255,7 +259,14 @@ const CATALOGO_TOOL: McpTool = {
     return Promise.resolve(
       ok(
         { catalogo: catalog },
-        `Catálogo v${SPEC_VERSION}: ${catalog.componentes.map((c) => c.tipo).join(", ")}. Acciones: ${catalog.acciones.map((a) => a.tipo).join(", ")}.`
+        [
+          `Catálogo v${SPEC_VERSION}.`,
+          "Componentes (tipo y lo que acepta cada uno):",
+          ...catalog.componentes.map((c) => `- ${JSON.stringify(c)}`),
+          "Acciones (tipo y parámetros):",
+          ...catalog.acciones.map((a) => `- ${JSON.stringify(a)}`),
+          "Cualquier componente, propiedad o acción que no esté en esta lista se rechaza al publicar.",
+        ].join("\n")
       )
     );
   },
@@ -300,9 +311,16 @@ const DATOS_DEFINIR_TOOL: McpTool = {
     if (!result.success) {
       return fail(result.error);
     }
+    const existentes = await ctx.repo.count(ctx.organizacionId, result.collection);
+    const advertencias =
+      existentes > 0
+        ? [
+            `los ${existentes} registro(s) que ya están en "${result.collection}" no se validan ahora contra los campos nuevos: si alguno no cumple (falta un obligatorio o un tipo no coincide), la próxima escritura sobre ese registro se va a rechazar. Revisalos con datos_listar y corregilos con datos_guardar.`,
+          ]
+        : [];
     return ok(
-      { coleccion: result.collection, campos: result.fields },
-      `Colección "${result.collection}" con ${result.fields.length} campos: ${result.fields.map((f) => `${f.name}:${f.type}${f.required ? " (obligatorio)" : ""}`).join(", ")}.`
+      { coleccion: result.collection, campos: result.fields, registrosExistentes: existentes, advertencias },
+      `Colección "${result.collection}" con ${result.fields.length} campos: ${result.fields.map((f) => `${f.name}:${f.type}${f.required ? " (obligatorio)" : ""}`).join(", ")}.${avisoTexto(advertencias)}`
     );
   },
 };
@@ -391,9 +409,16 @@ const DATOS_LISTAR_TOOL: McpTool = {
     if (!result.success) {
       return fail(result.error);
     }
+    const camposDefinidos = await datosGetFields(
+      ctx.repo,
+      ctx.organizacionId,
+      String(args.coleccion)
+    );
+    const existe = result.count > 0 || (camposDefinidos?.length ?? 0) > 0;
     return ok(
       {
         coleccion: args.coleccion,
+        existe,
         total: result.count,
         registros: result.records.map((r) => ({
           clave: r.key,
@@ -401,7 +426,9 @@ const DATOS_LISTAR_TOOL: McpTool = {
           actualizado: r.updatedAt,
         })),
       },
-      `${result.count} registro(s) en "${String(args.coleccion)}".`
+      existe
+        ? `${result.count} registro(s) en "${String(args.coleccion)}".`
+        : `La colección "${String(args.coleccion)}" no existe en este proyecto: no tiene registros ni campos definidos. Se crea sola al guardar el primer registro con datos_guardar.`
     );
   },
 };
@@ -922,8 +949,9 @@ const WORKFLOW_CREAR_TOOL: McpTool = {
     );
     const aristas = Array.isArray(args.aristas) ? args.aristas : [];
     const errores = validateFlow(nodos as FlowNode[], aristas as FlowEdge[]);
-    if (errores.length > 0) {
-      return flujoInvalido(errores);
+    const pasos = validarPasos(nodos);
+    if (errores.length > 0 || pasos.errores.length > 0) {
+      return flujoInvalido([...errores, ...pasos.errores]);
     }
     const created = await ctx.workflows.crear({ nombre: nombre.value, nodos, aristas });
     if (!created.ok) {
@@ -936,9 +964,10 @@ const WORKFLOW_CREAR_TOOL: McpTool = {
         nombre: nombre.value,
         borrador: true,
         resumen,
+        advertencias: pasos.advertencias,
         url: `/workflows/${created.id}`,
       },
-      `Creado "${nombre.value}" (${created.id}) como borrador, con ${resumen.pasos.length} paso(s). No queda activo: la persona lo revisa en /workflows/${created.id} y lo activa cuando quiere.`
+      `Creado "${nombre.value}" (${created.id}) como borrador, con ${resumen.pasos.length} paso(s). No queda activo: la persona lo revisa en /workflows/${created.id} y lo activa cuando quiere.${avisoTexto(pasos.advertencias)}`
     );
   },
 };
@@ -980,8 +1009,17 @@ const WORKFLOW_EDITAR_TOOL: McpTool = {
     }
     const nodos = normalizarNodos(args.nodos);
     const errores = validateFlow(nodos as FlowNode[], args.aristas as FlowEdge[]);
-    if (errores.length > 0) {
-      return flujoInvalido(errores);
+    const pasos = validarPasos(nodos);
+    if (errores.length > 0 || pasos.errores.length > 0) {
+      return flujoInvalido([...errores, ...pasos.errores]);
+    }
+    const paginaPrevia = pageSpecFromNodes(workflow.nodos);
+    const paginaNueva = pageSpecFromNodes(nodos);
+    const advertencias = [...pasos.advertencias];
+    if (paginaPrevia && !paginaNueva) {
+      advertencias.push(
+        "este guardado deja el workflow sin la página publicada: el grafo nuevo no tiene el paso Frontend con su página, así que la página que estaba publicada se pierde. Se vuelve a publicar con pagina_publicar."
+      );
     }
     const saved = await ctx.workflows.guardar(id.value, {
       nodos,
@@ -999,12 +1037,13 @@ const WORKFLOW_EDITAR_TOOL: McpTool = {
         resumen,
         puedeEjecutarAgente: bloqueos.length === 0,
         bloqueos,
+        advertencias,
       },
       `Guardado ${workflow.nombre} (${id.value}) con ${resumen.pasos.length} paso(s) y ${resumen.conexiones} conexión(es). ${
         bloqueos.length
           ? `Un agente no puede ejecutarlo: ${bloqueos.map((b) => `${b.nodo} (${b.accion})`).join(", ")}.`
           : "Un agente puede ejecutarlo."
-      }`
+      }${avisoTexto(advertencias)}`
     );
   },
 };
@@ -1103,11 +1142,102 @@ const WORKFLOW_BORRAR_TOOL: McpTool = {
   },
 };
 
+/** Cierre del texto cuando algo no se pudo validar: nunca decir que está listo. */
+function avisoTexto(advertencias: string[]): string {
+  if (advertencias.length === 0) return "";
+  return ` Ojo: ${advertencias.join(" ")} Revisalo en el editor antes de activarlo.`;
+}
+
+const PASOS_TOOL: McpTool = {
+  name: "pasos_catalogo",
+  title: "Catálogo de pasos",
+  description:
+    "Devuelve los pasos que existen (actionType), sus operaciones, los parámetros de cada una con su tipo, qué devuelve cada paso y cuáles puede correr un agente. Leelo antes de armar un workflow: lo que no está acá se rechaza, y para restar se usa add con amount negativo.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      accion: {
+        type: "string",
+        description: "Opcional: un actionType para ver sólo ese paso.",
+      },
+    },
+    additionalProperties: false,
+  },
+  handler: (args) => {
+    const pedida = typeof args.accion === "string" ? args.accion.trim() : "";
+    const pasos = pedida
+      ? PASOS_CATALOGO.filter((p) => p.actionType.toLowerCase() === pedida.toLowerCase())
+      : PASOS_CATALOGO;
+    if (pasos.length === 0) {
+      return Promise.resolve(
+        explicar({
+          error: `No existe el paso "${pedida}".`,
+          comoSeguir: `Los que existen: ${PASOS_CATALOGO.map((p) => p.actionType).join(", ")}.`,
+        })
+      );
+    }
+    const texto =
+      pasos.length === PASOS_CATALOGO.length
+        ? catalogoEnTexto()
+        : catalogoEnTexto()
+            .split("\n\n")
+            .filter((bloque, i) => i === 0 || pasos.some((p) => bloque.startsWith(p.actionType)))
+            .join("\n\n");
+    return Promise.resolve(
+      ok(
+        { pasos, catalogo: texto },
+        texto
+      )
+    );
+  },
+};
+
+const DATOS_COLECCIONES_TOOL: McpTool = {
+  name: "datos_colecciones",
+  title: "Listar colecciones",
+  description:
+    "Lista las colecciones de Datos del proyecto, con cuántos registros tiene cada una y los campos definidos si los tiene. Sirve para saber qué hay antes de listar o escribir, y para no confundir una colección vacía con una que no existe.",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  handler: async (_args, ctx) => {
+    const off = datosOff(ctx);
+    if (off) {
+      return off;
+    }
+    const falta = sinAlcance(ctx, "datos:leer");
+    if (falta) {
+      return falta;
+    }
+    const todas = await ctx.repo.collections(ctx.organizacionId);
+    const visibles = todas.filter(
+      (c) => c.collection !== SCHEMA_COLLECTION && c.collection !== OPS_COLLECTION
+    );
+    const colecciones = [];
+    for (const c of visibles) {
+      const campos = await datosGetFields(ctx.repo, ctx.organizacionId, c.collection);
+      colecciones.push({
+        coleccion: c.collection,
+        registros: c.count,
+        campos: campos ?? [],
+      });
+    }
+    return ok(
+      { colecciones, total: colecciones.length },
+      colecciones.length === 0
+        ? "El proyecto no tiene colecciones con registros todavía. La primera se crea sola al guardar con datos_guardar."
+        : `${colecciones.length} colección(es): ${colecciones
+            .map((c) => `${c.coleccion} (${c.registros} registro(s)${c.campos.length ? `, campos: ${c.campos.map((f) => f.name).join("/")}` : ", sin campos definidos"})`)
+            .join("; ")}.`
+    );
+  },
+};
+
 export const MCP_TOOLS: McpTool[] = [
   CATALOGO_TOOL,
+  PASOS_TOOL,
   DATOS_DEFINIR_TOOL,
   DATOS_GUARDAR_TOOL,
   DATOS_LISTAR_TOOL,
+  DATOS_COLECCIONES_TOOL,
   DATOS_OBTENER_TOOL,
   DATOS_BORRAR_TOOL,
   WORKFLOW_LISTAR_TOOL,

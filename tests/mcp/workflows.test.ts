@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { memoryRepo } from "../../lib/datos/core";
+import { stockPage } from "../render/fixture";
 import { bloqueosParaEjecutar } from "../../lib/mcp/guards";
 import { findTool, type McpContext } from "../../lib/mcp/tools";
 import { fakeWorkflows, WORKFLOW_ID } from "../render/fixture";
@@ -92,6 +93,7 @@ test("workflow_editar guarda nodos y aristas y dice si un agente puede correrlo"
   const nodos = [
     disparador(),
     paso("guardar", "Guardar SKU", "Datos", {
+      operation: "save",
       collection: "productos",
       key: "SKU-1",
       value: { sku: "SKU-1" },
@@ -321,4 +323,156 @@ test("workflow_borrar necesita su propio alcance", async () => {
   const result = await call("workflow_borrar", { workflowId: WORKFLOW_ID }, c);
   assert.equal(result.contenido.ok, false);
   assert.match(String(result.contenido.error), /workflows:borrar/);
+});
+
+test("workflow_editar rechaza una operacion de Datos que no existe y dice cual usar", async () => {
+  const c = ctx();
+  const nodos = [
+    disparador(),
+    paso("restar", "Descontar stock", "Datos", {
+      operation: "subtract",
+      collection: "productos",
+      key: "SKU-1",
+      field: "stock",
+      amount: 1,
+    }),
+  ];
+  const result = await call(
+    "workflow_editar",
+    { workflowId: WORKFLOW_ID, nodos, aristas: [conectar("inicio", "restar")] },
+    c
+  );
+  assert.equal(result.contenido.ok, false);
+  assert.match(result.texto, /subtract/);
+  assert.match(result.texto, /amount negativo/);
+  assert.match(result.texto, /Descontar stock/);
+});
+
+test("workflow_editar rechaza un actionType que no existe", async () => {
+  const c = ctx();
+  const nodos = [disparador(), paso("raro", "Paso raro", "Foo", {})];
+  const result = await call(
+    "workflow_editar",
+    { workflowId: WORKFLOW_ID, nodos, aristas: [conectar("inicio", "raro")] },
+    c
+  );
+  assert.equal(result.contenido.ok, false);
+  assert.match(result.texto, /"Foo" no es un paso que exista/);
+  assert.match(result.texto, /Los que existen: Datos/);
+});
+
+test("workflow_editar rechaza un paso de Datos sin operacion", async () => {
+  const c = ctx();
+  const nodos = [
+    disparador(),
+    paso("guardar", "Guardar", "Datos", { collection: "productos", key: "SKU-1", value: {} }),
+  ];
+  const result = await call(
+    "workflow_editar",
+    { workflowId: WORKFLOW_ID, nodos, aristas: [conectar("inicio", "guardar")] },
+    c
+  );
+  assert.equal(result.contenido.ok, false);
+  assert.match(result.texto, /no dice qué operación hace/);
+});
+
+test("una integracion no se rechaza: se guarda con advertencia y sin decir que esta listo", async () => {
+  const c = ctx();
+  const nodos = [
+    disparador(),
+    paso("slack", "Avisar", "slack/send-message", {}),
+  ];
+  const result = await call(
+    "workflow_editar",
+    { workflowId: WORKFLOW_ID, nodos, aristas: [conectar("inicio", "slack")] },
+    c
+  );
+  assert.equal(result.contenido.ok, true);
+  const advertencias = result.contenido.advertencias as string[];
+  assert.ok(advertencias.length > 0);
+  assert.match(advertencias.join(" "), /integración/);
+  assert.match(result.texto, /Revisalo en el editor/);
+});
+
+test("workflow_editar avisa cuando el guardado se lleva la pagina publicada", async () => {
+  const c = ctx();
+  const conPagina = [
+    disparador(),
+    paso("front", "Página", "Frontend", {}),
+  ];
+  const primero = await call(
+    "workflow_editar",
+    { workflowId: WORKFLOW_ID, nodos: conPagina, aristas: [conectar("inicio", "front")] },
+    c
+  );
+  assert.equal(primero.contenido.ok, true, primero.texto);
+  const publicada = await call(
+    "pagina_publicar",
+    { workflowId: WORKFLOW_ID, pagina: stockPage() },
+    c
+  );
+  assert.equal(publicada.contenido.ok, true, publicada.texto);
+
+  const sinPagina = [
+    disparador(),
+    paso("guardar", "Guardar", "Datos", {
+      operation: "save",
+      collection: "productos",
+      key: "SKU-1",
+      value: { sku: "SKU-1" },
+    }),
+  ];
+  const segundo = await call(
+    "workflow_editar",
+    { workflowId: WORKFLOW_ID, nodos: sinPagina, aristas: [conectar("inicio", "guardar")] },
+    c
+  );
+  assert.equal(segundo.contenido.ok, true, segundo.texto);
+  assert.match((segundo.contenido.advertencias as string[]).join(" "), /página publicada/);
+});
+
+test("pasos_catalogo trae las operaciones de Datos y sus parametros", async () => {
+  const c = ctx();
+  const result = await call("pasos_catalogo", {}, c);
+  assert.equal(result.contenido.ok, true);
+  for (const op of ["save", "saveIfAbsent", "updateIfMatches", "add", "applyTogether", "read", "list", "fields"]) {
+    assert.match(result.texto, new RegExp(op));
+  }
+  assert.match(result.texto, /número negativo/);
+  assert.match(result.texto, /Disparadores/);
+});
+
+// Colecciones de Datos: no confundir vacía con inexistente.
+
+test("datos_listar distingue una coleccion que no existe de una vacia", async () => {
+  const c = ctx();
+  const vacia = await call("datos_listar", { coleccion: "fantasma" }, c);
+  assert.equal(vacia.contenido.existe, false);
+  assert.match(vacia.texto, /no existe en este proyecto/);
+  await call("datos_guardar", { coleccion: "productos", clave: "SKU-1", valor: { sku: "SKU-1" } }, c);
+  const conRegistros = await call("datos_listar", { coleccion: "productos" }, c);
+  assert.equal(conRegistros.contenido.existe, true);
+});
+
+test("datos_colecciones lista con cuantos registros y que campos", async () => {
+  const c = ctx();
+  await call("datos_guardar", { coleccion: "productos", clave: "SKU-1", valor: { sku: "SKU-1" } }, c);
+  await call("datos_definir_campos", { coleccion: "productos", campos: "sku:texto:obligatorio" }, c);
+  const result = await call("datos_colecciones", {}, c);
+  assert.equal(result.contenido.ok, true);
+  const colecciones = result.contenido.colecciones as { coleccion: string; registros: number; campos: { name: string }[] }[];
+  const productos = colecciones.find((x) => x.coleccion === "productos");
+  assert.ok(productos);
+  assert.equal(productos.registros, 1);
+  assert.equal(productos.campos[0].name, "sku");
+  assert.ok(!colecciones.some((x) => x.coleccion.startsWith("$")));
+});
+
+test("datos_definir_campos avisa que los registros existentes no se validan", async () => {
+  const c = ctx();
+  await call("datos_guardar", { coleccion: "productos", clave: "SKU-1", valor: { sku: "SKU-1" } }, c);
+  const result = await call("datos_definir_campos", { coleccion: "productos", campos: "precio:numero:obligatorio" }, c);
+  assert.equal(result.contenido.ok, true);
+  assert.equal(result.contenido.registrosExistentes, 1);
+  assert.match((result.contenido.advertencias as string[]).join(" "), /no se validan ahora/);
 });

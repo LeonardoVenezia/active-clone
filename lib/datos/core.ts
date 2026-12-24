@@ -37,6 +37,8 @@ export interface DatosRepo {
   get(orgId: string, collection: string, key: string): Promise<DatosRecord | null>;
   list(orgId: string, collection: string, limit: number): Promise<DatosRecord[]>;
   count(orgId: string, collection: string): Promise<number>;
+  /** Colecciones con registros, con cuántos tiene cada una. */
+  collections(orgId: string): Promise<{ collection: string; count: number }[]>;
   /** Borra un registro. Devuelve false si no existía. */
   remove(orgId: string, collection: string, key: string): Promise<boolean>;
   /** Atomic upsert: the 5000-record check and the write run under the same per-collection lock as insertIfAbsent. */
@@ -422,6 +424,11 @@ export function memoryRepo(): DatosRepo {
     async get(o, c, key) { return m.get(k(o, c, key)) ?? null; },
     async list(o, c, limit) { return [...m.entries()].filter(([id]) => { const [oo, cc] = JSON.parse(id); return oo === o && cc === c; }).map(([, r]) => r).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, limit); },
     async count(o, c) { return [...m.keys()].filter((id) => { const [oo, cc] = JSON.parse(id); return oo === o && cc === c; }).length; },
+    async collections(o) {
+      const acc = new Map<string, number>();
+      for (const id of m.keys()) { const [oo, cc] = JSON.parse(id); if (oo === o) acc.set(cc, (acc.get(cc) ?? 0) + 1); }
+      return [...acc.entries()].map(([collection, count]) => ({ collection, count }));
+    },
     async remove(o, c, key) { return m.delete(k(o, c, key)); },
     async putWithQuota(o, c, key, value, max) {
       if (!m.has(k(o, c, key)) && [...m.keys()].filter((id) => { const [oo, cc] = JSON.parse(id); return oo === o && cc === c; }).length >= max) return { status: "full", record: null };
