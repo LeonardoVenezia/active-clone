@@ -50,9 +50,15 @@ WHERE p."is_default"
     WHERE a."project_id" = p."id" AND a."user_id" = m."user_id"
   );
 
--- Datos pasa a estar separado por proyecto: lo que hoy está por empresa se
--- mueve al proyecto por defecto de esa empresa.
+-- Datos: la columna nueva guarda el proyecto y la vieja queda como está.
+-- Pasar la lectura y la escritura a project_id (con caída a organization_id)
+-- necesita cambiar la clave primaria de la tabla, así que va en su propia
+-- migración cuando el motor sepa el proyecto de cada corrida.
+ALTER TABLE "data_records" ADD COLUMN IF NOT EXISTS "project_id" text;
+
 UPDATE "data_records" d
-SET "organization_id" = p."id"
+SET "project_id" = p."id"
 FROM "projects" p
-WHERE p."organization_id" = d."organization_id" AND p."is_default";
+WHERE p."organization_id" = d."organization_id"
+  AND p."is_default"
+  AND d."project_id" IS NULL;

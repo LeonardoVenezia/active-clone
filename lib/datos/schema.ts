@@ -4,6 +4,9 @@ export const dataRecords = pgTable(
   "data_records",
   {
     organizationId: text("organization_id").notNull(),
+    // Proyecto dueño del registro. Se rellena con el proyecto por defecto; la
+    // lectura y la escritura se pasan a esta columna en la migración siguiente.
+    projectId: text("project_id"),
     collection: text("collection").notNull(),
     key: text("key").notNull(),
     value: jsonb("value").notNull(),
