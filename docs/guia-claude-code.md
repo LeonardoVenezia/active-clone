@@ -67,6 +67,7 @@ claude mcp add --transport http active-clone https://active-clone.vercel.app/api
 | Puede | No puede |
 | --- | --- |
 | Listar, leer, crear y editar workflows (quedan como borrador) | Tocar conexiones o credenciales de servicios |
+| Borrar un workflow en borrador o pausado (si tiene corridas, avisa cuántas y pide confirmar) | Borrar un workflow activo: se pausa primero en la app |
 | Ejecutar workflows sin pasos de pago ni de integración | Ejecutar un workflow con un paso de pago |
 | Leer, escribir y borrar registros de Datos | Invitar, quitar o cambiar roles de personas |
 | Publicar y leer la página de un workflow | Ver datos de otra empresa |
@@ -84,6 +85,8 @@ Si un workflow tiene un paso que mueve plata o que habla con un servicio externo
 | `No ejecuto este workflow: el paso ... puede mover plata` | Tiene un paso de pago | Corrélo desde la app |
 | `Datos está apagado en esta instalación` | Falta prender el almacenamiento | Lo prende quien administra la app |
 | `El workflow no pasa la validación` | El grafo tiene un problema | El mensaje dice qué nodo y qué le falta |
+| `No borro "...": está activo` | Un workflow activo no se borra | Pausalo en `/workflows/<id>` y pedí el borrado otra vez |
+| `... tiene N corrida(s) guardada(s)` | Borrar se lleva el historial | Si es lo que querés, repetí con `confirmar: true` |
 
 ## Cómo cortar el acceso
 
