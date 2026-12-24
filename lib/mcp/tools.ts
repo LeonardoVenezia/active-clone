@@ -33,6 +33,7 @@ import {
   workflowAjeno,
 } from "./errors";
 import { bloqueoPrincipal, bloqueosParaEjecutar } from "./guards";
+import { type Alcance, faltaAlcance, tieneAlcance } from "./scopes";
 import { resolvePublishedPage } from "../render/data";
 import { applyPageSpecToNodes, pageSpecFromNodes } from "../render/published";
 import { outlinePage } from "../render/resolve";
@@ -130,6 +131,8 @@ export type WorkflowPort = {
 export type McpContext = {
   organizacionId: string;
   usuarioId: string;
+  /** Alcances de la clave. Sin permisos = clave vieja de la cuenta: todo vale. */
+  permisos?: { alcances: readonly string[] };
   repo: DatosRepo;
   workflows: WorkflowPort;
   datosHabilitado: boolean;
@@ -220,6 +223,15 @@ const recortar = (valor: unknown): unknown => {
 const datosOff = (ctx: McpContext): McpToolResult | null =>
   ctx.datosHabilitado ? null : datosApagado();
 
+/** null = la clave tiene el alcance; si no, el error que enseña cómo conseguirlo. */
+const sinAlcance = (
+  ctx: McpContext,
+  alcance: Alcance
+): McpToolResult | null =>
+  !ctx.permisos || tieneAlcance(ctx.permisos, alcance)
+    ? null
+    : faltaAlcance(alcance);
+
 const CATALOGO_TOOL: McpTool = {
   name: "catalogo_componentes",
   title: "Catálogo de componentes y acciones",
@@ -262,6 +274,10 @@ const DATOS_DEFINIR_TOOL: McpTool = {
     const off = datosOff(ctx);
     if (off) {
       return off;
+    }
+    const falta = sinAlcance(ctx, "datos:escribir");
+    if (falta) {
+      return falta;
     }
     const result = await datosDefineFields(
       ctx.repo,
@@ -306,6 +322,10 @@ const DATOS_GUARDAR_TOOL: McpTool = {
     if (off) {
       return off;
     }
+    const falta = sinAlcance(ctx, "datos:escribir");
+    if (falta) {
+      return falta;
+    }
     const result = await datosSave(
       ctx.repo,
       ctx.organizacionId,
@@ -346,6 +366,10 @@ const DATOS_LISTAR_TOOL: McpTool = {
     if (off) {
       return off;
     }
+    const falta = sinAlcance(ctx, "datos:leer");
+    if (falta) {
+      return falta;
+    }
     const result = await datosList(
       ctx.repo,
       ctx.organizacionId,
@@ -385,6 +409,10 @@ const DATOS_OBTENER_TOOL: McpTool = {
     if (off) {
       return off;
     }
+    const falta = sinAlcance(ctx, "datos:leer");
+    if (falta) {
+      return falta;
+    }
     const result = await datosRead(
       ctx.repo,
       ctx.organizacionId,
@@ -416,6 +444,10 @@ const WORKFLOW_LISTAR_TOOL: McpTool = {
     "Lista los workflows del proyecto con su id. El id es el que usan workflow_obtener, workflow_editar, workflow_ejecutar y pagina_publicar.",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   handler: async (_args, ctx) => {
+    const falta = sinAlcance(ctx, "workflows:leer");
+    if (falta) {
+      return falta;
+    }
     const list = await ctx.workflows.listar();
     return ok(
       { workflows: list },
@@ -459,6 +491,10 @@ const WORKFLOW_EJECUTAR_TOOL: McpTool = {
     const workflow = await ctx.workflows.obtener(id.value);
     if (!workflow) {
       return workflowAjeno(id.value);
+    }
+    const falta = sinAlcance(ctx, "corridas:ejecutar");
+    if (falta) {
+      return falta;
     }
     const bloqueos = bloqueosParaEjecutar(workflow.nodos);
     const principal = bloqueoPrincipal(bloqueos);
@@ -506,6 +542,10 @@ const PAGINA_PUBLICAR_TOOL: McpTool = {
     }
     if (!isRecord(args.pagina)) {
       return fail("Falta el objeto pagina.");
+    }
+    const falta = sinAlcance(ctx, "pagina:escribir");
+    if (falta) {
+      return falta;
     }
     const parsed = parsePageSpec(args.pagina);
     if (!parsed.ok) {
@@ -563,6 +603,10 @@ const PAGINA_LEER_TOOL: McpTool = {
     const workflow = await ctx.workflows.obtener(id.value);
     if (!workflow) {
       return workflowAjeno(id.value);
+    }
+    const falta = sinAlcance(ctx, "workflows:leer");
+    if (falta) {
+      return falta;
     }
     const spec = pageSpecFromNodes(workflow.nodos);
     if (!spec) {
@@ -699,6 +743,10 @@ const WORKFLOW_HISTORIAL_TOOL: McpTool = {
     if (!workflow) {
       return workflowAjeno(id.value);
     }
+    const falta = sinAlcance(ctx, "workflows:leer");
+    if (falta) {
+      return falta;
+    }
     return ejecucionId
       ? historialDetalle(ctx, id.value, ejecucionId)
       : historialLista(ctx, id.value, limite);
@@ -776,6 +824,10 @@ const WORKFLOW_OBTENER_TOOL: McpTool = {
     if (!workflow) {
       return workflowAjeno(id.value);
     }
+    const falta = sinAlcance(ctx, "workflows:leer");
+    if (falta) {
+      return falta;
+    }
     const resumen = resumenFlujo(workflow.nodos, workflow.aristas);
     const bloqueos = bloqueosParaEjecutar(workflow.nodos);
     const pasos = resumen.pasos
@@ -826,6 +878,10 @@ const WORKFLOW_CREAR_TOOL: McpTool = {
     additionalProperties: false,
   },
   handler: async (args, ctx) => {
+    const falta = sinAlcance(ctx, "workflows:escribir");
+    if (falta) {
+      return falta;
+    }
     const nombre = requireString(args, "nombre");
     if (!nombre.ok) {
       return faltaDato("nombre", 'workflow_crear { "nombre": "Reponer stock" }');
@@ -890,6 +946,10 @@ const WORKFLOW_EDITAR_TOOL: McpTool = {
     if (!id.ok) {
       return faltaDato("workflowId", 'workflow_editar { "workflowId": "wf_...", "nodos": [], "aristas": [] }');
     }
+    const falta = sinAlcance(ctx, "workflows:escribir");
+    if (falta) {
+      return falta;
+    }
     if (!Array.isArray(args.nodos) || !Array.isArray(args.aristas)) {
       return explicar({
         error: '"nodos" y "aristas" tienen que ser listas.',
@@ -947,6 +1007,10 @@ const DATOS_BORRAR_TOOL: McpTool = {
     const off = datosOff(ctx);
     if (off) {
       return off;
+    }
+    const falta = sinAlcance(ctx, "datos:escribir");
+    if (falta) {
+      return falta;
     }
     const result = await datosDelete(
       ctx.repo,

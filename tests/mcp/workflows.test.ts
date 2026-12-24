@@ -243,3 +243,31 @@ test("datos_borrar borra un registro y avisa cuando no existía", async () => {
   assert.equal(otraVez.contenido.ok, false);
   assert.match(otraVez.texto, /No existía/);
 });
+
+test("una clave sin alcance de escritura no crea workflows y el error dice dónde se cambia", async () => {
+  const c = ctx({ permisos: { alcances: ["workflows:leer"] } });
+  const result = await call("workflow_crear", { nombre: "No debería" }, c);
+  assert.equal(result.contenido.ok, false);
+  assert.match(String(result.contenido.error), /workflows:escribir/);
+  assert.match(String(result.contenido.donde), /Claves de agente/);
+  assert.equal((c.workflows as { store: Map<string, unknown> }).store.size, 1);
+});
+
+test("una clave de sólo lectura lee workflows pero no toca Datos", async () => {
+  const c = ctx({ permisos: { alcances: ["workflows:leer"] } });
+  const listado = await call("workflow_listar", {}, c);
+  assert.equal(listado.contenido.ok, true);
+  const guardado = await call(
+    "datos_guardar",
+    { coleccion: "productos", clave: "SKU-9", valor: { sku: "SKU-9" } },
+    c
+  );
+  assert.equal(guardado.contenido.ok, false);
+  assert.match(String(guardado.contenido.error), /datos:escribir/);
+});
+
+test("sin permisos (clave vieja de la cuenta) todo sigue funcionando como antes", async () => {
+  const c = ctx();
+  const result = await call("workflow_crear", { nombre: "Clave vieja" }, c);
+  assert.equal(result.contenido.ok, true);
+});
