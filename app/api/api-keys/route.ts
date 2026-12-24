@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { apiKeys, members } from "@/lib/db/schema";
+import { apiKeys, members, organizations } from "@/lib/db/schema";
 import {
   ALCANCES_POR_DEFECTO,
   alcancesPermitidos,
@@ -20,6 +20,7 @@ function generateApiKey(): { key: string; hash: string; prefix: string } {
 }
 
 // GET - List all API keys for the current user
+// Con ?con=proyectos devuelve los proyectos donde la persona puede emitir claves.
 export async function GET(request: Request) {
   try {
     const session = await auth.api.getSession({
@@ -28,6 +29,24 @@ export async function GET(request: Request) {
 
     if (!session?.user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const pedido = new URL(request.url).searchParams.get("con");
+    if (pedido === "proyectos") {
+      const filas = await db
+        .select({
+          id: organizations.id,
+          nombre: organizations.name,
+          rol: members.role,
+        })
+        .from(members)
+        .innerJoin(organizations, eq(organizations.id, members.organizationId))
+        .where(eq(members.userId, session.user.id));
+      return NextResponse.json(
+        filas
+          .filter((f) => f.rol === "owner" || f.rol === "admin")
+          .map((f) => ({ id: f.id, nombre: f.nombre, rol: f.rol }))
+      );
     }
 
     const keys = await db.query.apiKeys.findMany({

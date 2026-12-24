@@ -50,9 +50,35 @@ function CreateApiKeyOverlay({
 }) {
   const { pop } = useOverlay();
   const [keyName, setKeyName] = useState("");
+  const [proyectos, setProyectos] = useState<{ id: string; nombre: string }[]>(
+    []
+  );
+  const [proyecto, setProyecto] = useState(organizationId ?? "");
   const [alcances, setAlcances] = useState<Alcance[]>(ALCANCES_POR_DEFECTO);
   const [vence, setVence] = useState("90");
   const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    if (organizationId) {
+      return;
+    }
+    let vivo = true;
+    fetch("/api/api-keys?con=proyectos")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((lista: { id: string; nombre: string }[]) => {
+        if (!vivo || !Array.isArray(lista)) {
+          return;
+        }
+        setProyectos(lista);
+        if (lista.length === 1) {
+          setProyecto(lista[0].id);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [organizationId]);
 
   const alternar = (alcance: Alcance) =>
     setAlcances((prev) =>
@@ -69,7 +95,7 @@ function CreateApiKeyOverlay({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: keyName || null,
-          organizationId,
+          organizationId: proyecto || undefined,
           scopes: alcances,
           expiresInDays: vence === "nunca" ? undefined : Number(vence),
         }),
@@ -105,6 +131,30 @@ function CreateApiKeyOverlay({
         este proyecto. Elegí qué puede hacer y hasta cuándo vale.
       </p>
       <div className="space-y-4">
+        {proyectos.length > 1 ? (
+          <div className="space-y-2">
+            <Label htmlFor="key-proyecto">Proyecto</Label>
+            <select
+              className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+              id="key-proyecto"
+              onChange={(e) => setProyecto(e.target.value)}
+              value={proyecto}
+            >
+              <option value="">Elegí un proyecto</option>
+              {proyectos.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+        {proyectos.length === 0 && !organizationId ? (
+          <p className="text-muted-foreground text-xs">
+            Solo el dueño o un admin del proyecto pueden crear claves. Pedísela
+            a quien administra el proyecto.
+          </p>
+        ) : null}
         <div className="space-y-2">
           <Label htmlFor="key-name">Nombre (opcional)</Label>
           <Input
