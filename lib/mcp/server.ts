@@ -64,16 +64,7 @@ async function scopedWorkflow(workflowId: string, organizationId: string) {
       updatedAt: workflows.updatedAt,
     })
     .from(workflows)
-    .innerJoin(
-      managementWorkflowScopes,
-      eq(managementWorkflowScopes.workflowId, workflows.id)
-    )
-    .where(
-      and(
-        eq(workflows.id, workflowId),
-        eq(managementWorkflowScopes.organizationId, organizationId)
-      )
-    )
+    .where(and(eq(workflows.id, workflowId), eq(workflows.projectId, projectId)))
     .limit(1);
   return row ?? null;
 }
@@ -131,10 +122,12 @@ export function mcpContext(
   userId: string,
   organizationId: string,
   memberRole: string,
-  scopes: string[] = []
+  scopes: string[] = [],
+  projectId: string = organizationId
 ): McpContext {
   return {
     organizacionId: organizationId,
+    proyectoId: projectId,
     usuarioId: userId,
     permisos: { alcances: scopes },
     repo: pgDatosRepo,
@@ -148,11 +141,7 @@ export function mcpContext(
             actualizado: workflows.updatedAt,
           })
           .from(workflows)
-          .innerJoin(
-            managementWorkflowScopes,
-            eq(managementWorkflowScopes.workflowId, workflows.id)
-          )
-          .where(eq(managementWorkflowScopes.organizationId, organizationId))
+          .where(eq(workflows.projectId, projectId))
           .orderBy(desc(workflows.updatedAt))
           .limit(LIST_LIMIT);
         return rows.map((row) => ({
@@ -202,6 +191,7 @@ export function mcpContext(
                 nodes: request.nodos as Workflow["nodes"],
                 edges: request.aristas as Workflow["edges"],
                 userId,
+                projectId,
               })
               .returning({ id: workflows.id });
             if (!created) {

@@ -2,9 +2,11 @@ import type { TemplateDiagnostic } from "../template-diagnostics";
 import { relations } from "drizzle-orm";
 import {
   boolean,
+  index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -92,6 +94,8 @@ export const workflows = pgTable("workflows", {
   // Listening for integration events (e.g. a Mercado Pago payment).
   // Off by default; only workflows with this on are started by events.
   active: boolean("active").notNull().default(false),
+  // Proyecto al que pertenece. Null sólo en filas viejas sin migrar.
+  projectId: text("project_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -254,6 +258,43 @@ export const workflowExecutionLogs = pgTable("workflow_execution_logs", {
 });
 
 // API Keys table for webhook authentication
+/**
+ * Proyecto: la unidad visible. Agrupa workflows, datos y frontend dentro de una
+ * empresa, que queda como grupo de personas.
+ */
+export const projects = pgTable(
+  "projects",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId()),
+    organizationId: text("organization_id").notNull(),
+    name: text("name").notNull(),
+    createdByUserId: text("created_by_user_id"),
+    isDefault: boolean("is_default").notNull().default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("projects_organization_idx").on(t.organizationId)]
+);
+
+/**
+ * Quién entra a qué proyecto. Sin fila no hay acceso, salvo dueño y admin de la
+ * empresa, que entran a todos. El rol sigue siendo de la empresa.
+ */
+export const projectAccess = pgTable(
+  "project_access",
+  {
+    projectId: text("project_id").notNull(),
+    userId: text("user_id").notNull(),
+    grantedByUserId: text("granted_by_user_id").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.userId] }),
+    index("project_access_user_idx").on(t.userId),
+  ]
+);
+
 export const apiKeys = pgTable("api_keys", {
   id: text("id")
     .primaryKey()
@@ -267,6 +308,8 @@ export const apiKeys = pgTable("api_keys", {
   // Proyecto dueño de la clave. Null en las claves viejas de la cuenta: esas
   // resuelven el proyecto por membresía, como antes.
   organizationId: text("organization_id"),
+  // Proyecto dueño de la clave. Manda sobre cualquier header del pedido.
+  projectId: text("project_id"),
   // Alcances de la clave ("datos:leer", "workflows:escribir", ...). Vacío en
   // las claves viejas: valen todos menos los pasos bloqueados por la regla de plata.
   scopes: jsonb("scopes").$type<string[]>().notNull().default([]),

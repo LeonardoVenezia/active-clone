@@ -271,3 +271,18 @@ test("sin permisos (clave vieja de la cuenta) todo sigue funcionando como antes"
   const result = await call("workflow_crear", { nombre: "Clave vieja" }, c);
   assert.equal(result.contenido.ok, true);
 });
+
+test("Datos queda separado por proyecto: dos proyectos no se ven los registros", async () => {
+  const repo = memoryRepo();
+  const uno = ctx({ repo, proyectoId: "proy-uno" });
+  const dos = ctx({ repo, proyectoId: "proy-dos" });
+  await call(
+    "datos_guardar",
+    { coleccion: "productos", clave: "SKU-1", valor: { sku: "SKU-1" } },
+    uno
+  );
+  const enUno = await call("datos_listar", { coleccion: "productos" }, uno);
+  const enDos = await call("datos_listar", { coleccion: "productos" }, dos);
+  assert.equal(enUno.contenido.total, 1);
+  assert.equal(enDos.contenido.total, 0);
+});

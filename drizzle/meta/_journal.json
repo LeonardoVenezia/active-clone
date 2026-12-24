@@ -120,6 +120,13 @@
       "when": 1798200000000,
       "tag": "0016_agent_key_scopes",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798300000000,
+      "tag": "0017_projects_and_access",
+      "breakpoints": true
     }
   ]
 }

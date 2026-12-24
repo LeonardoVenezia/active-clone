@@ -45,7 +45,8 @@ export async function POST(request: Request) {
       auth.userId,
       auth.organizationId,
       auth.role,
-      auth.scopes
+      auth.scopes,
+      auth.projectId
     )
   );
   if (outcome.kind === "none") {
