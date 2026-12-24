@@ -476,3 +476,29 @@ test("datos_definir_campos avisa que los registros existentes no se validan", as
   assert.equal(result.contenido.registrosExistentes, 1);
   assert.match((result.contenido.advertencias as string[]).join(" "), /no se validan ahora/);
 });
+
+test("los pasos del proyecto y los de integracion no se rechazan: van con advertencia", async () => {
+  const c = ctx();
+  for (const accion of ["Comparar Stock", "HTTP Request", "Preparar Avisos"]) {
+    const nodos = [disparador(), paso("p", accion, accion, {})];
+    const result = await call(
+      "workflow_editar",
+      { workflowId: WORKFLOW_ID, nodos, aristas: [conectar("inicio", "p")] },
+      c
+    );
+    assert.equal(result.contenido.ok, true, `${accion}: ${result.texto}`);
+    assert.ok((result.contenido.advertencias as string[]).length > 0, accion);
+    assert.match(result.texto, /Revisalo en el editor/);
+  }
+});
+
+test("una espera con minutos o segundos se acepta", async () => {
+  const c = ctx();
+  const nodos = [disparador(), paso("espera", "Esperar", "Delay", { durationMinutes: "5" })];
+  const result = await call(
+    "workflow_editar",
+    { workflowId: WORKFLOW_ID, nodos, aristas: [conectar("inicio", "espera")] },
+    c
+  );
+  assert.equal(result.contenido.ok, true, result.texto);
+});
