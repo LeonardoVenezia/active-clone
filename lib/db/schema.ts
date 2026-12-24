@@ -264,6 +264,14 @@ export const apiKeys = pgTable("api_keys", {
   name: text("name"), // Optional label for the API key
   keyHash: text("key_hash").notNull(), // Store hashed version of the key
   keyPrefix: text("key_prefix").notNull(), // Store first few chars for display (e.g., "wf_abc...")
+  // Proyecto dueño de la clave. Null en las claves viejas de la cuenta: esas
+  // resuelven el proyecto por membresía, como antes.
+  organizationId: text("organization_id"),
+  // Alcances de la clave ("datos:leer", "workflows:escribir", ...). Vacío en
+  // las claves viejas: valen todos menos los pasos bloqueados por la regla de plata.
+  scopes: jsonb("scopes").$type<string[]>().notNull().default([]),
+  expiresAt: timestamp("expires_at"),
+  createdByUserId: text("created_by_user_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   lastUsedAt: timestamp("last_used_at"),
 });

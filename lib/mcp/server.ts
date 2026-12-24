@@ -130,11 +130,13 @@ function datosScopeFor(
 export function mcpContext(
   userId: string,
   organizationId: string,
-  memberRole: string
+  memberRole: string,
+  scopes: string[] = []
 ): McpContext {
   return {
     organizacionId: organizationId,
     usuarioId: userId,
+    permisos: { alcances: scopes },
     repo: pgDatosRepo,
     datosHabilitado: datosEnabled(),
     workflows: {
