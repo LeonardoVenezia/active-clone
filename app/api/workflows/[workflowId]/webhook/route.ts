@@ -1,67 +1,14 @@
 import {companyVariableKeys} from "@/lib/company-variables";
-import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { start } from "workflow/api";
 import { db } from "@/lib/db";
 import { validateWorkflowIntegrations } from "@/lib/db/integrations";
-import { apiKeys, workflowExecutions, workflows } from "@/lib/db/schema";
+import { workflowExecutions, workflows } from "@/lib/db/schema";
+import { authenticateMcp } from "@/lib/mcp/auth";
+import { bloqueosParaEjecutar } from "@/lib/mcp/guards";
 import { executeWorkflow } from "@/lib/workflow-executor.workflow";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
-
-// Validate API key and return the user ID if valid
-async function validateApiKey(
-  authHeader: string | null,
-  workflowUserId: string
-): Promise<{ valid: boolean; error?: string; statusCode?: number }> {
-  if (!authHeader) {
-    return {
-      valid: false,
-      error: "Missing Authorization header",
-      statusCode: 401,
-    };
-  }
-
-  // Support "Bearer <key>" format
-  const key = authHeader.startsWith("Bearer ")
-    ? authHeader.slice(7)
-    : authHeader;
-
-  if (!key?.startsWith("wfb_")) {
-    return { valid: false, error: "Invalid API key format", statusCode: 401 };
-  }
-
-  // Hash the key to compare with stored hash
-  const keyHash = createHash("sha256").update(key).digest("hex");
-
-  // Find the API key in the database
-  const apiKey = await db.query.apiKeys.findFirst({
-    where: eq(apiKeys.keyHash, keyHash),
-  });
-
-  if (!apiKey) {
-    return { valid: false, error: "Invalid API key", statusCode: 401 };
-  }
-
-  // Verify the API key belongs to the workflow owner
-  if (apiKey.userId !== workflowUserId) {
-    return {
-      valid: false,
-      error: "You do not have permission to run this workflow",
-      statusCode: 403,
-    };
-  }
-
-  // Update last used timestamp (don't await, fire and forget)
-  db.update(apiKeys)
-    .set({ lastUsedAt: new Date() })
-    .where(eq(apiKeys.id, apiKey.id))
-    .catch(() => {
-      // Fire and forget - ignore errors
-    });
-
-  return { valid: true };
-}
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -139,14 +86,52 @@ export async function POST(
       );
     }
 
-    // Validate API key - must belong to the workflow owner
-    const authHeader = request.headers.get("Authorization");
-    const apiKeyValidation = await validateApiKey(authHeader, workflow.userId);
-
-    if (!apiKeyValidation.valid) {
+    // La clave pasa por el mismo control que la superficie MCP: vencimiento,
+    // proyecto y alcances. Sin esto, una clave sin corridas:ejecutar podía
+    // correr cualquier webhook.
+    const auth = await authenticateMcp(request);
+    if (!auth.ok) {
       return NextResponse.json(
-        { error: apiKeyValidation.error },
-        { status: apiKeyValidation.statusCode || 401, headers: corsHeaders }
+        { error: auth.error },
+        { status: auth.status, headers: corsHeaders }
+      );
+    }
+    if (auth.scopes.length > 0 && !auth.scopes.includes("corridas:ejecutar")) {
+      return NextResponse.json(
+        {
+          error:
+            "Esta clave no tiene el alcance corridas:ejecutar, así que no puede disparar un webhook. El dueño o un admin del proyecto lo agrega en la app, Configuración, Claves de agente, la clave, Alcances.",
+        },
+        { status: 403, headers: corsHeaders }
+      );
+    }
+    if (workflow.projectId !== auth.projectId) {
+      return NextResponse.json(
+        {
+          error:
+            "Este workflow no es del proyecto de la clave, así que no lo puedo disparar. Usá una clave del proyecto donde está el workflow.",
+        },
+        { status: 403, headers: corsHeaders }
+      );
+    }
+    if (!workflow.active) {
+      return NextResponse.json(
+        {
+          error:
+            "El workflow está pausado: un webhook sólo dispara workflows activos. Se activa en la app, /workflows, el workflow, Activar o Pausar.",
+        },
+        { status: 409, headers: corsHeaders }
+      );
+    }
+    const bloqueos = bloqueosParaEjecutar(workflow.nodes as WorkflowNode[]);
+    if (bloqueos.length > 0) {
+      return NextResponse.json(
+        {
+          error: `Este workflow tiene pasos que una clave no puede correr: ${bloqueos
+            .map((b) => `${b.nodo} (${b.accion})`)
+            .join(", ")}. Lo corre una persona desde la app.`,
+        },
+        { status: 403, headers: corsHeaders }
       );
     }
 
