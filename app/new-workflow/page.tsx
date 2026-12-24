@@ -88,6 +88,9 @@ const Home = () => {
           organizationId:
             new URLSearchParams(window.location.search).get("organizationId") ||
             undefined,
+          projectId:
+            new URLSearchParams(window.location.search).get("proyecto") ||
+            undefined,
         } as Parameters<typeof api.workflow.create>[0]);
 
         // Set flags to indicate we're coming from homepage (for sidebar animation)

@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { validateWorkflowIntegrations } from "@/lib/db/integrations";
-import { members, workflows } from "@/lib/db/schema";
+import { members, projects, workflows } from "@/lib/db/schema";
 import { generateId } from "@/lib/utils/id";
 
 // Helper function to create a default trigger node
@@ -102,6 +102,40 @@ export async function POST(request: Request) {
     // Generate workflow ID first
     const workflowId = generateId();
 
+    // El proyecto del workflow: el que venga del pedido (si es de una empresa
+    // donde la persona es miembro) o el proyecto por defecto de la empresa.
+    let projectId: string | null = null;
+    const pedidoProyecto =
+      typeof body.projectId === "string" ? body.projectId.trim() : "";
+    if (pedidoProyecto) {
+      const [fila] = await db
+        .select({ id: projects.id, organizationId: projects.organizationId })
+        .from(projects)
+        .innerJoin(
+          members,
+          and(
+            eq(members.organizationId, projects.organizationId),
+            eq(members.userId, session.user.id)
+          )
+        )
+        .where(eq(projects.id, pedidoProyecto))
+        .limit(1);
+      if (fila) projectId = fila.id;
+    }
+    if (!projectId && body.organizationId) {
+      const [porDefecto] = await db
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(
+            eq(projects.organizationId, body.organizationId),
+            eq(projects.isDefault, true)
+          )
+        )
+        .limit(1);
+      if (porDefecto) projectId = porDefecto.id;
+    }
+
     const newWorkflow = await db.transaction(async (tx) => {
       const [created] = await tx
         .insert(workflows)
@@ -112,6 +146,7 @@ export async function POST(request: Request) {
           nodes: normalizedNodes,
           edges: body.edges,
           userId: session.user.id,
+          ...(projectId ? { projectId } : {}),
         })
         .returning();
       if (body.organizationId)

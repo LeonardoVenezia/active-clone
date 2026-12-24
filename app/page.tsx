@@ -124,9 +124,7 @@ export default function Projects() {
                       </p>
                       <div className="mt-5 flex flex-wrap items-center gap-3">
                         <Button asChild>
-                          <Link
-                            href={"/companies/" + encodeURIComponent(p.organizacionId)}
-                          >
+                          <Link href={"/projects/" + encodeURIComponent(p.id)}>
                             Abrir proyecto
                           </Link>
                         </Button>
