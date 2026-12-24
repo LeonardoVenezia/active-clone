@@ -13,6 +13,7 @@ import {
   type Workflow,
   workflowExecutionLogs,
   workflowExecutions,
+  workflowShares,
   workflows,
 } from "@/lib/db/schema";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
@@ -228,7 +229,7 @@ export function mcpContext(
         }
       },
       async borrar(workflowId: string, confirmar: boolean) {
-        const row = await scopedWorkflow(workflowId, projectId);
+        const row = await scopedWorkflow(workflowId, organizationId);
         if (!row) {
           return {
             ok: false as const,
