@@ -112,9 +112,9 @@ export function pasoBloqueado(bloqueo: {
 export function flujoInvalido(errores: string[]): McpToolResult {
   return explicar(
     {
-      error: `El workflow no pasa la validación: ${errores.length} problema(s).`,
+      error: `El workflow no pasa la validación: ${errores.length} problema(s). ${errores.slice(0, 3).join(" | ")}`,
       comoSeguir:
-        "Corregí lo que dice cada línea y volvé a llamar a workflow_editar. Los errores vienen en el campo errores, uno por problema.",
+        "Corregí lo que dice cada línea y volvé a llamar a workflow_editar. Los errores completos vienen en el campo errores, uno por problema.",
       quienPuede:
         "Si el problema es de un paso de integración, primero hay que conectarlo en la app.",
       donde: "En la app, el workflow, panel de revisión del editor.",
