@@ -663,6 +663,8 @@ export function validarPasos(
 
     if (actionType === "Datos") {
       validarDatos(etiqueta, config, errores, advertencias);
+    } else if (actionType === "Condition") {
+      // Ya se revisó arriba: no repetir el mismo error por la lista genérica.
     } else if (def.parametros) {
       for (const p of def.parametros) {
         const valor = config[p.nombre];

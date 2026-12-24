@@ -1187,13 +1187,15 @@ export async function cargarIntegraciones(): Promise<IntegracionLite[]> {
         actionType: `${p.type}/${a.slug}`,
         nombre: a.label,
         descripcion: a.description ?? "",
-        parametros: (a.configFields ?? []).map((f) => ({
+        parametros: (a.configFields ?? [])
+          .filter((f) => typeof f.key === "string" && f.key.length > 0)
+          .map((f) => ({
           nombre: f.key,
           etiqueta: f.label,
           tipo: f.type,
-          obligatorio: f.required === true,
-          detalle: f.helpText ?? f.placeholder ?? "",
-        })),
+            obligatorio: f.required === true,
+            detalle: f.helpText ?? f.placeholder ?? "",
+          })),
         devuelve: (a.outputFields ?? []).map((o) => `${o.field}: ${o.description}`),
       })),
     }));
