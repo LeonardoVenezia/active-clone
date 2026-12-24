@@ -108,6 +108,36 @@ export function pasoBloqueado(bloqueo: {
   );
 }
 
+/** El workflow está activo: primero se pausa, y eso lo hace una persona. */
+export function workflowActivo(nombre: string, workflowId: string): McpToolResult {
+  return explicar({
+    error: `No borro "${nombre}" porque está activo: podría estar escuchando eventos y borrarlo dejaría corridas a medias.`,
+    comoSeguir:
+      "Pausalo y volvé a pedir el borrado. Si no querés borrarlo, también podés dejarlo pausado y listo.",
+    quienPuede:
+      "El dueño del proyecto o quien tenga el workflow compartido lo pausa.",
+    donde: `En la app, /workflows/${workflowId}, el botón Activar o Pausar.`,
+  });
+}
+
+/** El workflow tiene corridas: se borran con él, y hay que decirlo antes. */
+export function workflowConCorridas(
+  nombre: string,
+  corridas: number
+): McpToolResult {
+  return explicar(
+    {
+      error: `"${nombre}" tiene ${corridas} corrida(s) guardada(s), y se van a borrar con el workflow.`,
+      comoSeguir:
+        'Si es lo que querés, repetí la llamada con { "confirmar": true }. Si no, dejalo como está.',
+      quienPuede:
+        "El historial de un workflow sólo lo puede conservar alguien que no lo borre: no hay forma de borrar el workflow y quedarse con las corridas.",
+      donde: "En la app, /workflows, el workflow, Historial, para revisarlas antes.",
+    },
+    { corridas, requiereConfirmacion: true }
+  );
+}
+
 /** El flujo no pasa el validador del builder: se devuelven los errores con el nodo. */
 export function flujoInvalido(errores: string[]): McpToolResult {
   return explicar(

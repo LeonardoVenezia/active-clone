@@ -30,7 +30,9 @@ import {
   flujoInvalido,
   faltaDato,
   pasoBloqueado,
+  workflowActivo,
   workflowAjeno,
+  workflowConCorridas,
 } from "./errors";
 import { bloqueoPrincipal, bloqueosParaEjecutar } from "./guards";
 import { type Alcance, faltaAlcance, tieneAlcance } from "./scopes";
@@ -43,6 +45,8 @@ export type WorkflowSummary = {
   id: string;
   nombre: string;
   actualizado: string;
+  /** Un workflow activo escucha eventos: no se borra sin pausarlo. */
+  activo: boolean;
 };
 
 export type WorkflowDetail = WorkflowSummary & {
@@ -121,6 +125,14 @@ export type WorkflowPort = {
     nodos: unknown[];
     aristas: unknown[];
   }): Promise<{ ok: true; id: string } | { ok: false; error: string }>;
+  /** Borra el workflow y sus corridas. Sólo si no está activo. */
+  borrar(
+    workflowId: string,
+    confirmar: boolean
+  ): Promise<
+    | { ok: true; corridas: number }
+    | { ok: false; activo?: boolean; corridas?: number; error: string }
+  >;
   /** Guarda nodos y conexiones de un workflow existente, sin activarlo. */
   guardar(
     workflowId: string,
@@ -423,7 +435,12 @@ const DATOS_OBTENER_TOOL: McpTool = {
       return fail(result.error);
     }
     if (!(result.found && result.record)) {
-      return fail(`No existe el registro "${String(args.clave)}".`);
+      return explicar({
+        error: `No existe el registro "${String(args.clave)}" en "${String(args.coleccion)}".`,
+        comoSeguir:
+          "Listá la colección con datos_listar para ver qué claves hay, o guardalo con datos_guardar.",
+        donde: "En la app, el workflow, el nodo Frontend o la colección de Datos.",
+      });
     }
     return ok(
       {
@@ -1034,6 +1051,58 @@ const DATOS_BORRAR_TOOL: McpTool = {
   },
 };
 
+const WORKFLOW_BORRAR_TOOL: McpTool = {
+  name: "workflow_borrar",
+  title: "Borrar un workflow",
+  description:
+    "Borra un workflow del proyecto. Sólo borra borradores o workflows pausados: uno activo se pausa primero y se avisa. Si tiene corridas guardadas, la primera llamada dice cuántas y pide confirmar; con confirmar: true borra el workflow y sus corridas.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      workflowId: { type: "string" },
+      confirmar: {
+        type: "boolean",
+        description: "Sólo hace falta cuando el workflow tiene corridas guardadas.",
+      },
+    },
+    required: ["workflowId"],
+    additionalProperties: false,
+  },
+  handler: async (args, ctx) => {
+    const falta = sinAlcance(ctx, "workflows:borrar");
+    if (falta) {
+      return falta;
+    }
+    const id = requireString(args, "workflowId");
+    if (!id.ok) {
+      return faltaDato("workflowId", 'workflow_borrar { "workflowId": "wf_..." }');
+    }
+    const workflow = await ctx.workflows.obtener(id.value);
+    if (!workflow) {
+      return workflowAjeno(id.value);
+    }
+    if (workflow.activo) {
+      return workflowActivo(workflow.nombre, workflow.id);
+    }
+    const borrado = await ctx.workflows.borrar(id.value, args.confirmar === true);
+    if (!borrado.ok) {
+      if (borrado.activo) {
+        return workflowActivo(workflow.nombre, workflow.id);
+      }
+      if (borrado.corridas !== undefined && borrado.corridas > 0) {
+        return workflowConCorridas(workflow.nombre, borrado.corridas);
+      }
+      return fail(borrado.error);
+    }
+    return ok(
+      { workflowId: id.value, borrado: true, corridas: borrado.corridas },
+      `Borrado "${workflow.nombre}" (${id.value})${
+        borrado.corridas ? ` y sus ${borrado.corridas} corrida(s)` : ", no tenía corridas"
+      }.`
+    );
+  },
+};
+
 export const MCP_TOOLS: McpTool[] = [
   CATALOGO_TOOL,
   DATOS_DEFINIR_TOOL,
@@ -1045,6 +1114,7 @@ export const MCP_TOOLS: McpTool[] = [
   WORKFLOW_OBTENER_TOOL,
   WORKFLOW_CREAR_TOOL,
   WORKFLOW_EDITAR_TOOL,
+  WORKFLOW_BORRAR_TOOL,
   WORKFLOW_EJECUTAR_TOOL,
   WORKFLOW_HISTORIAL_TOOL,
   PAGINA_PUBLICAR_TOOL,
