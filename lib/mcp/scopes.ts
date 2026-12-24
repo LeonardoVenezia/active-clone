@@ -15,6 +15,7 @@ import type { McpToolResult } from "./tools";
 export const ALCANCES = [
   "workflows:leer",
   "workflows:escribir",
+  "workflows:borrar",
   "corridas:ejecutar",
   "datos:leer",
   "datos:escribir",
@@ -27,6 +28,7 @@ export type Alcance = (typeof ALCANCES)[number];
 export const ALCANCE_NOMBRE: Record<Alcance, string> = {
   "workflows:leer": "Ver workflows",
   "workflows:escribir": "Crear y editar workflows",
+  "workflows:borrar": "Borrar workflows",
   "corridas:ejecutar": "Ejecutar workflows",
   "datos:leer": "Leer datos",
   "datos:escribir": "Escribir datos",
@@ -37,6 +39,7 @@ export const ALCANCE_NOMBRE: Record<Alcance, string> = {
 export const ALCANCE_AYUDA: Record<Alcance, string> = {
   "workflows:leer": "Incluye el historial y los pasos de cada corrida.",
   "workflows:escribir": "Lo que crea o edita queda como borrador hasta que una persona lo revisa.",
+  "workflows:borrar": "Sólo borradores o pausados. Uno activo se pausa primero, y sus corridas se van con él.",
   "corridas:ejecutar": "Inicia una corrida con los datos de entrada del disparador.",
   "datos:leer": "Consulta registros de las colecciones del proyecto.",
   "datos:escribir": "Guarda, actualiza y borra registros.",
@@ -56,6 +59,7 @@ export const ALCANCE_NOTA: Partial<Record<Alcance, string>> = {
 export const ALCANCE_ETIQUETA: Record<Alcance, string> = {
   "workflows:leer": "Ver workflows y su historial",
   "workflows:escribir": "Crear y editar workflows (siempre como borrador)",
+  "workflows:borrar": "Borrar workflows que no estén activos",
   "corridas:ejecutar": "Ejecutar workflows sin pasos de pago ni de integración",
   "datos:leer": "Leer registros de Datos",
   "datos:escribir": "Guardar y borrar registros de Datos",
@@ -81,6 +85,7 @@ const POR_ROL: Record<string, Alcance[]> = {
   manager: [
     "workflows:leer",
     "workflows:escribir",
+    "workflows:borrar",
     "corridas:ejecutar",
     "datos:leer",
     "datos:escribir",

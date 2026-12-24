@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { canRunWithCompanyVariables } from "@/lib/company/run-policy";
 import { companyVariableKeys } from "@/lib/company-variables";
 import { managementWorkflowScopes } from "@/lib/console/schema";
@@ -62,6 +62,7 @@ async function scopedWorkflow(workflowId: string, organizationId: string) {
       edges: workflows.edges,
       ownerId: workflows.userId,
       updatedAt: workflows.updatedAt,
+      active: workflows.active,
     })
     .from(workflows)
     .where(and(eq(workflows.id, workflowId), eq(workflows.projectId, projectId)))
@@ -88,7 +89,7 @@ function companyScopeFor(
     return {
       ok: false,
       error:
-        "Las variables de empresa todavía no están habilitadas para ejecutar este workflow.",
+        "Este workflow usa variables de empresa y todavía no están habilitadas para ejecutar. Las habilita quien administra active-clone en Vercel, proyecto active-clone, Settings, Environment Variables (COMPANY_VARIABLES_RUNTIME_ENABLED=1) y volver a desplegar; los valores los carga el dueño o un admin en la app, Empresa, Variables.",
     };
   }
   return { ok: true, scope: { userId: row.ownerId, organizationId } };
@@ -108,7 +109,8 @@ function datosScopeFor(
   if (!datosEnabled()) {
     return {
       ok: false,
-      error: "Datos no está disponible para este workflow todavía.",
+      error:
+        "Este workflow usa Datos y el almacenamiento de datos está apagado en esta instalación, así que la corrida no puede guardar ni leer nada. Lo prende quien administra active-clone en Vercel, proyecto active-clone, Settings, Environment Variables: DATOS_STORAGE_ENABLED=1, y volver a desplegar. Mientras tanto el workflow se puede editar y publicar igual.",
     };
   }
   return {
@@ -139,6 +141,7 @@ export function mcpContext(
             id: workflows.id,
             nombre: workflows.name,
             actualizado: workflows.updatedAt,
+            activo: workflows.active,
           })
           .from(workflows)
           .where(eq(workflows.projectId, projectId))
@@ -148,6 +151,7 @@ export function mcpContext(
           id: row.id,
           nombre: row.nombre,
           actualizado: row.actualizado.toISOString(),
+          activo: row.activo,
         }));
       },
       async obtener(id: string): Promise<WorkflowDetail | null> {
@@ -159,6 +163,7 @@ export function mcpContext(
           id: row.id,
           nombre: row.name,
           actualizado: row.updatedAt.toISOString(),
+          activo: row.active,
           nodos: row.nodes,
           aristas: row.edges,
         };
@@ -211,6 +216,51 @@ export function mcpContext(
             error: `No se pudo crear el workflow: ${cause instanceof Error ? cause.message : "error desconocido"}.`,
           };
         }
+      },
+      async borrar(workflowId: string, confirmar: boolean) {
+        const row = await scopedWorkflow(workflowId, projectId);
+        if (!row) {
+          return {
+            ok: false as const,
+            error: `No existe el workflow "${workflowId}" en este proyecto.`,
+          };
+        }
+        if (row.active) {
+          return { ok: false as const, activo: true, error: "El workflow está activo." };
+        }
+        const [total] = await db
+          .select({ n: count() })
+          .from(workflowExecutions)
+          .where(eq(workflowExecutions.workflowId, workflowId));
+        const corridas = Number(total?.n ?? 0);
+        if (corridas > 0 && !confirmar) {
+          return { ok: false as const, corridas, error: "El workflow tiene corridas guardadas." };
+        }
+        await db.transaction(async (tx) => {
+          const ejecuciones = await tx
+            .select({ id: workflowExecutions.id })
+            .from(workflowExecutions)
+            .where(eq(workflowExecutions.workflowId, workflowId));
+          if (ejecuciones.length > 0) {
+            await tx.delete(workflowExecutionLogs).where(
+              inArray(
+                workflowExecutionLogs.executionId,
+                ejecuciones.map((e) => e.id)
+              )
+            );
+          }
+          await tx
+            .delete(workflowExecutions)
+            .where(eq(workflowExecutions.workflowId, workflowId));
+          await tx
+            .delete(workflowShares)
+            .where(eq(workflowShares.workflowId, workflowId));
+          await tx
+            .delete(managementWorkflowScopes)
+            .where(eq(managementWorkflowScopes.workflowId, workflowId));
+          await tx.delete(workflows).where(eq(workflows.id, workflowId));
+        });
+        return { ok: true as const, corridas };
       },
       async guardar(
         workflowId: string,

@@ -286,3 +286,53 @@ test("Datos queda separado por proyecto: dos proyectos no se ven los registros",
   assert.equal(enUno.contenido.total, 1);
   assert.equal(enDos.contenido.total, 0);
 });
+
+test("workflow_borrar borra un borrador sin corridas", async () => {
+  const c = ctx();
+  const creado = await call("workflow_crear", { nombre: "Para borrar" }, c);
+  const id = creado.contenido.workflowId as string;
+  const borrado = await call("workflow_borrar", { workflowId: id }, c);
+  assert.equal(borrado.contenido.ok, true);
+  assert.match(borrado.texto, /no tenía corridas/);
+  const listado = await call("workflow_listar", {}, c);
+  const nombres = (listado.contenido.workflows as { id: string }[]).map((w) => w.id);
+  assert.ok(!nombres.includes(id));
+});
+
+test("workflow_borrar no borra un workflow activo y dice donde pausarlo", async () => {
+  const c = ctx();
+  const store = (c.workflows as { store: Map<string, { activo: boolean }> }).store;
+  const original = store.get(WORKFLOW_ID);
+  if (original) {
+    store.set(WORKFLOW_ID, { ...original, activo: true });
+  }
+  const result = await call("workflow_borrar", { workflowId: WORKFLOW_ID }, c);
+  assert.equal(result.contenido.ok, false);
+  assert.match(result.texto, /está activo/);
+  assert.match(String(result.contenido.donde), /Activar o Pausar/);
+  assert.ok(store.has(WORKFLOW_ID));
+});
+
+test("workflow_borrar pide confirmacion cuando hay corridas y las cuenta", async () => {
+  const c = ctx();
+  const primera = await call("workflow_borrar", { workflowId: WORKFLOW_ID }, c);
+  assert.equal(primera.contenido.ok, false);
+  assert.match(primera.texto, /2 corrida/);
+  assert.equal(primera.contenido.corridas, 2);
+  assert.ok((c.workflows as { store: Map<string, unknown> }).store.has(WORKFLOW_ID));
+  const segunda = await call(
+    "workflow_borrar",
+    { workflowId: WORKFLOW_ID, confirmar: true },
+    c
+  );
+  assert.equal(segunda.contenido.ok, true);
+  assert.equal(segunda.contenido.corridas, 2);
+  assert.ok(!(c.workflows as { store: Map<string, unknown> }).store.has(WORKFLOW_ID));
+});
+
+test("workflow_borrar necesita su propio alcance", async () => {
+  const c = ctx({ permisos: { alcances: ["workflows:leer", "workflows:escribir"] } });
+  const result = await call("workflow_borrar", { workflowId: WORKFLOW_ID }, c);
+  assert.equal(result.contenido.ok, false);
+  assert.match(String(result.contenido.error), /workflows:borrar/);
+});
