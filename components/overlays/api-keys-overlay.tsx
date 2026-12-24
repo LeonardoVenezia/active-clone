@@ -94,13 +94,13 @@ function CreateApiKeyOverlay({
 
   return (
     <Overlay
-      actions={[{ label: "Create", onClick: handleCreate, loading: creating }]}
+      actions={[{ label: "Crear", onClick: handleCreate, loading: creating }]}
       overlayId={overlayId}
-      title="Create API Key"
+      title="Clave de agente"
     >
       <p className="mb-4 text-muted-foreground text-sm">
-        Una clave de agente deja que un agente externo (Claude Code u otro)
-        trabaje sobre este proyecto. Elegí qué puede hacer.
+        Una clave deja que un agente externo (Claude Code u otro) trabaje sobre
+        este proyecto. Elegí qué puede hacer y hasta cuándo vale.
       </p>
       <div className="space-y-4">
         <div className="space-y-2">
