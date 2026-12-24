@@ -13,6 +13,7 @@ import {
   type Workflow,
   workflowExecutionLogs,
   workflowExecutions,
+  workflowShares,
   workflows,
 } from "@/lib/db/schema";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
@@ -53,7 +54,7 @@ const ms = (duration: string | null): number | null => {
   return Number.isFinite(value) ? value : null;
 };
 
-async function scopedWorkflow(workflowId: string, organizationId: string) {
+async function scopedWorkflow(workflowId: string, projectId: string) {
   const [row] = await db
     .select({
       id: workflows.id,
@@ -155,7 +156,7 @@ export function mcpContext(
         }));
       },
       async obtener(id: string): Promise<WorkflowDetail | null> {
-        const row = await scopedWorkflow(id, organizationId);
+        const row = await scopedWorkflow(id, projectId);
         if (!row) {
           return null;
         }
@@ -169,7 +170,7 @@ export function mcpContext(
         };
       },
       async guardarNodos(id: string, nodos: unknown[]) {
-        const row = await scopedWorkflow(id, organizationId);
+        const row = await scopedWorkflow(id, projectId);
         if (!row) {
           return {
             ok: false as const,
@@ -266,7 +267,7 @@ export function mcpContext(
         workflowId: string,
         request: { nodos: unknown[]; aristas: unknown[] }
       ) {
-        const row = await scopedWorkflow(workflowId, organizationId);
+        const row = await scopedWorkflow(workflowId, projectId);
         if (!row) {
           return {
             ok: false as const,
@@ -287,7 +288,7 @@ export function mcpContext(
         workflowId: string;
         limite: number;
       }): Promise<HistoryPage> {
-        const row = await scopedWorkflow(request.workflowId, organizationId);
+        const row = await scopedWorkflow(request.workflowId, projectId);
         if (!row) {
           return { total: 0, ejecuciones: [] };
         }
@@ -328,7 +329,7 @@ export function mcpContext(
         workflowId: string,
         ejecucionId: string
       ): Promise<ExecutionDetail | null> {
-        const row = await scopedWorkflow(workflowId, organizationId);
+        const row = await scopedWorkflow(workflowId, projectId);
         if (!row) {
           return null;
         }
@@ -394,7 +395,7 @@ export function mcpContext(
         return { ejecucion, pasos, totalPasos: Number(totalPasos?.n ?? 0) };
       },
       async ejecutar(request: RunRequest): Promise<RunOutcome> {
-        const row = await scopedWorkflow(request.workflowId, organizationId);
+        const row = await scopedWorkflow(request.workflowId, projectId);
         if (!row) {
           return { ok: false, error: "Ese workflow no es de esta empresa." };
         }

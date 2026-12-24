@@ -143,6 +143,7 @@ export function fakeWorkflows(
       nodos: unknown[];
       aristas: unknown[];
       actualizado: string;
+      activo: boolean;
     }
   >([
     [
@@ -153,6 +154,7 @@ export function fakeWorkflows(
         nodos: nodes,
         aristas: [],
         actualizado: "2026-12-16T18:00:00.000Z",
+        activo: false,
       },
     ],
   ]);
@@ -281,8 +283,41 @@ export function fakeWorkflows(
         nodos: request.nodos,
         aristas: request.aristas,
         actualizado: "2026-12-24T12:00:00.000Z",
+        activo: false,
       });
       return Promise.resolve({ ok: true as const, id });
+    },
+    borrar: (
+      id: string,
+      confirmar: boolean
+    ): Promise<
+      | { ok: true; corridas: number }
+      | { ok: false; activo?: boolean; corridas?: number; error: string }
+    > => {
+      const found = store.get(id);
+      if (!found) {
+        return Promise.resolve({
+          ok: false as const,
+          error: `No existe el workflow "${id}".`,
+        });
+      }
+      if (found.activo) {
+        return Promise.resolve({
+          ok: false as const,
+          activo: true,
+          error: "El workflow está activo.",
+        });
+      }
+      const corridas = id === WORKFLOW_ID ? ejecuciones.length : 0;
+      if (corridas > 0 && !confirmar) {
+        return Promise.resolve({
+          ok: false as const,
+          corridas,
+          error: "El workflow tiene corridas guardadas.",
+        });
+      }
+      store.delete(id);
+      return Promise.resolve({ ok: true as const, corridas });
     },
     guardar: (
       id: string,
