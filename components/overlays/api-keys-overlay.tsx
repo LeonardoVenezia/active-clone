@@ -123,6 +123,7 @@ function CreateApiKeyOverlay({
   return (
     <Overlay
       actions={[{ label: "Crear", onClick: handleCreate, loading: creating }]}
+      className="max-h-[85vh]"
       overlayId={overlayId}
       title="Clave de agente"
     >
@@ -248,7 +249,7 @@ export function ApiKeysOverlay({ overlayId }: ApiKeysOverlayProps) {
       setApiKeys(keys);
     } catch (error) {
       console.error("Failed to load API keys:", error);
-      toast.error("Failed to load API keys");
+      toast.error("No se pudieron cargar las claves.");
     } finally {
       setLoading(false);
     }
@@ -275,10 +276,10 @@ export function ApiKeysOverlay({ overlayId }: ApiKeysOverlayProps) {
       }
 
       setApiKeys((prev) => prev.filter((k) => k.id !== keyId));
-      toast.success("API key deleted");
+      toast.success("Clave borrada. La próxima llamada con esa clave ya no entra.");
     } catch (error) {
       console.error("Failed to delete API key:", error);
-      toast.error("Failed to delete API key");
+      toast.error("No se pudo borrar la clave.");
     } finally {
       setDeleting(null);
     }
@@ -286,10 +287,10 @@ export function ApiKeysOverlay({ overlayId }: ApiKeysOverlayProps) {
 
   const openDeleteConfirm = (keyId: string) => {
     push(ConfirmOverlay, {
-      title: "Delete API Key",
+      title: "Borrar la clave",
       message:
-        "Are you sure you want to delete this API key? Any webhooks using this key will stop working immediately.",
-      confirmLabel: "Delete",
+        "La clave deja de entrar en la llamada siguiente. El agente recibe el aviso de que la clave ya no es válida. No se puede deshacer.",
+      confirmLabel: "Borrar",
       confirmVariant: "destructive" as const,
       destructive: true,
       onConfirm: () => handleDelete(keyId),
@@ -298,13 +299,13 @@ export function ApiKeysOverlay({ overlayId }: ApiKeysOverlayProps) {
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
-    toast.success("Copied to clipboard");
+    toast.success("Copiada. Pegala en la configuración del agente.");
   };
 
   const formatDate = (dateString: string) =>
-    new Date(dateString).toLocaleDateString("en-US", {
-      month: "short",
+    new Date(dateString).toLocaleDateString("es-AR", {
       day: "numeric",
+      month: "short",
       year: "numeric",
     });
 
@@ -312,18 +313,21 @@ export function ApiKeysOverlay({ overlayId }: ApiKeysOverlayProps) {
     <Overlay
       actions={[
         {
-          label: "New API Key",
+          label: "Nueva clave",
           variant: "outline",
           onClick: () =>
             push(CreateApiKeyOverlay, { onCreated: handleKeyCreated }),
         },
-        { label: "Done", onClick: closeAll },
+        { label: "Listo", onClick: closeAll },
       ]}
+      className="max-h-[85vh]"
       overlayId={overlayId}
-      title="API Keys"
+      title="Claves de agente"
     >
       <p className="-mt-2 mb-4 text-muted-foreground text-sm">
-        Manage API keys for webhook authentication
+        Una clave deja que un agente externo (Claude Code u otro) trabaje sobre
+        este proyecto por MCP. Acá ves las que existen, cuándo vencen y podés
+        revocarlas.
       </p>
 
       {loading ? (
@@ -336,7 +340,7 @@ export function ApiKeysOverlay({ overlayId }: ApiKeysOverlayProps) {
           {newlyCreatedKey && (
             <div className="rounded-md border border-yellow-500/50 bg-yellow-500/10 p-3">
               <p className="mb-2 font-medium text-sm text-yellow-600 dark:text-yellow-400">
-                Copy your API key now. You won't be able to see it again!
+                Copiala ahora: no se vuelve a mostrar.
               </p>
               <div className="flex items-center gap-2">
                 <code className="flex-1 rounded bg-muted px-2 py-1 font-mono text-xs">
@@ -356,7 +360,7 @@ export function ApiKeysOverlay({ overlayId }: ApiKeysOverlayProps) {
                 size="sm"
                 variant="ghost"
               >
-                Dismiss
+                Cerrar
               </Button>
             </div>
           )}
@@ -365,9 +369,9 @@ export function ApiKeysOverlay({ overlayId }: ApiKeysOverlayProps) {
           {apiKeys.length === 0 ? (
             <div className="py-8 text-center text-muted-foreground text-sm">
               <Key className="mx-auto mb-2 size-8 opacity-50" />
-              <p>No API keys yet</p>
+              <p>Todavía no hay claves</p>
               <p className="text-xs">
-                Create an API key to authenticate webhook requests
+                Creá una para que un agente externo trabaje sobre el proyecto.
               </p>
             </div>
           ) : (
@@ -387,10 +391,20 @@ export function ApiKeysOverlay({ overlayId }: ApiKeysOverlayProps) {
                       )}
                     </div>
                     <p className="mt-1 text-muted-foreground text-xs">
-                      Created {formatDate(apiKey.createdAt)}
+                      Creada el {formatDate(apiKey.createdAt)}
+                      {apiKey.expiresAt
+                        ? ` · Vence el ${formatDate(apiKey.expiresAt)}`
+                        : " · No vence"}
                       {apiKey.lastUsedAt &&
-                        ` · Last used ${formatDate(apiKey.lastUsedAt)}`}
+                        ` · Último uso ${formatDate(apiKey.lastUsedAt)}`}
                     </p>
+                    {apiKey.scopes && apiKey.scopes.length > 0 && (
+                      <p className="mt-1 text-muted-foreground text-xs">
+                        {apiKey.scopes
+                          .map((s) => ALCANCE_NOMBRE[s as Alcance] ?? s)
+                          .join(" · ")}
+                      </p>
+                    )}
                   </div>
                   <Button
                     disabled={deleting === apiKey.id}

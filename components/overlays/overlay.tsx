@@ -55,7 +55,9 @@ export function Overlay({
       )}
 
       {/* Content area */}
-      {children && <div className="flex-1 overflow-y-auto p-6">{children}</div>}
+      {children && (
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">{children}</div>
+      )}
 
       {/* Footer with actions */}
       <OverlayFooter actions={actions} />
