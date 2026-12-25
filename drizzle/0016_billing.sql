@@ -49,5 +49,11 @@ CREATE TABLE IF NOT EXISTS "billing_events" (
 
 CREATE INDEX IF NOT EXISTS "billing_events_organization_idx" ON "billing_events" ("organization_id","received_at");
 CREATE INDEX IF NOT EXISTS "company_subscriptions_paddle_customer_idx" ON "company_subscriptions" ("paddle_customer_id");
-CREATE INDEX IF NOT EXISTS "management_workflow_scopes_organization_idx" ON "management_workflow_scopes" ("organization_id");
+DO $billing_index$
+BEGIN
+  IF to_regclass('public.management_workflow_scopes') IS NOT NULL THEN
+    CREATE INDEX IF NOT EXISTS "management_workflow_scopes_organization_idx" ON "management_workflow_scopes" ("organization_id");
+  END IF;
+END
+$billing_index$;
 CREATE INDEX IF NOT EXISTS "workflow_executions_started_at_idx" ON "workflow_executions" ("started_at");
