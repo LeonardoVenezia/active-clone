@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { canRunWorkflow } from "@/lib/billing/entitlements";
 import { db } from "@/lib/db";
 import { workflowExecutions } from "@/lib/db/schema";
 import {
@@ -24,6 +25,8 @@ export async function reserveAndLaunch(
   raw: unknown,
   launch: Launch,
 ) {
+  const allowance = await canRunWorkflow(flow.id);
+  if (!allowance.ok) return { status: 409, body: { error: allowance.error } };
   if (typeof key !== "string" || !/^[-a-zA-Z0-9_]{16,128}$/.test(key))
     return {
       status: 400,

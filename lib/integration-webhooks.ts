@@ -2,6 +2,7 @@ import "server-only";
 
 import { and, eq } from "drizzle-orm";
 import { start } from "workflow/api";
+import { canRunWorkflow } from "@/lib/billing/entitlements";
 import { db } from "@/lib/db";
 import {
   getIntegrationById,
@@ -69,6 +70,11 @@ async function startWorkflowsForEvent(params: {
     }
 
     try {
+      const allowance = await canRunWorkflow(workflow.id);
+      if (!allowance.ok) {
+        console.error("[Integration Webhook] Plan limit:", allowance.error);
+        continue;
+      }
       const [execution] = await db
         .insert(workflowExecutions)
         .values({

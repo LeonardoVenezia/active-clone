@@ -2,6 +2,7 @@ import "server-only";
 
 import { APIError } from "better-auth/api";
 import { and, count, eq } from "drizzle-orm";
+import { canAddUser } from "./billing/entitlements";
 import { db } from "./db";
 import { invitations, members, organizations } from "./db/schema";
 
@@ -43,6 +44,13 @@ export async function getOrgSeatUsage(
 export async function assertCanInvite(organizationId: string) {
   const { memberCap, memberCount, pendingCount } =
     await getOrgSeatUsage(organizationId);
+  const plan = await canAddUser(organizationId);
+  if (!plan.ok) {
+    throw new APIError("BAD_REQUEST", {
+      code: "PLAN_USER_LIMIT",
+      message: plan.error,
+    });
+  }
   if (memberCap != null && memberCount + pendingCount >= memberCap) {
     throw new APIError("BAD_REQUEST", {
       code: "MEMBER_CAP_REACHED",
@@ -54,6 +62,13 @@ export async function assertCanInvite(organizationId: string) {
 /** Throw when accepting an invitation would exceed the cap. */
 export async function assertCanAccept(organizationId: string) {
   const { memberCap, memberCount } = await getOrgSeatUsage(organizationId);
+  const plan = await canAddUser(organizationId);
+  if (!plan.ok) {
+    throw new APIError("BAD_REQUEST", {
+      code: "PLAN_USER_LIMIT",
+      message: plan.error,
+    });
+  }
   if (memberCap != null && memberCount >= memberCap) {
     throw new APIError("BAD_REQUEST", {
       code: "MEMBER_CAP_REACHED",

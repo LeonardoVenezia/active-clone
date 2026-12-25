@@ -10,6 +10,7 @@ import {
   manualInputFields,
   prepareInput,
 } from "@/lib/manual-input";
+import { canRunWorkflow } from "@/lib/billing/entitlements";
 import { executeWorkflow } from "@/lib/workflow-executor.workflow";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
 
@@ -116,6 +117,11 @@ export function prepareManualRun(
 export async function startWorkflowRun(
   request: StartRunInput
 ): Promise<{ ok: true; executionId: string } | RunRefusal> {
+  // El plan de la empresa decide si entra otra corrida este mes.
+  const allowance = await canRunWorkflow(request.workflowId);
+  if (!allowance.ok) {
+    return { ok: false, status: 409, error: allowance.error };
+  }
   const [execution] = await db
     .insert(workflowExecutions)
     .values({

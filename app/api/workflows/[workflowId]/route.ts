@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { canActivateWorkflow } from "@/lib/billing/entitlements";
 import { db } from "@/lib/db";
 import { validateWorkflowIntegrations } from "@/lib/db/integrations";
 import {
@@ -272,6 +273,14 @@ export async function PATCH(
           },
           { status: 400 }
         );
+      }
+    }
+
+    // El plan de la empresa limita cuántos workflows pueden quedar activos.
+    if (body.active === true && existingWorkflow.active !== true) {
+      const allowance = await canActivateWorkflow(workflowId);
+      if (!allowance.ok) {
+        return NextResponse.json({ error: allowance.error }, { status: 409 });
       }
     }
 

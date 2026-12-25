@@ -299,6 +299,64 @@ export const integrationEvents = pgTable(
   ]
 );
 
+// --- Billing (Paddle) -------------------------------------------------------
+// Plans are data, not code: the defaults below are seeded by migration
+// 0016_billing and can be changed per environment without a deploy.
+export const billingPlans = pgTable("billing_plans", {
+  code: text("code").primaryKey(),
+  name: text("name").notNull(),
+  tagline: text("tagline").notNull().default(""),
+  monthlyCents: integer("monthly_cents").notNull(),
+  yearlyCents: integer("yearly_cents").notNull(),
+  limits: jsonb("limits").notNull().$type<Record<string, number | null>>(),
+  custom: boolean("custom").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// One row per company. `source` says who set it: Paddle (webhook) or a manual
+// agreement made by hand. Manual rows never carry a Paddle subscription id.
+export const companySubscriptions = pgTable("company_subscriptions", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organizations.id),
+  planCode: text("plan_code").notNull(),
+  // trialing | active | past_due | paused | canceled | none
+  status: text("status").notNull().default("active"),
+  // month | year
+  interval: text("interval").notNull().default("month"),
+  // paddle | manual
+  source: text("source").notNull().default("manual"),
+  paddleSubscriptionId: text("paddle_subscription_id").unique(),
+  paddleCustomerId: text("paddle_customer_id"),
+  paddlePriceId: text("paddle_price_id"),
+  currentPeriodStart: timestamp("current_period_start"),
+  currentPeriodEnd: timestamp("current_period_end"),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+  limitsOverride: jsonb("limits_override").$type<Record<string, number | null>>(),
+  note: text("note"),
+  updatedBy: text("updated_by"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// Every webhook delivery is stored before it is applied, keyed by Paddle's
+// event id, so a retry is a no-op and a failure can be replayed by hand.
+export const billingEvents = pgTable("billing_events", {
+  id: text("id").primaryKey(),
+  type: text("type").notNull(),
+  organizationId: text("organization_id"),
+  paddleSubscriptionId: text("paddle_subscription_id"),
+  payload: jsonb("payload").notNull().$type<Record<string, unknown>>(),
+  receivedAt: timestamp("received_at").notNull().defaultNow(),
+  processedAt: timestamp("processed_at"),
+  error: text("error"),
+});
+
+export type BillingPlan = typeof billingPlans.$inferSelect;
+export type CompanySubscription = typeof companySubscriptions.$inferSelect;
+
 // Relations
 export const workflowExecutionsRelations = relations(
   workflowExecutions,
