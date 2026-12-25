@@ -1,5 +1,6 @@
 import jsonata from "jsonata";
 import { AI_TEXT_ACTION, aiFieldPathProblem, checkAiSchema, loopSourceFormulaProblem } from "@/lib/agent/output-contract";
+import { camposDePaso, listasDePaso, PASOS_PROYECTO } from "@/lib/steps/contrato";
 
 /**
  * Deterministic post-generation validation for AI-built workflows.
@@ -30,7 +31,15 @@ const PLACEHOLDER_RES: RegExp[] = [
   /\/\/(?:tu|my|your)[-_][a-z0-9-]*\./i,
 ];
 
+// Los pasos del proyecto (Conciliar Pagos, Comparar Stock, ...) declaran sus
+// salidas en lib/steps/contrato.ts: una referencia a un campo que no devuelven
+// se rechaza como la de cualquier paso del sistema.
+const SALIDAS_PASOS_PROYECTO: OutputsMap = Object.fromEntries(
+  PASOS_PROYECTO.map((p) => [p.actionType, camposDePaso(p.actionType) ?? []])
+);
+
 const SYSTEM_OUTPUTS: OutputsMap = {
+  ...SALIDAS_PASOS_PROYECTO,
   Loop: ["results", "items", "failed", "filtered", "count", "completed", "failedCount", "filteredCount"],
   Approval: ["approved", "note"],
   Fórmula: ["result"],
@@ -81,6 +90,9 @@ export type ValidateFlowOptions = {
   composioCatalog?: ReadonlyMap<string, string[]>;
   // actionId -> array output field -> item field names (for {{@item:Item.x}} checks)
   actionItemFields?: Record<string, Record<string, string[]>>;
+  // actionId -> campos de salida que el plugin declara como lista ("List of ...").
+  // La lista no se adivina por el nombre del campo: se lee de la declaración.
+  actionListFields?: Record<string, string[]>;
   // Original user request: placeholder-looking literals the user explicitly
   // provided (e.g. a real email ending in example.com) are not placeholders.
   userPrompt?: string;
@@ -332,20 +344,40 @@ export function validateFlow(
     // otherwise the list must be aggregated to a scalar first. Applies to every node
     // (not just Composio); the Loop "source" field legitimately points at a raw list.
     {
-      const rawListRe = /\{\{@([\w-]+):[^}]*\.(orders|payments|products|items|questions|results)\}\}/;
+      // Qué campos son listas lo declara el plugin ("List of ..." o los campos
+      // del elemento entre paréntesis: ver getActionListOutputFields). El
+      // respaldo por nombre queda sólo para un paso que no declara salidas
+      // (Composio, pasos propios): antes se adivinaba siempre por el nombre, y
+      // así ".payments" se rechazaba mientras ".messages" del mismo tipo de
+      // salida pasaba sin una palabra.
+      const LIST_FALLBACK = new Set(["orders", "payments", "products", "items", "questions", "results", "messages"]);
+      const REF_RE = /\{\{@([\w-]+):([^}]+)\}\}/g;
       const cfgStrings: Array<{ path: string; value: string }> = [];
       collectStrings(cfg, "", cfgStrings);
+      let avisado = false;
       for (const { path, value } of cfgStrings) {
+        if (avisado) break;
+        // El Bucle apunta su fuente a una lista por definición.
         if (actionType === "Loop" && path === "source") continue;
-        // A Fórmula "input" legitimately binds raw list arrays: the prebuilt reconcile
-        // template requires it ({"pagos": {{@a:A.payments}}, "ordenes": {{@b:B.orders}}}),
-        // and wholesale aggregations do too. The Loop rule is about writing list data
-        // to single-value outputs, not about Fórmula inputs.
-        if (actionType === "Fórmula" && path === "input") continue;
-        const rawList = value.match(rawListRe);
-        if (!rawList || rawList[1] === "item") continue;
-        errors.push(`semántica: node "${n.id}" (${label}) writes the raw list field ".${rawList[2]}" from "${rawList[1]}" as a single value; one row/item per list element MUST go through a Loop (with filter/compare as inner steps), aggregate the list to a scalar first (count, total, summary), or - when you need the DETAIL of one element (e.g. the latest order) - add the plugin's get-* detail step after "${rawList[1]}" and reference that instead`);
-        break;
+        // Una Fórmula calcula sobre la lista (contar, sumar, comparar); cuando
+        // el trabajo es por ítem la regla propia de Fórmula ya exige un Loop.
+        if (actionType === "Fórmula") continue;
+        for (const m of value.matchAll(REF_RE)) {
+          const refId = m[1];
+          if (refId === "item" || refId === "index") continue;
+          const rest = m[2];
+          const field = rest.includes(".") ? rest.slice(rest.indexOf(".") + 1).split(/[.[]/)[0] : "";
+          if (!field) continue;
+          const srcNode = byId.get(refId);
+          const srcAction = srcNode ? actionTypeOf(srcNode) : "";
+          const declaradas =
+            options.actionListFields?.[srcAction] ?? (listasDePaso(srcAction).length ? listasDePaso(srcAction) : undefined);
+          const esLista = declaradas ? declaradas.includes(field) : LIST_FALLBACK.has(field);
+          if (!esLista) continue;
+          errors.push(`semántica: node "${n.id}" (${label}) writes the raw list field ".${field}" from "${refId}" as a single value; one row/item per list element MUST go through a Loop (with filter/compare as inner steps), aggregate the list to a scalar first (count, total, summary), or - when you need the DETAIL of one element (e.g. the latest order) - add the plugin's get-* detail step after "${refId}" and reference that instead`);
+          avisado = true;
+          break;
+        }
       }
     }
 
