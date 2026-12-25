@@ -7,7 +7,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   return [
     {
-      url: `${SITE_URL}/producto`,
+      url: `${SITE_URL}/`,
       lastModified: hoy,
       changeFrequency: "monthly",
       priority: 1,
