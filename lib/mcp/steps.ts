@@ -18,6 +18,8 @@
  * Módulo puro: no toca la base ni el editor.
  */
 
+import { devolucionEnTexto, PASOS_PROYECTO } from "../steps/contrato";
+
 export type TipoParametro =
   | "texto"
   | "numero"
@@ -282,19 +284,21 @@ export const PASOS_CATALOGO: PasoCatalogo[] = [
     detalle: "Repite los pasos internos sobre una lista.",
     parametros: [
       {
-        nombre: "items",
-        tipo: "cualquiera",
+        nombre: "source",
+        tipo: "texto",
         obligatorio: true,
-        detalle: "La lista sobre la que iterar.",
+        detalle:
+          'La lista sobre la que iterar, como referencia a un campo lista de un paso anterior: "{{@m:Buscar pagos.payments}}". Es el único campo que lee el motor (config.source); "items" no lo lee nadie.',
       },
       {
         nombre: "steps",
         tipo: "lista",
         obligatorio: true,
-        detalle: "Los pasos internos que se repiten.",
+        detalle: "Los pasos internos que se repiten, cada uno con su id y su actionType.",
       },
     ],
-    devuelve: "Los resultados de cada vuelta.",
+    devuelve:
+      "results: un resultado por vuelta; items: el ítem que se procesó en esa vuelta; count; failed y filtered con sus totales.",
     correAgente: true,
     revisarEnEditor: "el alcance de cada vuelta se revisa en el editor.",
   },
@@ -342,60 +346,24 @@ export const PASOS_CATALOGO: PasoCatalogo[] = [
     revisarEnEditor:
       "una base externa no se valida desde acá y un agente no la corre: se revisa y la dispara una persona en el editor.",
   },
-  {
-    actionType: "Comparar Stock",
-    nombre: "Comparar Stock",
-    detalle: "Paso del proyecto para comparar stock contra un mínimo.",
-    parametros: [],
-    devuelve: "Qué artículos están por debajo del mínimo.",
+  // Los pasos propios del proyecto salen de una sola tabla
+  // (lib/steps/contrato.ts): el catalogo y el validador leen lo mismo, asi que
+  // un agente no tiene que adivinar que devuelve cada uno.
+  ...PASOS_PROYECTO.map((c) => ({
+    actionType: c.actionType,
+    nombre: c.actionType,
+    detalle: c.detalle,
+    parametros: c.entradas.map((e) => ({
+      nombre: e.nombre,
+      tipo: e.tipo,
+      obligatorio: e.obligatorio,
+      detalle: e.detalle,
+    })),
+    devuelve: devolucionEnTexto(c),
     correAgente: false,
-    revisarEnEditor: "los parámetros de este paso se revisan en el editor.",
-  },
-  {
-    actionType: "Conciliar Pagos",
-    nombre: "Conciliar Pagos",
-    detalle: "Paso del proyecto para conciliar pagos contra los pedidos.",
-    parametros: [],
-    devuelve: "Qué pagos quedaron sin conciliar.",
-    correAgente: false,
-    revisarEnEditor: "los parámetros de este paso se revisan en el editor.",
-  },
-  {
-    actionType: "Revisar Envíos",
-    nombre: "Revisar Envíos",
-    detalle: "Paso del proyecto para revisar envíos pendientes.",
-    parametros: [],
-    devuelve: "Qué envíos están pendientes o trabados.",
-    correAgente: false,
-    revisarEnEditor: "los parámetros de este paso se revisan en el editor.",
-  },
-  {
-    actionType: "Alertas de Stock",
-    nombre: "Alertas de Stock",
-    detalle: "Paso del proyecto para armar alertas de stock bajo.",
-    parametros: [],
-    devuelve: "Las alertas armadas.",
-    correAgente: false,
-    revisarEnEditor: "los parámetros de este paso se revisan en el editor.",
-  },
-  {
-    actionType: "Preparar Avisos",
-    nombre: "Preparar Avisos",
-    detalle: "Paso del proyecto para preparar avisos al cliente.",
-    parametros: [],
-    devuelve: "Los avisos preparados.",
-    correAgente: false,
-    revisarEnEditor: "los parámetros de este paso se revisan en el editor.",
-  },
-  {
-    actionType: "Preparar Respuestas",
-    nombre: "Preparar Respuestas",
-    detalle: "Paso del proyecto para preparar respuestas a consultas.",
-    parametros: [],
-    devuelve: "Las respuestas preparadas.",
-    correAgente: false,
-    revisarEnEditor: "los parámetros de este paso se revisan en el editor.",
-  },
+    revisarEnEditor:
+      "los parametros de este paso se revisan en el editor; aca se revisa que esten los obligatorios y que cada referencia a su salida use un campo que el paso devuelve.",
+  })),
 ];
 
 /** Disparadores: el paso que arranca el workflow. */
@@ -685,12 +653,30 @@ export function validarPasos(
       }
     }
 
+    // Parámetros cuya falta ya se explicó con el mensaje específico: la lista
+    // genérica de obligatorios no repite el mismo error.
+    const yaAvisados = new Set<string>();
+    if (actionType === "Loop") {
+      // Un solo nombre para la lista: el que lee el motor es "source".
+      if (texto(config.items) && !texto(config.source)) {
+        errores.push(
+          `paso ${etiqueta}: la lista del Bucle va en "source", no en "items". El motor lee "source" (por ejemplo "{{@m:Buscar pagos.payments}}"); "items" no lo lee nadie.`
+        );
+        yaAvisados.add("source");
+      } else if (texto(config.items)) {
+        advertencias.push(
+          `paso ${etiqueta}: "items" no lo lee el motor; la lista que se recorre es "source".`
+        );
+      }
+    }
+
     if (actionType === "Datos") {
       validarDatos(etiqueta, config, errores, advertencias);
     } else if (actionType === "Condition") {
       // Ya se revisó arriba: no repetir el mismo error por la lista genérica.
     } else if (def.parametros) {
       for (const p of def.parametros) {
+        if (yaAvisados.has(p.nombre)) continue;
         const valor = config[p.nombre];
         if (valor === undefined || valor === null || valor === "") {
           if (p.obligatorio) {
