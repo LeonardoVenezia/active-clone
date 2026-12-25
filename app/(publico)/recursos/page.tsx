@@ -25,7 +25,7 @@ export default function RecursosPage() {
     <div className="space-y-10">
       <JsonLd
         data={breadcrumbJsonLd([
-          { name: "Producto", path: "/producto" },
+          { name: "Producto", path: "/" },
           { name: "Recursos", path: "/recursos" },
         ])}
       />
