@@ -58,7 +58,7 @@ export default function AgentesPage() {
         data={[
           organizationJsonLd(),
           breadcrumbJsonLd([
-            { name: "Producto", path: "/producto" },
+            { name: "Producto", path: "/" },
             { name: "Agentes", path: "/agentes" },
           ]),
         ]}
