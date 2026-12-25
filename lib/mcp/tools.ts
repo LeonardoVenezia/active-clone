@@ -370,6 +370,14 @@ const DATOS_GUARDAR_TOOL: McpTool = {
         coleccion: result.record.collection,
         clave: result.record.key,
         valor: result.record.value,
+        // Mismo dato con el nombre que usa el paso Datos del workflow
+        // (record.value): una referencia {{@paso:Etiqueta.record.value...}}
+        // sirve igual que lo que devuelve esta herramienta.
+        record: {
+          collection: result.record.collection,
+          key: result.record.key,
+          value: result.record.value,
+        },
         actualizado: result.record.updatedAt,
       },
       `Guardado ${result.record.collection}/${result.record.key}.`
@@ -381,7 +389,7 @@ const DATOS_LISTAR_TOOL: McpTool = {
   name: "datos_listar",
   title: "Listar registros",
   description:
-    "Lista los registros de una colección, del más nuevo al más viejo (máximo 200 por llamada).",
+    'Lista los registros de una colección, del más nuevo al más viejo (máximo 200 por llamada). Devuelve el listado dos veces con el mismo contenido: "registros" (clave/valor) y "records" (key/value), que es el nombre que usa el paso Datos del workflow; usá el que te sirva para copiar la referencia {{@...}} sin traducirla.', 
   inputSchema: {
     type: "object",
     properties: {
@@ -425,6 +433,14 @@ const DATOS_LISTAR_TOOL: McpTool = {
           valor: r.value,
           actualizado: r.updatedAt,
         })),
+        // El mismo listado con los nombres del motor (el paso Datos devuelve
+        // "records" con "key"/"value"): sirve para copiar una referencia tal
+        // cual en vez de traducirla a mano.
+        records: result.records.map((r) => ({
+          key: r.key,
+          value: r.value,
+          updatedAt: r.updatedAt,
+        })),
       },
       existe
         ? `${result.count} registro(s) en "${String(args.coleccion)}".`
@@ -436,7 +452,8 @@ const DATOS_LISTAR_TOOL: McpTool = {
 const DATOS_OBTENER_TOOL: McpTool = {
   name: "datos_obtener",
   title: "Leer un registro",
-  description: "Devuelve un registro puntual de una colección.",
+  description:
+    'Devuelve un registro puntual de una colección: "valor" y también "record.value", el nombre que usa el paso Datos del workflow.', 
   inputSchema: {
     type: "object",
     properties: { coleccion: { type: "string" }, clave: { type: "string" } },
@@ -474,6 +491,12 @@ const DATOS_OBTENER_TOOL: McpTool = {
         coleccion: result.record.collection,
         clave: result.record.key,
         valor: result.record.value,
+        // Nombre del motor (paso Datos, operación "read"): record.value.
+        record: {
+          collection: result.record.collection,
+          key: result.record.key,
+          value: result.record.value,
+        },
         actualizado: result.record.updatedAt,
       },
       `${result.record.collection}/${result.record.key}: ${JSON.stringify(result.record.value)}`
@@ -948,7 +971,9 @@ const WORKFLOW_CREAR_TOOL: McpTool = {
         : [disparadorManual()]
     );
     const aristas = Array.isArray(args.aristas) ? args.aristas : [];
-    const errores = validateFlow(nodos as FlowNode[], aristas as FlowEdge[]);
+    const errores = validateFlow(nodos as FlowNode[], aristas as FlowEdge[], {}, undefined, {
+      actionListFields: await camposListaDeIntegraciones(),
+    });
     const pasos = validarPasos(nodos, {
       integracionesConocidas: await accionesDeIntegracion(),
       permitirIntegracionesDesconocidas: args.confirmar === true,
@@ -1020,7 +1045,9 @@ const WORKFLOW_EDITAR_TOOL: McpTool = {
       return workflowAjeno(id.value);
     }
     const nodos = normalizarNodos(args.nodos);
-    const errores = validateFlow(nodos as FlowNode[], args.aristas as FlowEdge[]);
+    const errores = validateFlow(nodos as FlowNode[], args.aristas as FlowEdge[], {}, undefined, {
+      actionListFields: await camposListaDeIntegraciones(),
+    });
     const pasos = validarPasos(nodos, {
       integracionesConocidas: await accionesDeIntegracion(),
       permitirIntegracionesDesconocidas: args.confirmar === true,
@@ -1168,6 +1195,8 @@ export type IntegracionLite = {
     descripcion: string;
     parametros: { nombre: string; etiqueta: string; tipo: string; obligatorio: boolean; detalle: string }[];
     devuelve: string[];
+    /** Campos de salida que el plugin declara como lista. */
+    listas: string[];
   }[];
 };
 
@@ -1222,6 +1251,14 @@ export async function cargarIntegraciones(): Promise<IntegracionLite[]> {
             detalle: sanearPlaceholder(f.helpText ?? f.placeholder ?? ""),
           })),
         devuelve: (a.outputFields ?? []).map((o) => `${o.field}: ${o.description}`),
+        listas: (a.outputFields ?? [])
+          .filter((o) => {
+            const desc = o.description ?? "";
+            if (/^\s*(list of|array of|lista de)\b/i.test(desc)) return true;
+            const items = /\(([^)]*[a-zA-Z][^)]*)\)/.exec(desc);
+            return Boolean(items) && /s$/i.test(o.field);
+          })
+          .map((o) => o.field),
       })),
     }));
   } catch {
@@ -1240,6 +1277,22 @@ async function accionesDeIntegracion(): Promise<Map<string, { requeridos: string
       mapa.set(a.actionType, {
         requeridos: a.parametros.filter((p) => p.obligatorio).map((p) => p.nombre),
       });
+    }
+  }
+  return mapa;
+}
+
+/**
+ * Campos de salida que cada integración declara como lista, para que el
+ * validador no adivine por el nombre del campo. Se arma con la misma carga
+ * diferida del registro que usa el catálogo.
+ */
+async function camposListaDeIntegraciones(): Promise<Record<string, string[]>> {
+  const integraciones = await cargarIntegraciones();
+  const mapa: Record<string, string[]> = {};
+  for (const i of integraciones) {
+    for (const a of i.acciones) {
+      if (a.listas.length > 0) mapa[a.actionType] = a.listas;
     }
   }
   return mapa;
@@ -1361,7 +1414,9 @@ const DATOS_COLECCIONES_TOOL: McpTool = {
       const campos = await datosGetFields(ctx.repo, ctx.organizacionId, c.collection);
       colecciones.push({
         coleccion: c.collection,
-        registros: c.count,
+        // "cantidad" y no "registros": en datos_listar "registros" es la lista,
+        // y el mismo nombre para la lista y para el total confundía.
+        cantidad: c.count,
         campos: campos ?? [],
       });
     }
@@ -1370,7 +1425,7 @@ const DATOS_COLECCIONES_TOOL: McpTool = {
       colecciones.length === 0
         ? "El proyecto no tiene colecciones con registros todavía. La primera se crea sola al guardar con datos_guardar."
         : `${colecciones.length} colección(es): ${colecciones
-            .map((c) => `${c.coleccion} (${c.registros} registro(s)${c.campos.length ? `, campos: ${c.campos.map((f) => f.name).join("/")}` : ", sin campos definidos"})`)
+            .map((c) => `${c.coleccion} (${c.cantidad} registro(s)${c.campos.length ? `, campos: ${c.campos.map((f) => f.name).join("/")}` : ", sin campos definidos"})`)
             .join("; ")}.`
     );
   },
