@@ -29,8 +29,8 @@ export const DEFAULT_PLANS: PlanDefinition[] = [
     name: "Base",
     tagline: "Para empezar a automatizar",
     monthlyCents: 3900,
-    yearlyCents: 39000,
-    limits: { maxActiveWorkflows: 3, maxUsers: 3, maxExecutionsPerMonth: 2000 },
+    yearlyCents: 39_000,
+    limits: { maxActiveWorkflows: 5, maxUsers: 3, maxExecutionsPerMonth: 3000 },
     custom: false,
     sortOrder: 1,
   },
@@ -39,11 +39,11 @@ export const DEFAULT_PLANS: PlanDefinition[] = [
     name: "Operacion",
     tagline: "Para una operacion que ya corre sola",
     monthlyCents: 9900,
-    yearlyCents: 99000,
+    yearlyCents: 99_000,
     limits: {
-      maxActiveWorkflows: 10,
-      maxUsers: 10,
-      maxExecutionsPerMonth: 10000,
+      maxActiveWorkflows: 15,
+      maxUsers: 8,
+      maxExecutionsPerMonth: 15_000,
     },
     custom: false,
     sortOrder: 2,
@@ -52,12 +52,12 @@ export const DEFAULT_PLANS: PlanDefinition[] = [
     code: "a-medida",
     name: "A medida",
     tagline: "Acordado con nosotros",
-    monthlyCents: 24900,
-    yearlyCents: 249000,
+    monthlyCents: 24_900,
+    yearlyCents: 249_000,
     limits: {
-      maxActiveWorkflows: null,
-      maxUsers: null,
-      maxExecutionsPerMonth: null,
+      maxActiveWorkflows: 40,
+      maxUsers: 25,
+      maxExecutionsPerMonth: 50_000,
     },
     custom: true,
     sortOrder: 3,
@@ -70,7 +70,9 @@ export function defaultPlan(code: string): PlanDefinition | null {
 
 function pickLimit(raw: Record<string, unknown>, key: keyof PlanLimits) {
   const entry = raw[key];
-  if (entry === null || entry === undefined) return null;
+  if (entry === null || entry === undefined) {
+    return null;
+  }
   if (typeof entry === "number" && Number.isFinite(entry) && entry >= 0) {
     return Math.floor(entry);
   }
@@ -78,7 +80,9 @@ function pickLimit(raw: Record<string, unknown>, key: keyof PlanLimits) {
 }
 
 export function normalizeLimits(value: unknown): PlanLimits | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
   const raw = value as Record<string, unknown>;
   return {
     maxActiveWorkflows: pickLimit(raw, "maxActiveWorkflows"),

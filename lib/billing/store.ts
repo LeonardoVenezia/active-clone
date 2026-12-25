@@ -3,15 +3,16 @@ import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
+  type BillingPlan,
   billingEvents,
   billingPlans,
-  companySubscriptions,
-  type BillingPlan,
   type CompanySubscription,
+  companySubscriptions,
 } from "@/lib/db/schema";
 import { planForPriceId } from "./config";
-import { DEFAULT_PLANS, type PlanInterval, type PlanLimits } from "./plans";
+import { type CompanyBillingState, nextState } from "./events";
 import type { PaddleSubscription } from "./paddle";
+import { DEFAULT_PLANS, type PlanInterval, type PlanLimits } from "./plans";
 
 /**
  * Todas las lecturas toleran que la migracion 0016 no este aplicada todavia
@@ -39,7 +40,9 @@ export async function getPlans(): Promise<BillingPlan[]> {
       .from(billingPlans)
       .where(eq(billingPlans.active, true))
       .orderBy(billingPlans.sortOrder);
-    if (rows.length) return rows;
+    if (rows.length) {
+      return rows;
+    }
   } catch {
     // sin tabla: seguimos con los defaults
   }
@@ -62,7 +65,9 @@ export async function findPlan(
 ): Promise<{ planCode: string; limits: PlanLimits; custom: boolean } | null> {
   const plans = await getPlans();
   const found = plans.find((plan) => plan.code === planCode);
-  if (!found) return null;
+  if (!found) {
+    return null;
+  }
   return {
     planCode: found.code,
     limits: (found.limits || {}) as unknown as PlanLimits,
@@ -159,21 +164,35 @@ export async function applyPaddleSubscription(
     organizationIdFromSubscription(subscription) ||
     existing?.organizationId ||
     null;
-  if (!organizationId) return { organizationId: null };
+  if (!organizationId) {
+    return { organizationId: null };
+  }
   const fields = subscriptionFields(subscription);
-  const planCode = fields.planCode || existing?.planCode || "base";
+  const current: CompanyBillingState = {
+    planCode: existing?.planCode || null,
+    status: existing?.status || "none",
+    interval: (existing?.interval as "month" | "year") || "month",
+    cancelAtPeriodEnd: existing?.cancelAtPeriodEnd,
+    paddleSubscriptionId: existing?.paddleSubscriptionId || null,
+  };
+  const next = nextState(
+    current,
+    { kind: "subscription", subscription },
+    planForPriceId
+  );
+  const planCode = next.planCode || "base";
   const values = {
     organizationId,
     planCode,
     status: fields.status,
-    interval: fields.interval,
+    interval: next.interval,
     source: "paddle",
     paddleSubscriptionId: subscription.id,
     paddleCustomerId: fields.customerId,
     paddlePriceId: fields.priceId,
     currentPeriodStart: fields.periodStart,
     currentPeriodEnd: fields.periodEnd,
-    cancelAtPeriodEnd: fields.cancelAtPeriodEnd,
+    cancelAtPeriodEnd: next.cancelAtPeriodEnd,
     updatedAt: new Date(),
   };
   await db
@@ -205,7 +224,9 @@ export async function setSubscriptionStatus(
   extra?: { cancelAtPeriodEnd?: boolean; periodEnd?: Date | null }
 ) {
   const row = await findBillingBySubscriptionId(subscriptionId);
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   await db
     .update(companySubscriptions)
     .set({
@@ -213,7 +234,9 @@ export async function setSubscriptionStatus(
       ...(extra?.cancelAtPeriodEnd === undefined
         ? {}
         : { cancelAtPeriodEnd: extra.cancelAtPeriodEnd }),
-      ...(extra?.periodEnd === undefined ? {} : { currentPeriodEnd: extra.periodEnd }),
+      ...(extra?.periodEnd === undefined
+        ? {}
+        : { currentPeriodEnd: extra.periodEnd }),
       updatedAt: new Date(),
     })
     .where(eq(companySubscriptions.organizationId, row.organizationId));
@@ -241,10 +264,7 @@ export async function recordBillingEvent(input: {
   return inserted.length > 0;
 }
 
-export async function markBillingEvent(
-  id: string,
-  error?: string | null
-) {
+export async function markBillingEvent(id: string, error?: string | null) {
   await db
     .update(billingEvents)
     .set({ processedAt: new Date(), error: error ?? null })

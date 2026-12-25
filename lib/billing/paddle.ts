@@ -40,7 +40,8 @@ async function paddleFetch<T>(
     return {
       ok: false,
       status: 502,
-      error: error instanceof Error ? error.message : "Fallo la llamada a Paddle.",
+      error:
+        error instanceof Error ? error.message : "Fallo la llamada a Paddle.",
     };
   }
 }

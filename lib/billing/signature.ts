@@ -17,7 +17,9 @@ export function parseSignatureHeader(header: string) {
   const parts: Record<string, string> = {};
   for (const piece of header.split(";")) {
     const index = piece.indexOf("=");
-    if (index <= 0) continue;
+    if (index <= 0) {
+      continue;
+    }
     parts[piece.slice(0, index).trim()] = piece.slice(index + 1).trim();
   }
   return { ts: parts.ts, h1: parts.h1 };
@@ -34,15 +36,25 @@ export function verifyPaddleSignature({
   toleranceSeconds = 5,
   nowSeconds = Math.floor(Date.now() / 1000),
 }: SignatureCheck): boolean {
-  if (!header || !secret) return false;
+  if (!(header && secret)) {
+    return false;
+  }
   const { ts, h1 } = parseSignatureHeader(header);
-  if (!ts || !h1) return false;
+  if (!(ts && h1)) {
+    return false;
+  }
   const timestamp = Number(ts);
-  if (!Number.isFinite(timestamp)) return false;
-  if (Math.abs(nowSeconds - timestamp) > toleranceSeconds) return false;
+  if (!Number.isFinite(timestamp)) {
+    return false;
+  }
+  if (Math.abs(nowSeconds - timestamp) > toleranceSeconds) {
+    return false;
+  }
   const expected = computeSignature(ts, rawBody, secret);
   const a = Buffer.from(expected, "utf8");
   const b = Buffer.from(h1, "utf8");
-  if (a.length !== b.length) return false;
+  if (a.length !== b.length) {
+    return false;
+  }
   return timingSafeEqual(a, b);
 }

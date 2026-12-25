@@ -1,19 +1,22 @@
-import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
+import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { db } from "@/lib/db";
-import { members } from "@/lib/db/schema";
 import { billingEnabled, priceIdFor } from "@/lib/billing/config";
 import { createCheckoutTransaction } from "@/lib/billing/paddle";
-import { getCompanyBilling, findPlan } from "@/lib/billing/store";
 import type { PlanInterval } from "@/lib/billing/plans";
+import { findPlan, getCompanyBilling } from "@/lib/billing/store";
+import { db } from "@/lib/db";
+import { members } from "@/lib/db/schema";
 
 /** Abre un checkout de Paddle. El precio sale del panel de Paddle, no de la UI. */
 export async function POST(request: Request) {
   try {
     const session = await auth.api.getSession({ headers: request.headers });
     if (!session?.user) {
-      return NextResponse.json({ error: "Ingresá a tu cuenta." }, { status: 401 });
+      return NextResponse.json(
+        { error: "Ingresá a tu cuenta." },
+        { status: 401 }
+      );
     }
     const body = (await request.json().catch(() => ({}))) as {
       organizationId?: string;
@@ -23,8 +26,11 @@ export async function POST(request: Request) {
     const organizationId = body.organizationId;
     const planCode = body.planCode;
     const interval: PlanInterval = body.interval === "year" ? "year" : "month";
-    if (!organizationId || !planCode) {
-      return NextResponse.json({ error: "Elegí un plan para continuar." }, { status: 400 });
+    if (!(organizationId && planCode)) {
+      return NextResponse.json(
+        { error: "Elegí un plan para continuar." },
+        { status: 400 }
+      );
     }
     const membership = await db.query.members.findFirst({
       where: and(
@@ -32,7 +38,10 @@ export async function POST(request: Request) {
         eq(members.userId, session.user.id)
       ),
     });
-    if (!membership || (membership.role !== "owner" && membership.role !== "admin")) {
+    if (
+      !membership ||
+      (membership.role !== "owner" && membership.role !== "admin")
+    ) {
       return NextResponse.json(
         { error: "Solo el dueño o un admin de la empresa pueden contratar." },
         { status: 403 }
@@ -46,7 +55,10 @@ export async function POST(request: Request) {
     }
     const plan = await findPlan(planCode);
     if (!plan) {
-      return NextResponse.json({ error: "Ese plan no existe." }, { status: 404 });
+      return NextResponse.json(
+        { error: "Ese plan no existe." },
+        { status: 404 }
+      );
     }
     const priceId = priceIdFor(planCode, interval);
     if (!priceId) {
@@ -71,11 +83,20 @@ export async function POST(request: Request) {
     }
     const url = result.data.checkout?.url || null;
     if (!url) {
-      return NextResponse.json({ error: "Paddle no devolvió el link de pago." }, { status: 502 });
+      return NextResponse.json(
+        { error: "Paddle no devolvió el link de pago." },
+        { status: 502 }
+      );
     }
-    return NextResponse.json({ checkoutUrl: url, transactionId: result.data.id });
+    return NextResponse.json({
+      checkoutUrl: url,
+      transactionId: result.data.id,
+    });
   } catch (error) {
     console.error("[Billing] checkout error:", error);
-    return NextResponse.json({ error: "No se pudo abrir el pago." }, { status: 500 });
+    return NextResponse.json(
+      { error: "No se pudo abrir el pago." },
+      { status: 500 }
+    );
   }
 }

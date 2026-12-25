@@ -9,40 +9,48 @@ import {
   manualInputFields,
   prepareInput,
 } from "@/lib/manual-input";
+
+const IDEMPOTENCY_KEY = /^[-a-zA-Z0-9_]{16,128}$/;
+// biome-ignore lint/suspicious/noExplicitAny: nodos del editor llegan como JSON sin tipo
 type Flow = { id: string; nodes: any[]; edges: any[] };
 type Launch = (
   executionId: string,
   workflow: Flow,
-  input: Record<string, string>,
+  input: Record<string, string>
 ) => Promise<void>;
 // The primary key is the durable deduplication boundary. A crash after reservation
 // leaves pending work for investigation, never an automatic second paid execution.
+// biome-ignore lint/nursery/useMaxParams: firma usada por todas las rutas de la consola
 export async function reserveAndLaunch(
   orgId: string,
   userId: string,
   flow: Flow,
   key: unknown,
   raw: unknown,
-  launch: Launch,
+  launch: Launch
 ) {
   const allowance = await canRunWorkflow(flow.id);
-  if (!allowance.ok) return { status: 409, body: { error: allowance.error } };
-  if (typeof key !== "string" || !/^[-a-zA-Z0-9_]{16,128}$/.test(key))
+  if (!allowance.ok) {
+    return { status: 409, body: { error: allowance.error } };
+  }
+  if (typeof key !== "string" || !IDEMPOTENCY_KEY.test(key)) {
     return {
       status: 400,
       body: {
         error: "La solicitud necesita una clave de idempotencia válida.",
       },
     };
-  if (manualInputConfigProblems(flow.nodes).length)
+  }
+  if (manualInputConfigProblems(flow.nodes).length) {
     return {
       status: 400,
       body: {
         error: "El formulario manual necesita revisión. No se ejecutó nada.",
       },
     };
+  }
   const prepared = prepareInput(manualInputFields(flow.nodes), raw);
-  if (prepared.missing.length || prepared.tooLong.length)
+  if (prepared.missing.length || prepared.tooLong.length) {
     return {
       status: 400,
       body: {
@@ -50,6 +58,7 @@ export async function reserveAndLaunch(
           "Revisá los campos requeridos y su longitud. No se ejecutó nada.",
       },
     };
+  }
   const id =
     "console_" +
     createHash("sha256")
@@ -74,7 +83,7 @@ export async function reserveAndLaunch(
       !prior ||
       JSON.stringify(Object.entries(prior.input || {}).sort()) !==
         JSON.stringify(Object.entries(prepared.input).sort())
-    )
+    ) {
       return {
         status: 409,
         body: {
@@ -82,6 +91,7 @@ export async function reserveAndLaunch(
             "Esta solicitud ya se usó con otros datos. No se inició otra corrida.",
         },
       };
+    }
     return {
       status: 200,
       body: { executionId: id, status: prior.status, replayed: true },

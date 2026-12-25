@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { paddleWebhookSecret } from "@/lib/billing/config";
+import { eventEffect } from "@/lib/billing/events";
 import { verifyPaddleSignature } from "@/lib/billing/signature";
-import type { PaddleSubscription } from "@/lib/billing/paddle";
 import {
   applyPaddleSubscription,
   findBillingBySubscriptionId,
@@ -16,24 +16,18 @@ type PaddleEvent = {
   data?: Record<string, unknown>;
 };
 
-const SUBSCRIPTION_EVENTS = new Set([
-  "subscription.created",
-  "subscription.activated",
-  "subscription.updated",
-  "subscription.past_due",
-  "subscription.paused",
-  "subscription.resumed",
-  "subscription.canceled",
-]);
-
 /**
  * Webhook de Paddle: verifica la firma sobre el cuerpo CRUDO, guarda el evento
  * (idempotente por event_id) y recién después aplica el cambio de estado.
  */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: la verificación de firma y el despacho por tipo van juntos a propósito
 export async function POST(request: Request) {
   const secret = paddleWebhookSecret();
   if (!secret) {
-    return NextResponse.json({ error: "El webhook no está configurado." }, { status: 503 });
+    return NextResponse.json(
+      { error: "El webhook no está configurado." },
+      { status: 503 }
+    );
   }
   const rawBody = await request.text();
   const signature = request.headers.get("paddle-signature");
@@ -48,18 +42,23 @@ export async function POST(request: Request) {
   }
   const eventId = event.event_id;
   const eventType = event.event_type;
-  if (!eventId || !eventType) {
+  if (!(eventId && eventType)) {
     return NextResponse.json({ error: "Evento incompleto." }, { status: 400 });
   }
   const data = event.data || {};
   const customData = data.custom_data as Record<string, unknown> | undefined;
-  const subscriptionId =
-    typeof data.subscription_id === "string"
-      ? data.subscription_id
-      : eventType.startsWith("subscription.") && typeof data.id === "string"
-        ? data.id
-        : null;
-  const known = await findBillingBySubscriptionId(subscriptionId || "").catch(() => null);
+  let subscriptionId: string | null = null;
+  if (typeof data.subscription_id === "string") {
+    subscriptionId = data.subscription_id;
+  } else if (
+    eventType.startsWith("subscription.") &&
+    typeof data.id === "string"
+  ) {
+    subscriptionId = data.id;
+  }
+  const known = await findBillingBySubscriptionId(subscriptionId || "").catch(
+    () => null
+  );
   let organizationId =
     known?.organizationId ||
     (typeof customData?.organization_id === "string"
@@ -78,22 +77,30 @@ export async function POST(request: Request) {
   }
 
   try {
-    if (SUBSCRIPTION_EVENTS.has(eventType)) {
-      const applied = await applyPaddleSubscription(data as unknown as PaddleSubscription);
+    const effect = eventEffect(eventType, data);
+    if (effect.kind === "subscription") {
+      const applied = await applyPaddleSubscription(effect.subscription);
       organizationId = applied.organizationId || organizationId;
-    } else if (eventType === "transaction.completed") {
-      if (subscriptionId) await setSubscriptionStatus(subscriptionId, "active");
-    } else if (eventType === "transaction.payment_failed") {
-      if (subscriptionId) await setSubscriptionStatus(subscriptionId, "past_due");
+    } else if (effect.kind === "status" && subscriptionId) {
+      await setSubscriptionStatus(subscriptionId, effect.status);
     }
     // Reembolsos (adjustment.created) y el resto se guardan para revisión: un
     // reembolso parcial no equivale a cancelar, así que no tocamos el acceso.
     await markBillingEvent(eventId, null);
     return NextResponse.json({ ok: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Error desconocido";
-    await markBillingEvent(eventId, message).catch(() => undefined);
+    const message =
+      error instanceof Error ? error.message : "Error desconocido";
+    await markBillingEvent(eventId, message).catch((markError: Error) => {
+      console.error(
+        "[Billing] no se pudo marcar el evento:",
+        markError.message
+      );
+    });
     console.error("[Billing] webhook apply failed:", message);
-    return NextResponse.json({ error: "No se pudo aplicar el evento." }, { status: 500 });
+    return NextResponse.json(
+      { error: "No se pudo aplicar el evento." },
+      { status: 500 }
+    );
   }
 }

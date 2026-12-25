@@ -12,9 +12,9 @@ CREATE TABLE IF NOT EXISTS "billing_plans" (
 );
 
 INSERT INTO "billing_plans" ("code","name","tagline","monthly_cents","yearly_cents","limits","custom","sort_order") VALUES
-  ('base','Base','Para empezar a automatizar',3900,39000,'{"maxActiveWorkflows":3,"maxUsers":3,"maxExecutionsPerMonth":2000}'::jsonb,false,1),
-  ('operacion','Operación','Para una operación que ya corre sola',9900,99000,'{"maxActiveWorkflows":10,"maxUsers":10,"maxExecutionsPerMonth":10000}'::jsonb,false,2),
-  ('a-medida','A medida','Acordado con nosotros',24900,249000,'{"maxActiveWorkflows":null,"maxUsers":null,"maxExecutionsPerMonth":null}'::jsonb,true,3)
+  ('base','Base','Para empezar a automatizar',3900,39000,'{"maxActiveWorkflows":5,"maxUsers":3,"maxExecutionsPerMonth":3000}'::jsonb,false,1),
+  ('operacion','Operación','Para una operación que ya corre sola',9900,99000,'{"maxActiveWorkflows":15,"maxUsers":8,"maxExecutionsPerMonth":15000}'::jsonb,false,2),
+  ('a-medida','A medida','Acordado con nosotros',24900,249000,'{"maxActiveWorkflows":40,"maxUsers":25,"maxExecutionsPerMonth":50000}'::jsonb,true,3)
 ON CONFLICT ("code") DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS "company_subscriptions" (

@@ -1,11 +1,17 @@
 import "server-only";
 
 import { and, count, eq, gte } from "drizzle-orm";
-import { db } from "@/lib/db";
-import { members, workflows, workflowExecutions } from "@/lib/db/schema";
 import { managementWorkflowScopes } from "@/lib/console/schema";
-import { getCompanyBilling, findPlan } from "./store";
+import { db } from "@/lib/db";
+import { members, workflowExecutions, workflows } from "@/lib/db/schema";
+import {
+  type Allowance,
+  decideActivation,
+  decideRun,
+  decideUser,
+} from "./decide";
 import type { PlanLimits } from "./plans";
+import { findPlan, getCompanyBilling } from "./store";
 
 export type CompanyUsage = {
   activeWorkflows: number;
@@ -41,9 +47,7 @@ export async function getCompanyUsage(
   }
 }
 
-async function countUsage(
-  organizationId: string
-): Promise<CompanyUsage> {
+async function countUsage(organizationId: string): Promise<CompanyUsage> {
   const [activeRow] = await db
     .select({ value: count() })
     .from(workflows)
@@ -116,20 +120,16 @@ export async function getEntitlements(
   };
 }
 
-export type Allowance = { ok: true } | { ok: false; error: string };
-
-function overLimit(used: number, max: number | null): boolean {
-  return max != null && used >= max;
-}
+export type { Allowance } from "./decide";
 
 export async function organizationForWorkflow(
   workflowId: string
 ): Promise<string | null> {
   try {
-  const [row] = await db
-    .select({ organizationId: managementWorkflowScopes.organizationId })
-    .from(managementWorkflowScopes)
-    .where(eq(managementWorkflowScopes.workflowId, workflowId));
+    const [row] = await db
+      .select({ organizationId: managementWorkflowScopes.organizationId })
+      .from(managementWorkflowScopes)
+      .where(eq(managementWorkflowScopes.workflowId, workflowId));
     return row?.organizationId ?? null;
   } catch {
     return null;
@@ -137,28 +137,21 @@ export async function organizationForWorkflow(
 }
 
 /** ¿Puede arrancar otra corrida este mes la empresa dueña del workflow? */
-export async function canRunWorkflow(
-  workflowId: string
-): Promise<Allowance> {
+export async function canRunWorkflow(workflowId: string): Promise<Allowance> {
   const organizationId = await organizationForWorkflow(workflowId);
-  if (!organizationId) return { ok: true };
+  if (!organizationId) {
+    return { ok: true };
+  }
   const ent = await getEntitlements(organizationId);
-  if (!ent.enforced || !ent.limits) return { ok: true };
-  if (ent.blocked) {
-    return {
-      ok: false,
-      error:
-        "La suscripción de la empresa está cancelada. No se ejecutó nada: reactivá el plan desde Plan y facturación.",
-    };
+  if (!(ent.enforced && ent.limits)) {
+    return { ok: true };
   }
-  const max = ent.limits.maxExecutionsPerMonth;
-  if (overLimit(ent.usage.executionsThisMonth, max)) {
-    return {
-      ok: false,
-      error: `La empresa llegó a las ${max} ejecuciones del mes de su plan. No se ejecutó nada: cambiá de plan o esperá el próximo mes.`,
-    };
-  }
-  return { ok: true };
+  return decideRun({
+    limits: ent.limits,
+    enforced: ent.enforced,
+    status: ent.status,
+    used: ent.usage.executionsThisMonth,
+  });
 }
 
 /** ¿Puede activar (poner en marcha) un workflow más? */
@@ -166,38 +159,31 @@ export async function canActivateWorkflow(
   workflowId: string
 ): Promise<Allowance> {
   const organizationId = await organizationForWorkflow(workflowId);
-  if (!organizationId) return { ok: true };
+  if (!organizationId) {
+    return { ok: true };
+  }
   const ent = await getEntitlements(organizationId);
-  if (!ent.enforced || !ent.limits) return { ok: true };
-  if (ent.blocked) {
-    return {
-      ok: false,
-      error:
-        "La suscripción de la empresa está cancelada. No se puede activar un workflow.",
-    };
+  if (!(ent.enforced && ent.limits)) {
+    return { ok: true };
   }
-  const max = ent.limits.maxActiveWorkflows;
-  if (overLimit(ent.usage.activeWorkflows, max)) {
-    return {
-      ok: false,
-      error: `El plan de la empresa permite ${max} workflows activos. Pausá uno o cambiá de plan.`,
-    };
-  }
-  return { ok: true };
+  return decideActivation({
+    limits: ent.limits,
+    enforced: ent.enforced,
+    status: ent.status,
+    used: ent.usage.activeWorkflows,
+  });
 }
 
 /** ¿Entra un usuario más en la empresa según el plan? */
-export async function canAddUser(
-  organizationId: string
-): Promise<Allowance> {
+export async function canAddUser(organizationId: string): Promise<Allowance> {
   const ent = await getEntitlements(organizationId);
-  if (!ent.enforced || !ent.limits) return { ok: true };
-  const max = ent.limits.maxUsers;
-  if (overLimit(ent.usage.users, max)) {
-    return {
-      ok: false,
-      error: `El plan de la empresa permite ${max} usuarios. Cambiá de plan para sumar más.`,
-    };
+  if (!(ent.enforced && ent.limits)) {
+    return { ok: true };
   }
-  return { ok: true };
+  return decideUser({
+    limits: ent.limits,
+    enforced: ent.enforced,
+    status: ent.status,
+    used: ent.usage.users,
+  });
 }

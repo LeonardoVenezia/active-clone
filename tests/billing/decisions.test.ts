@@ -1,0 +1,292 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  decideActivation,
+  decideRun,
+  decideUser,
+} from "../../lib/billing/decide";
+import {
+  type CompanyBillingState,
+  EMPTY_BILLING_STATE,
+  eventEffect,
+  nextState,
+} from "../../lib/billing/events";
+import { DEFAULT_PLANS, normalizeLimits } from "../../lib/billing/plans";
+import {
+  computeSignature,
+  verifyPaddleSignature,
+} from "../../lib/billing/signature";
+
+const base = DEFAULT_PLANS[0].limits; // 5 workflows / 3 usuarios / 3000 corridas
+const operacion = DEFAULT_PLANS[1].limits; // 15 / 8 / 15000
+
+test("billing: planes, limites y firma de Paddle", () => {
+  // Planes sembrados: los números de la propuesta que Leo ya vio.
+  assert.deepEqual(base, {
+    maxActiveWorkflows: 5,
+    maxUsers: 3,
+    maxExecutionsPerMonth: 3000,
+  });
+  assert.deepEqual(operacion, {
+    maxActiveWorkflows: 15,
+    maxUsers: 8,
+    maxExecutionsPerMonth: 15_000,
+  });
+  assert.equal(DEFAULT_PLANS[2].monthlyCents, 24_900);
+
+  // Ejecuciones: una corrida por debajo del tope pasa, la que llega al tope no.
+  const run = (used: number, status = "active", limits = base) =>
+    decideRun({ limits, enforced: true, status, used });
+  assert.equal(run(2999).ok, true, "2999 de 3000 tiene que poder correr");
+  const atCap = run(3000);
+  assert.equal(atCap.ok, false, "3000 de 3000 no tiene que poder correr");
+  assert.match(atCap.ok ? "" : atCap.error, /3000 ejecuciones/);
+  assert.equal(run(0, "active", operacion).ok, true);
+  assert.equal(run(14_999, "active", operacion).ok, true);
+  assert.equal(run(15_000, "active", operacion).ok, false);
+
+  // Sin plan cargado no se bloquea nada (las empresas de hoy siguen igual).
+  assert.equal(
+    decideRun({
+      limits: base,
+      enforced: false,
+      status: "canceled",
+      used: 999_999,
+    }).ok,
+    true
+  );
+  // Cancelada: no arranca aunque esté lejos del tope.
+  assert.equal(run(0, "canceled").ok, false);
+  // Pago pendiente: sigue corriendo (se avisa en pantalla, no se corta).
+  assert.equal(run(0, "past_due").ok, true);
+
+  // Workflows activos.
+  assert.equal(
+    decideActivation({
+      limits: base,
+      enforced: true,
+      status: "active",
+      used: 4,
+    }).ok,
+    true
+  );
+  assert.equal(
+    decideActivation({
+      limits: base,
+      enforced: true,
+      status: "active",
+      used: 5,
+    }).ok,
+    false
+  );
+  assert.equal(
+    decideActivation({
+      limits: base,
+      enforced: true,
+      status: "active",
+      used: 14,
+    }).ok,
+    false
+  );
+  assert.equal(
+    decideActivation({
+      limits: operacion,
+      enforced: true,
+      status: "active",
+      used: 14,
+    }).ok,
+    true
+  );
+
+  // Usuarios.
+  assert.equal(
+    decideUser({ limits: base, enforced: true, status: "active", used: 2 }).ok,
+    true
+  );
+  assert.equal(
+    decideUser({ limits: base, enforced: true, status: "active", used: 3 }).ok,
+    false
+  );
+  assert.equal(
+    decideUser({ limits: operacion, enforced: true, status: "active", used: 7 })
+      .ok,
+    true
+  );
+
+  // Límites a medida: override con null = sin tope.
+  const custom = normalizeLimits({
+    maxActiveWorkflows: 40,
+    maxUsers: null,
+    maxExecutionsPerMonth: 50_000,
+  });
+  assert.deepEqual(custom, {
+    maxActiveWorkflows: 40,
+    maxUsers: null,
+    maxExecutionsPerMonth: 50_000,
+  });
+  assert.equal(
+    decideUser({ limits: custom, enforced: true, status: "active", used: 5000 })
+      .ok,
+    true
+  );
+
+  // Firma del webhook: válida, cuerpo alterado, secreto ajeno, replay y sin header.
+  const secret = "pdl_ntfset_test";
+  const body = JSON.stringify({
+    event_id: "evt_1",
+    event_type: "subscription.activated",
+  });
+  const now = 1_800_000_000;
+  const ts = String(now);
+  const h1 = computeSignature(ts, body, secret);
+  const check = (header: string | null, rawBody = body, nowSeconds = now) =>
+    verifyPaddleSignature({ header, rawBody, secret, nowSeconds });
+  assert.equal(check(`ts=${ts};h1=${h1}`), true);
+  assert.equal(check(`ts=${ts};h1=${h1}`, `${body} `), false);
+  assert.equal(
+    verifyPaddleSignature({
+      header: `ts=${ts};h1=${h1}`,
+      rawBody: body,
+      secret: "otro",
+      nowSeconds: now,
+    }),
+    false
+  );
+  const oldTs = String(now - 60);
+  assert.equal(
+    check(`ts=${oldTs};h1=${computeSignature(oldTs, body, secret)}`),
+    false
+  );
+  assert.equal(check(null), false);
+  assert.equal(check("basura"), false);
+
+  // Secuencia de webhooks de Paddle: alta, cobro, pago fallido y cancelación.
+  const mapPrice = (priceId: string) => {
+    if (priceId === "pri_base_m") {
+      return { planCode: "base", interval: "month" as const };
+    }
+    if (priceId === "pri_base_y") {
+      return { planCode: "base", interval: "year" as const };
+    }
+    if (priceId === "pri_operacion_m") {
+      return { planCode: "operacion", interval: "month" as const };
+    }
+    return null;
+  };
+  const subscription = (overrides: Record<string, unknown> = {}) => ({
+    id: "sub_01abc",
+    status: "active",
+    customer_id: "ctm_01abc",
+    custom_data: { organization_id: "org-1" },
+    billing_cycle: { interval: "month", frequency: 1 },
+    items: [{ price: { id: "pri_base_m" } }],
+    current_billing_period: {
+      starts_at: "2026-12-01T00:00:00Z",
+      ends_at: "2027-01-01T00:00:00Z",
+    },
+    ...overrides,
+  });
+  let state: CompanyBillingState = EMPTY_BILLING_STATE;
+
+  // Alta: subscription.activated deja plan, estado y período.
+  state = nextState(
+    state,
+    eventEffect("subscription.activated", subscription() as never),
+    mapPrice
+  );
+  assert.deepEqual(state, {
+    planCode: "base",
+    status: "active",
+    interval: "month",
+    cancelAtPeriodEnd: false,
+    paddleSubscriptionId: "sub_01abc",
+  });
+
+  // Cobro: transaction.completed confirma activo.
+  state = nextState(state, eventEffect("transaction.completed", {}), mapPrice);
+  assert.equal(state.status, "active");
+
+  // Pago fallido: past_due, el plan no cambia.
+  state = nextState(
+    state,
+    eventEffect("transaction.payment_failed", {}),
+    mapPrice
+  );
+  assert.equal(state.status, "past_due");
+  assert.equal(state.planCode, "base");
+
+  // Cobro posterior: vuelve a activo.
+  state = nextState(state, eventEffect("transaction.completed", {}), mapPrice);
+  assert.equal(state.status, "active");
+
+  // Cambio de plan desde Paddle: el precio manda.
+  state = nextState(
+    state,
+    eventEffect(
+      "subscription.updated",
+      subscription({ items: [{ price: { id: "pri_operacion_m" } }] }) as never
+    ),
+    mapPrice
+  );
+  assert.equal(state.planCode, "operacion");
+
+  // Cancelación al final del período: sigue activo y queda marcado.
+  state = nextState(
+    state,
+    eventEffect(
+      "subscription.updated",
+      subscription({
+        items: [{ price: { id: "pri_operacion_m" } }],
+        scheduled_change: {
+          action: "cancel",
+          effective_at: "2027-01-01T00:00:00Z",
+        },
+      }) as never
+    ),
+    mapPrice
+  );
+  assert.equal(state.cancelAtPeriodEnd, true);
+  assert.equal(state.status, "active");
+
+  // Cancelación efectiva.
+  state = nextState(
+    state,
+    eventEffect(
+      "subscription.canceled",
+      subscription({
+        status: "canceled",
+        items: [{ price: { id: "pri_operacion_m" } }],
+      }) as never
+    ),
+    mapPrice
+  );
+  assert.equal(state.status, "canceled");
+  assert.equal(
+    decideRun({
+      limits: operacion,
+      enforced: true,
+      status: state.status,
+      used: 0,
+    }).ok,
+    false
+  );
+
+  // Reembolso: se registra y no cambia el acceso.
+  const refund = nextState(
+    state,
+    eventEffect("adjustment.created", { action: "refund" }),
+    mapPrice
+  );
+  assert.deepEqual(refund, state);
+
+  // Precio desconocido: conserva el plan anterior en vez de degradar.
+  const unknown = nextState(
+    { ...EMPTY_BILLING_STATE, planCode: "operacion", status: "active" },
+    eventEffect(
+      "subscription.updated",
+      subscription({ items: [{ price: { id: "pri_desconocido" } }] }) as never
+    ),
+    mapPrice
+  );
+  assert.equal(unknown.planCode, "operacion");
+});

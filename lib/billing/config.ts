@@ -63,6 +63,8 @@ export function billingAdminEmails(): string[] {
 }
 
 export function isBillingAdmin(email?: string | null): boolean {
-  if (!email) return false;
+  if (!email) {
+    return false;
+  }
   return billingAdminEmails().includes(email.toLowerCase());
 }

@@ -2,6 +2,7 @@ import "server-only";
 
 import { eq } from "drizzle-orm";
 import { start } from "workflow/api";
+import { canRunWorkflow } from "@/lib/billing/entitlements";
 import { db } from "@/lib/db";
 import { workflowExecutions } from "@/lib/db/schema";
 import {
@@ -10,7 +11,6 @@ import {
   manualInputFields,
   prepareInput,
 } from "@/lib/manual-input";
-import { canRunWorkflow } from "@/lib/billing/entitlements";
 import { executeWorkflow } from "@/lib/workflow-executor.workflow";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
 
