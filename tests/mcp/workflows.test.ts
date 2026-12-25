@@ -461,10 +461,10 @@ test("datos_colecciones lista con cuantos registros y que campos", async () => {
   await call("datos_definir_campos", { coleccion: "productos", campos: "sku:texto:obligatorio" }, c);
   const result = await call("datos_colecciones", {}, c);
   assert.equal(result.contenido.ok, true);
-  const colecciones = result.contenido.colecciones as { coleccion: string; registros: number; campos: { name: string }[] }[];
+  const colecciones = result.contenido.colecciones as { coleccion: string; cantidad: number; campos: { name: string }[] }[];
   const productos = colecciones.find((x) => x.coleccion === "productos");
   assert.ok(productos);
-  assert.equal(productos.registros, 1);
+  assert.equal(productos.cantidad, 1);
   assert.equal(productos.campos[0].name, "sku");
   assert.ok(!colecciones.some((x) => x.coleccion.startsWith("$")));
 });
@@ -480,8 +480,13 @@ test("datos_definir_campos avisa que los registros existentes no se validan", as
 
 test("los pasos del proyecto y los de integracion no se rechazan: van con advertencia", async () => {
   const c = ctx();
+  const config: Record<string, Record<string, unknown>> = {
+    "Comparar Stock": { mlItems: "[]", tnProducts: "[]" },
+    "HTTP Request": {},
+    "Preparar Avisos": { eventos: "[]" },
+  };
   for (const accion of ["Comparar Stock", "HTTP Request", "Preparar Avisos"]) {
-    const nodos = [disparador(), paso("p", accion, accion, {})];
+    const nodos = [disparador(), paso("p", accion, accion, config[accion] ?? {})];
     const result = await call(
       "workflow_editar",
       { workflowId: WORKFLOW_ID, nodos, aristas: [conectar("inicio", "p")] },
