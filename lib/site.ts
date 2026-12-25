@@ -11,7 +11,7 @@ export const SITE_DESCRIPTION =
   "Herramienta de automatización por workflows para pymes de Argentina y LatAm: nodos propios, base de datos por proyecto, páginas publicables y una API MCP para agentes de IA.";
 
 export const PUBLIC_NAV = [
-  { href: "/producto", label: "Producto" },
+  { href: "/", label: "Producto" },
   { href: "/agentes", label: "Agentes" },
   { href: "/recursos", label: "Recursos" },
 ] as const;
