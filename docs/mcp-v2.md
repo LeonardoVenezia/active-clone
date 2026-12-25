@@ -17,6 +17,10 @@ Estado al 24-dic-2026, rama `feat/mcp-agente`. Sobre la v1 (`docs/mcp-v1.md`), q
 - **Regla de plata.** `workflow_ejecutar` clasifica los pasos (`lib/mcp/guards.ts`): un workflow con un paso de pago no se ejecuta nunca desde una clave; uno con un paso contra un servicio externo tampoco, por ahora. El agente lo arma y la corrida la dispara una persona.
 - **Errores que enseñan** (`lib/mcp/errors.ts`). Cada error dice qué necesitaba, qué opción lo habilita, quién puede cambiarla y en qué pantalla está. Vienen en texto y en campos (`comoSeguir`, `quienPuede`, `donde`).
 
+- **Los pasos del proyecto tienen contrato.** `lib/steps/contrato.ts` es la única tabla: qué recibe y qué devuelve cada paso propio del proyecto (Conciliar Pagos, Comparar Stock, Revisar Envíos, Alertas de Stock, Preparar Avisos, Preparar Respuestas). El catálogo (`pasos_catalogo`) publica esos campos con su tipo y los anidados (`resumen.conciliados`, `resumen.diferente`), y el validador rechaza una referencia a un campo que el paso no devuelve, con la lista de los que sí. Antes el agente adivinaba el campo, la condición quedaba siempre falsa y nadie se enteraba hasta correrlo. Los pasos que son listas (`vista`, `filas`, `advertencias`, `omitidos`) se rechazan si se escriben como valor único. Las entradas obligatorias (`ventas` y `pagos` en Conciliar Pagos, `mlItems` y `tnProducts` en Comparar Stock) se exigen al guardar: sin ellas el paso falla al correr.
+
+- **Un solo nombre por cosa, y el viejo como alias.** La herramienta y el paso Datos dicen lo mismo con dos nombres: `datos_listar` devuelve `registros` (clave/valor) y `records` (key/value, el nombre del motor), `datos_guardar` y `datos_obtener` devuelven `valor` y `record.value`. Así una referencia copiada de la herramienta sirve tal cual en el workflow, sin traducirla. Se corrigió además `datos_colecciones`, que usaba `registros` para el total: ahora es `cantidad`, porque `registros` es la lista.
+
 ## Las herramientas
 
 | Herramienta | Qué hace |
