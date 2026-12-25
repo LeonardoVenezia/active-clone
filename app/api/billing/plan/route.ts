@@ -7,7 +7,11 @@ import {
   priceIdFor,
 } from "@/lib/billing/config";
 import { getEntitlements } from "@/lib/billing/entitlements";
-import { getCompanyBilling, getPlans } from "@/lib/billing/store";
+import {
+  billingStorage,
+  getCompanyBilling,
+  getPlans,
+} from "@/lib/billing/store";
 import { db } from "@/lib/db";
 import { members } from "@/lib/db/schema";
 
@@ -38,10 +42,11 @@ export async function GET(request: Request) {
         { status: 403 }
       );
     }
-    const [plans, subscription, entitlements] = await Promise.all([
+    const [plans, subscription, entitlements, storage] = await Promise.all([
       getPlans(),
       getCompanyBilling(organizationId),
       getEntitlements(organizationId),
+      billingStorage(),
     ]);
     const canManage =
       membership.role === "owner" || membership.role === "admin";
@@ -75,6 +80,7 @@ export async function GET(request: Request) {
         canManage,
         billingEnabled: billingEnabled(),
         canSetByHand: isBillingAdmin(session.user.email),
+        storage: { ready: storage.ready, plans: storage.plans },
       },
       { headers: { "Cache-Control": "no-store" } }
     );

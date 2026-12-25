@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   type BillingPlan,
@@ -19,6 +19,33 @@ import { DEFAULT_PLANS, type PlanInterval, type PlanLimits } from "./plans";
  * (un preview puede apuntar a una base sin las tablas): en ese caso la app
  * sigue funcionando sin cobro en vez de romperse.
  */
+/**
+ * Estado del almacenamiento de cobro: sirve para confirmar, desde la app, que
+ * la migración 0016 está aplicada en esta base.
+ */
+export async function billingStorage(): Promise<{
+  ready: boolean;
+  plans: number;
+  subscriptions: number;
+}> {
+  try {
+    const rows = await db.execute<{
+      plans: number;
+      subscriptions: number;
+    }>(sql`select
+      (select count(*) from billing_plans)::int as plans,
+      (select count(*) from company_subscriptions)::int as subscriptions`);
+    const row = Array.isArray(rows) ? rows[0] : null;
+    return {
+      ready: true,
+      plans: Number(row?.plans ?? 0),
+      subscriptions: Number(row?.subscriptions ?? 0),
+    };
+  } catch {
+    return { ready: false, plans: 0, subscriptions: 0 };
+  }
+}
+
 export async function getCompanyBilling(
   organizationId: string
 ): Promise<CompanySubscription | null> {
