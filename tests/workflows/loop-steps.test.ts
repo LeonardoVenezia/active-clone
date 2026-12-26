@@ -15,6 +15,7 @@ import {
   readLoopSteps,
   removeStep,
   setAlias,
+  stepWarnings,
   writeLoopSteps,
 } from "../../lib/loop-steps.ts";
 
@@ -222,4 +223,27 @@ test("canNestLoop dice si todavía entra un Loop adentro", () => {
     },
   ]);
   assert.equal(canNestLoop(dosNiveles), false);
+});
+
+test("los avisos de un paso son los suyos y cuentan los de adentro", () => {
+  const cfg = loopConfig([
+    { id: "a", actionType: "Condition", config: {} },
+    {
+      id: "b",
+      actionType: "Loop",
+      config: {
+        source: "{{@item:Item.x}}",
+        steps: [{ id: "c", actionType: "Fórmula", config: {} }],
+      },
+    },
+  ]);
+  const a = stepWarnings(cfg, "a");
+  assert.deepEqual(a.messages, ["Falta la condición."]);
+  assert.equal(a.nested, 0);
+
+  const b = stepWarnings(cfg, "b");
+  assert.deepEqual(b.messages, []);
+  assert.equal(b.nested, 1);
+
+  assert.deepEqual(stepWarnings(cfg, "noexiste"), { messages: [], nested: 0 });
 });

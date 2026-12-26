@@ -304,6 +304,39 @@ export function loopWarnings(
   return { count: items.length, items };
 }
 
+/**
+ * Avisos de un paso puntual, para la fila: los suyos y cuantos hay adentro de un
+ * Loop anidado (que se muestran en el bloque de adentro, pero la fila del padre
+ * los cuenta).
+ */
+export function stepWarnings(
+  config: Record<string, unknown> | undefined,
+  stepId: string,
+  depth = 0,
+  maxDepth: number = DEFAULT_MAX_LOOP_DEPTH
+): { messages: string[]; nested: number } {
+  const step = readLoopSteps(config).find((s) => s.id === stepId);
+  if (!step) {
+    return { messages: [], nested: 0 };
+  }
+  const messages = stepProblems(step, depth, maxDepth);
+  let nested = 0;
+  if (step.actionType === LOOP) {
+    const walk = (steps: LoopStep[], level: number): number => {
+      let count = 0;
+      for (const inner of steps) {
+        count += stepProblems(inner, level, maxDepth).length;
+        if (inner.actionType === LOOP) {
+          count += walk(readLoopSteps(inner.config), level + 1);
+        }
+      }
+      return count;
+    };
+    nested = walk(readLoopSteps(step.config), depth + 1);
+  }
+  return { messages, nested };
+}
+
 /** Si este Loop puede contener otro Loop (profundidad del motor). */
 export function canNestLoop(
   config: Record<string, unknown> | undefined,
