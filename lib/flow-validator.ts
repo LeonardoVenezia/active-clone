@@ -816,9 +816,32 @@ export function perItemLoopError(promptText: string, nodes: FlowNode[]): string 
   // Sentence by sentence: "para cada" inside a sentence that takes it away ("no hace falta para cada", "un solo mensaje, nada
   // de por cada") is not a per-item request.
   const negatedRightBefore = (s: string, i: number) => /(?:no hace falta|nada de|sin|dej[aá] de|olvid\w*|un solo|una sola)\s*$/i.test(s.slice(Math.max(0, i - 30), i));
-  const perItem = promptText.split(/[.\n;]/).some((s) => { const m = /para cada|por cada/i.exec(s); return !!m && !negatedRightBefore(s, m.index); });
-  if (!perItem) return null;
+  // The noun the "para cada" walks over: "por cada pedido", "para cada item", "para cada una".
+  const nouns: string[] = [];
+  for (const sentence of promptText.split(/[.\n;]/)) {
+    const m = /(?:para|por) cada\s+([a-záéíóúñ]{2,20})/i.exec(sentence);
+    if (m && !negatedRightBefore(sentence, m.index)) nouns.push(m[1].toLowerCase());
+  }
+  if (!nouns.length) return null;
   if (nodes.some((n) => actionTypeOf(n) === "Loop")) return null;
+  // A "por cada" over the SAME entity the trigger already delivers (an order event -> "por cada pedido") is one item per run:
+  // the trigger is the loop. It only needs a Loop when it walks a list the flow has to fetch (items of an order, customers, questions).
+  const ENTITY: Array<[string, RegExp]> = [
+    ["order", /\b(?:pedido|pedidos|orden|ordenes|venta|ventas|compra|compras|order|orders|sale|sales)\b/i],
+    ["question", /\b(?:pregunta|preguntas|consulta|consultas|question|questions)\b/i],
+    ["payment", /\b(?:pago|pagos|cobro|cobros|payment|payments)\b/i],
+    ["message", /\b(?:mensaje|mensajes|message|messages)\b/i],
+    ["customer", /\b(?:cliente|clientes|comprador|compradores|customer|customers)\b/i],
+    ["shipment", /\b(?:envio|envios|env\u00edo|env\u00edos)\b/i],
+    ["product", /\b(?:producto|productos|product|products)\b/i],
+  ];
+  const triggerText = nodes
+    .filter((n) => (n.data as { type?: string })?.type === "trigger" || String(((n.data?.config ?? {}) as { triggerType?: string }).triggerType ?? "") !== "")
+    .map((n) => { const c = (n.data?.config ?? {}) as { actionType?: string; triggerType?: string }; return `${c.actionType ?? ""} ${c.triggerType ?? ""}`.toLowerCase(); })
+    .join(" ");
+  const triggerEntity = ENTITY.find(([, re]) => re.test(triggerText))?.[0];
+  const walksTriggerEntity = nouns.every((noun) => { const e = ENTITY.find(([, re]) => re.test(noun))?.[0]; return e !== undefined && e === triggerEntity; });
+  if (triggerEntity && walksTriggerEntity) return null;
   return `consistencia: the request processes items one by one ("para cada ...") but the canvas has no Loop node; add a Loop over the list output and put the per-item steps (compare/filter/notify per item) INSIDE it`;
 }
 
