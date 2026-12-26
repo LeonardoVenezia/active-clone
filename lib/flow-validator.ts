@@ -1,5 +1,6 @@
 import jsonata from "jsonata";
 import { AI_TEXT_ACTION, aiFieldPathProblem, checkAiSchema, loopSourceFormulaProblem } from "@/lib/agent/output-contract";
+import { MAX_LOOP_DEPTH } from "@/lib/loop-budget";
 
 /**
  * Deterministic post-generation validation for AI-built workflows.
@@ -29,6 +30,31 @@ const PLACEHOLDER_RES: RegExp[] = [
   /\byour[_-][a-z]/i,
   /\/\/(?:tu|my|your)[-_][a-z0-9-]*\./i,
 ];
+
+/** Profundidad de anidado de Loops dentro de un Loop (1 = sin anidar). */
+function loopNestingDepth(cfg: Record<string, unknown>): number {
+  const steps = Array.isArray(cfg.steps) ? (cfg.steps as Array<{ actionType?: unknown; config?: unknown }>) : [];
+  let max = 1;
+  for (const s of steps) {
+    if (s?.actionType !== "Loop") continue;
+    const inner = s.config && typeof s.config === "object" ? (s.config as Record<string, unknown>) : {};
+    max = Math.max(max, 1 + loopNestingDepth(inner));
+  }
+  return max;
+}
+
+/** Nombres de item ("as") declarados por este Loop y por los Loops de adentro. */
+function loopAliases(cfg: Record<string, unknown>): string[] {
+  const own = typeof cfg.as === "string" ? cfg.as.trim() : "";
+  const steps = Array.isArray(cfg.steps) ? (cfg.steps as Array<{ actionType?: unknown; config?: unknown }>) : [];
+  const out: string[] = own ? [own] : [];
+  for (const s of steps) {
+    if (s?.actionType !== "Loop") continue;
+    const inner = s.config && typeof s.config === "object" ? (s.config as Record<string, unknown>) : {};
+    out.push(...loopAliases(inner));
+  }
+  return out;
+}
 
 const SYSTEM_OUTPUTS: OutputsMap = {
   Loop: ["results", "items", "failed", "filtered", "count", "completed", "failedCount", "filteredCount"],
@@ -210,16 +236,45 @@ export function validateFlow(
         errors.push(`semántica: Loop node "${n.id}" (${label}) needs "source" pointing to an array field of an earlier step ({{@node-id:Label.arrayField}})`);
       }
       const steps = cfg.steps;
-      if (!Array.isArray(steps) || steps.length < 1 || steps.length > 3) {
-        errors.push(`semántica: Loop node "${n.id}" (${label}) must have 1 to 3 inner steps`);
+      if (!Array.isArray(steps) || steps.length < 1) {
+        errors.push(`semántica: Loop node "${n.id}" (${label}) must have at least one inner step`);
       } else {
+        // Loops anidados: el de afuera tiene que nombrar su item ("as") para que
+        // los pasos de adentro lo sigan leyendo cuando @item pasa a ser el item
+        // mas interno. El tope de profundidad es el mismo que aplica el motor.
+        const nesting = loopNestingDepth(cfg);
+        if (nesting > MAX_LOOP_DEPTH) {
+          errors.push(`semántica: Loop "${n.id}" (${label}) anida ${nesting} Loops; el maximo es ${MAX_LOOP_DEPTH}`);
+        }
+        const aliases = loopAliases(cfg);
+        for (const alias of aliases) {
+          if (!/^[a-zA-Z][\w-]*$/.test(alias) || /^(item|index)$/i.test(alias)) {
+            errors.push(`semántica: Loop "${n.id}" (${label}) usa "${alias}" como nombre de item; tiene que ser una palabra simple y no puede ser "item" ni "index"`);
+          }
+        }
+        if (aliases.length !== new Set(aliases).size) {
+          errors.push(`semántica: Loop "${n.id}" (${label}) repite un nombre de item en Loops anidados; cada Loop necesita un nombre distinto`);
+        }
         for (const [i, step] of steps.entries()) {
           const s = step as { actionType?: unknown; config?: unknown; id?: unknown };
           if (!s.actionType) errors.push(`semántica: Loop "${n.id}" inner step ${i + 1} has no actionType`);
           if (validActionTypes && typeof s.actionType === "string" && s.actionType && !validActionTypes.has(s.actionType)) {
             errors.push(`semántica: Loop "${n.id}" inner step ${i + 1} has unknown actionType "${s.actionType}"; use an action from the provided list`);
           }
-          if (s.actionType === "Loop") errors.push(`semántica: Loop "${n.id}" contains a nested Loop; nesting is not supported`);
+          if (s.actionType === "Loop") {
+            const nestedId = typeof s.id === "string" && s.id ? s.id : `step-${i + 1}`;
+            const nestedCfg = (s.config && typeof s.config === "object" ? s.config : {}) as Record<string, unknown>;
+            if (!Array.isArray(nestedCfg.steps) || nestedCfg.steps.length === 0) {
+              errors.push(`semántica: Loop anidado "${nestedId}" de "${n.id}" (${label}) no tiene pasos adentro`);
+            }
+            if (typeof nestedCfg.source !== "string" || !HAS_TEMPLATE_RE.test(nestedCfg.source)) {
+              errors.push(`semántica: Loop anidado "${nestedId}" de "${n.id}" (${label}) necesita "source" apuntando a una lista del item de afuera ({{@item:Item.items}} o {{@<nombre>:...}})`);
+            }
+            const ownAlias = typeof cfg.as === "string" ? cfg.as.trim() : "";
+            if (!ownAlias) {
+              errors.push(`semántica: Loop "${n.id}" (${label}) contiene un Loop anidado y no declara el nombre de su item; agregá "as": "<nombre>" al Loop de afuera para que los pasos de adentro lo puedan leer`);
+            }
+          }
           if (!s.config || typeof s.config !== "object") {
             errors.push(`semántica: Loop "${n.id}" inner step ${i + 1} must keep all parameters inside its "config" object`);
           }
@@ -473,23 +528,36 @@ export function validateFlow(
         loopItemFields = options.actionItemFields?.[srcAction]?.[arrayField ?? ""];
       }
       const rawSteps = Array.isArray(cfg.steps) ? cfg.steps : [];
-      for (const [i, st] of rawSteps.entries()) {
-        const step = st as { id?: unknown; actionType?: unknown };
-        const stepId = typeof step.id === "string" && step.id ? step.id : `step-${i + 1}`;
-        if (typeof step.actionType === "string" && step.actionType) {
-          innerStepActions.set(stepId, step.actionType);
-          if (step.actionType === AI_TEXT_ACTION) {
-            const ic = (st as { config?: Record<string, unknown> }).config ?? {};
-            if (ic.aiFormat === "object") {
-              if (!ic.aiSchema) errors.push(`semántica: inner step "${stepId}" of Loop "${n.id}" uses aiFormat "object" but has no aiSchema`);
-              else { const sc = checkAiSchema(ic.aiSchema); if (!sc.ok) errors.push(`semántica: inner step "${stepId}" of Loop "${n.id}": ${sc.problem}`); }
+      // Los pasos de un Loop anidado tambien cuentan como pasos internos de este
+      // nodo: sus ids se referencian igual desde los pasos del mismo nivel.
+      const registerSteps = (steps: unknown[]) => {
+        for (const [i, st] of steps.entries()) {
+          const step = st as { id?: unknown; actionType?: unknown };
+          const stepId = typeof step.id === "string" && step.id ? step.id : `step-${i + 1}`;
+          if (typeof step.actionType === "string" && step.actionType) {
+            innerStepActions.set(stepId, step.actionType);
+            if (step.actionType === AI_TEXT_ACTION) {
+              const ic = (st as { config?: Record<string, unknown> }).config ?? {};
+              if (ic.aiFormat === "object") {
+                if (!ic.aiSchema) errors.push(`semántica: inner step "${stepId}" of Loop "${n.id}" uses aiFormat "object" but has no aiSchema`);
+                else { const sc = checkAiSchema(ic.aiSchema); if (!sc.ok) errors.push(`semántica: inner step "${stepId}" of Loop "${n.id}": ${sc.problem}`); }
+              }
+            }
+            const sc0 = (st as { config?: unknown }).config;
+            if (sc0 && typeof sc0 === "object") {
+              innerStepCfgs.set(stepId, sc0 as Record<string, unknown>);
+              const deeper = (sc0 as { steps?: unknown }).steps;
+              if (step.actionType === "Loop" && Array.isArray(deeper)) registerSteps(deeper);
             }
           }
-          const sc0 = (st as { config?: unknown }).config;
-          if (sc0 && typeof sc0 === "object") innerStepCfgs.set(stepId, sc0 as Record<string, unknown>);
         }
-      }
+      };
+      registerSteps(rawSteps);
     }
+
+    // Nombres de item de los Loops de este nodo: adentro se leen como
+    // {{@<nombre>:<nombre>.<campo>}}.
+    const loopAliasNames = new Set(actionType === "Loop" ? loopAliases(cfg) : []);
 
     const strings: Array<{ path: string; value: string }> = [];
     collectStrings(cfg, "", strings);
@@ -546,6 +614,11 @@ export function validateFlow(
             }
             continue;
           }
+          // Dentro de un Loop anidado, @item es el item de ESE Loop: el shape del
+          // item de afuera no aplica aca.
+          const outerStepIndex = Number(/^steps\.(\d+)\./.exec(path)?.[1]);
+          const outerSteps = Array.isArray(cfg.steps) ? (cfg.steps as Array<{ actionType?: unknown }>) : [];
+          if (!Number.isNaN(outerStepIndex) && outerSteps[outerStepIndex]?.actionType === "Loop") continue;
           // (@item outside a Loop is flagged by the dedicated rule below.)
           // {{@item:Item.field}} inside a Loop: check the field against the
           // source array's item shape when the action describes it.
@@ -559,6 +632,7 @@ export function validateFlow(
         }
         const target = byId.get(refId);
         if (!target) {
+          if (loopAliasNames.has(refId)) continue; // nombre del item de un Loop de afuera
           const stepAction = innerStepActions.get(refId);
           if (stepAction) {
             // Reference to a sibling inner step: validate its output field.
