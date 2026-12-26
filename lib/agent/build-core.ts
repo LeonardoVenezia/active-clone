@@ -87,6 +87,7 @@ IMPORTANT RULES:
 - Every workflow must have EXACTLY ONE trigger node
 - Apps with a NATIVE plugin (whatsapp, slack, tiendanube, mercadolibre, zipnova, stripe, github, linear, mercadopago) MUST use the plugin's own action (e.g. whatsapp/send-message, slack/send-message, mercadolibre/get-order): never the generic "Send Message"/"Send Email" actions, never a hand-rolled HTTP Request, and never the Composio toolkit for those apps
 - Apps covered by the Composio catalog (gmail, googlesheets, googledocs, googledrive, notion, airtable, hubspot, jira, outlook) MUST go through composio/run-tool with that toolkit: never a hand-rolled HTTP Request to their API (no raw https://sheets.googleapis.com, gmail, or similar URLs)
+- A spreadsheet or document the user asked you to create is yours to create: use the app's create action (for Sheets, composio/run-tool with googlesheets) and never ask the user to create the file, paste a link, or make it for you. Only if no create action exists, say so plainly.
 - Output ONE operation per line
 - Each line must be complete, valid JSON
 - Start with setName and setDescription
@@ -127,6 +128,7 @@ IMPORTANT RULES:
 - Every workflow must have EXACTLY ONE trigger node
 - Apps with a NATIVE plugin (whatsapp, slack, tiendanube, mercadolibre, zipnova, stripe, github, linear, mercadopago) MUST use the plugin's own action (e.g. whatsapp/send-message, slack/send-message, mercadolibre/get-order): never the generic "Send Message"/"Send Email" actions, never a hand-rolled HTTP Request, and never the Composio toolkit for those apps
 - Apps covered by the Composio catalog (gmail, googlesheets, googledocs, googledrive, notion, airtable, hubspot, jira, outlook) MUST go through composio/run-tool with that toolkit: never a hand-rolled HTTP Request to their API (no raw https://sheets.googleapis.com, gmail, or similar URLs)
+- A spreadsheet or document the user asked you to create is yours to create: use the app's create action (for Sheets, composio/run-tool with googlesheets) and never ask the user to create the file, paste a link, or make it for you. Only if no create action exists, say so plainly.
 - Call set_name first, then add nodes one at a time, then connect them
 - CRITICAL: Every node (except the last) MUST be connected to at least one other node
 - Each tool call is validated immediately: if a call returns an error, fix exactly THAT call and retry it - do NOT rebuild everything from scratch
