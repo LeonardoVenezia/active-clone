@@ -56,11 +56,18 @@ async function workflowIdsFor(organizationId: string) {
     .select({ id: managementWorkflowScopes.workflowId })
     .from(managementWorkflowScopes)
     .where(eq(managementWorkflowScopes.organizationId, organizationId));
+  // Los workflows del equipo, más los personales (sin empresa) de sus miembros.
+  // Un workflow de otra empresa no cuenta acá.
   const owned = await db
     .select({ id: workflows.id })
     .from(workflows)
     .innerJoin(members, eq(members.userId, workflows.userId))
-    .where(eq(members.organizationId, organizationId));
+    .where(
+      and(
+        eq(members.organizationId, organizationId),
+        sql`not exists (select 1 from ${managementWorkflowScopes} where ${managementWorkflowScopes.workflowId} = ${workflows.id})`
+      )
+    );
   return [...new Set([...scoped, ...owned].map((row) => row.id))];
 }
 
