@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { idsReferenciados } from "../lib/workflows/referencias.ts";
 import {
   contarPasos,
   exportarPlantilla,
@@ -124,4 +125,40 @@ test("rechaza un paso sin acción", () => {
   const r = validarPlantilla(p);
   assert.equal(r.ok, false);
   if (!r.ok) assert.match(r.error, /qué acción ejecuta/);
+});
+
+// --- Referencias entre pasos al importar una plantilla de usuario ---
+
+test("reescribe las referencias a ids nuevos (formato actual y viejo)", async () => {
+  const { reescribirReferencias } = await import("../lib/workflows/referencias.ts");
+  const ids = new Map([
+    ["trigger-1", "abc"],
+    ["ia", "def"],
+  ]);
+  const config = {
+    chatId: "{{@trigger-1:Mensaje de Telegram.chatId}}",
+    texto: "{{@ia:Entender el mensaje.object.monto}} y {{$ia.object.detalle}}",
+    otro: "{{@no-existe:Etiqueta.campo}}",
+    lista: ["{{@trigger-1:Mensaje de Telegram.text}}"],
+    numero: 7,
+    vacio: null,
+  };
+  const salida = reescribirReferencias(config, ids);
+  assert.equal(salida.chatId, "{{@abc:Mensaje de Telegram.chatId}}");
+  assert.equal(salida.texto, "{{@def:Entender el mensaje.object.monto}} y {{$def.object.detalle}}");
+  assert.equal(salida.otro, "{{@no-existe:Etiqueta.campo}}");
+  assert.deepEqual(salida.lista, ["{{@abc:Mensaje de Telegram.text}}"]);
+  assert.equal(salida.numero, 7);
+  assert.equal(salida.vacio, null);
+});
+
+test("una plantilla con referencias sigue apuntando a sus pasos después de importar", () => {
+  // Simula lo que hace el import de plantillas de usuarios: ids nuevos + referencias reescritas.
+  const p = exportada();
+  const ids = new Map(p.nodos.map((n, i) => [n.id, `nuevo-${i}`]));
+  const referenciados = p.nodos.flatMap((n) => idsReferenciados(JSON.stringify(n.data.config)));
+  assert.ok(referenciados.length > 0, "el caso de gastos referencia otros pasos");
+  for (const id of referenciados) {
+    assert.ok(p.nodos.some((n) => n.id === id), `la referencia ${id} apunta a un paso de la plantilla`);
+  }
 });

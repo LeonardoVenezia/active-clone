@@ -25,7 +25,10 @@ export async function POST(
     }
 
     const body = (await request.json().catch(() => ({}))) as { organizationId?: unknown };
-    const organizationId = typeof body.organizationId === "string" ? body.organizationId : null;
+    const organizationId =
+      typeof body.organizationId === "string" && body.organizationId
+        ? body.organizationId
+        : (ctx.activeOrganizationId ?? null);
     if (organizationId) {
       const member = await db.query.members.findFirst({
         where: and(eq(members.userId, ctx.userId), eq(members.organizationId, organizationId)),

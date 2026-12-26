@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { members, workflowTemplates, workflows } from "@/lib/db/schema";
 import { getOrgContext } from "@/lib/org-utils";
 import { generateId } from "@/lib/utils/id";
+import { reescribirReferencias } from "@/lib/workflows/referencias";
 
 type WorkflowNodeLike = {
   id: string;
@@ -96,6 +97,8 @@ export async function POST(
           // Mark template-imported steps so the editor does not auto-assign
           // a connection on load: the importer must pick their own.
           config.fromTemplate = true;
+          // Los ids cambiaron: las referencias entre pasos se reescriben o el
+          // flujo importado nace roto.
           data.config = config;
         }
         data.status = "idle";
@@ -103,6 +106,13 @@ export async function POST(
       }
       return newNode;
     });
+
+    // Reescribe las referencias {{@paso:...}} de cada configuración con los ids nuevos.
+    for (const node of newNodes) {
+      if (node.data?.config) {
+        node.data = { ...node.data, config: reescribirReferencias(node.data.config, idMap) };
+      }
+    }
 
     const newEdges = (template.edges as WorkflowEdgeLike[]).map((edge) => ({
       ...edge,
