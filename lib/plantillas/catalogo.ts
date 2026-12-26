@@ -4,6 +4,7 @@
  * misma cosa que se ve en la página pública se puede importar.
  */
 import gastosTelegram from "@/lib/demo/gastos-telegram.json";
+import horasTelegram from "@/lib/demo/horas-telegram.json";
 import listaCompras from "@/lib/demo/lista-compras-telegram.json";
 
 import { contarPasos, exportarPlantilla, type Plantilla } from "./formato";
@@ -60,7 +61,33 @@ const COMPRAS = exportarPlantilla(
   }
 );
 
-export const CATALOGO: Plantilla[] = [GASTOS, COMPRAS];
+const HORAS = exportarPlantilla(
+  {
+    nombre: "Horas por proyecto por Telegram",
+    descripcion:
+      "Bot de Telegram para quien factura por hora: arrancás y cortás sesiones de trabajo por chat y el bot suma las horas por proyecto y por período, sin planillas.",
+    nodos: horasTelegram.nodes,
+    edges: horasTelegram.edges,
+  },
+  {
+    id: "horas-por-proyecto",
+    categoria: "Trabajo",
+    requisitos: [
+      "Telegram: el token del bot (se carga como conexión, el webhook se registra solo).",
+      "DeepSeek: la clave del proveedor configurada en el proyecto, para entender el mensaje.",
+      "Una empresa en la app: las sesiones se guardan en una colección propia del proyecto.",
+    ],
+    queHace: [
+      "Abre una sesión cuando escribís «arranco con Acme».",
+      "La cierra cuando escribís «paro con Acme» y te dice cuánto duró.",
+      "Suma las horas por proyecto en el período que preguntes: hoy, esta semana, la semana pasada, este mes o un rango.",
+      "Si dejaste una sesión abierta, la cuenta hasta ahora en las consultas.",
+      "Si pedís cortar un proyecto que no tiene sesión abierta, te lo dice en vez de inventar horas.",
+    ],
+  }
+);
+
+export const CATALOGO: Plantilla[] = [GASTOS, COMPRAS, HORAS];
 
 export function getPlantilla(id: string): Plantilla | undefined {
   return CATALOGO.find((p) => p.id === id);
