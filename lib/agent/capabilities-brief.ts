@@ -76,8 +76,10 @@ export async function buildCapabilitiesBrief(input: {
   const nativeIds = new Set(native.map((a) => a.id));
   const nativeMentioned = mentioned.filter((id) => nativeIds.has(id));
   const externalMentioned = mentioned.filter((id) => !nativeIds.has(id));
-  const statuses = nativeMentioned.length
-    ? await connectionStatuses(input.userId, nativeMentioned).catch(() => ({}))
+  const statuses: Record<string, AppFacts["status"]> = nativeMentioned.length
+    ? await connectionStatuses(input.userId, nativeMentioned).catch(
+        () => ({}) as Record<string, AppFacts["status"]>
+      )
     : {};
   const apps: AppFacts[] = nativeMentioned.map((id) => {
     const app = listNativeApps().find((a) => String(a.id) === id);
