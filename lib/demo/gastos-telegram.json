@@ -4,7 +4,7 @@
   "notes": [
     "Caso de demo: la persona escribe un gasto al bot y el flujo lo guarda en Datos y lo devuelve cuando lo pide.",
     "El disparador queda sin conexión hasta que se cargue el token del bot en Conexiones > Telegram (el webhook se registra solo al guardar).",
-    "Los registros de ejemplo son ficticios y corresponden a 2026-12: la consulta 'cuánto gasté este mes' responde con esos números hasta que se anoten gastos reales.",
+    "No usa datos de ejemplo: el total del mes sale de los gastos que se anotan por el bot (colección gastos, campo mes).",
     "Las dos ramas (gasto / consulta) salen del disparador, cada una con su propio nodo Condición: el motor sólo sigue la rama cuando la condición da verdadero."
   ],
   "nodes": [
@@ -79,52 +79,8 @@
           "actionType": "Datos",
           "operation": "save",
           "collection": "gastos",
-          "key": "{{@ia:Entender el mensaje.object.fecha}}-{{@trigger-1:Mensaje de Telegram.messageId}}",
+          "key": "gasto-{{@trigger-1:Mensaje de Telegram.messageId}}",
           "value": "{{@ia:Entender el mensaje.object}}"
-        }
-      }
-    },
-    {
-      "id": "sumar-total",
-      "type": "action",
-      "position": {
-        "x": -260,
-        "y": 720
-      },
-      "data": {
-        "type": "action",
-        "label": "Sumar al total del mes",
-        "status": "idle",
-        "config": {
-          "actionType": "Datos",
-          "operation": "add",
-          "collection": "gastos_mes",
-          "key": "{{@ia:Entender el mensaje.object.mes}}",
-          "field": "total",
-          "amount": "{{@ia:Entender el mensaje.object.monto}}",
-          "startAtZero": "true"
-        }
-      }
-    },
-    {
-      "id": "sumar-cantidad",
-      "type": "action",
-      "position": {
-        "x": -260,
-        "y": 900
-      },
-      "data": {
-        "type": "action",
-        "label": "Contar un gasto más",
-        "status": "idle",
-        "config": {
-          "actionType": "Datos",
-          "operation": "add",
-          "collection": "gastos_mes",
-          "key": "{{@ia:Entender el mensaje.object.mes}}",
-          "field": "cantidad",
-          "amount": "1",
-          "startAtZero": "true"
         }
       }
     },
@@ -164,7 +120,7 @@
       }
     },
     {
-      "id": "leer-total",
+      "id": "listar-gastos",
       "type": "action",
       "position": {
         "x": 260,
@@ -172,18 +128,18 @@
       },
       "data": {
         "type": "action",
-        "label": "Leer el total del mes",
+        "label": "Listar los gastos",
         "status": "idle",
         "config": {
           "actionType": "Datos",
-          "operation": "read",
-          "collection": "gastos_mes",
-          "key": "{{@ia:Entender el mensaje.object.mes}}"
+          "operation": "list",
+          "collection": "gastos",
+          "limit": "200"
         }
       }
     },
     {
-      "id": "cond-hay-datos",
+      "id": "calcular-total",
       "type": "action",
       "position": {
         "x": 260,
@@ -191,11 +147,12 @@
       },
       "data": {
         "type": "action",
-        "label": "¿Hay gastos ese mes?",
+        "label": "Calcular el mes",
         "status": "idle",
         "config": {
-          "actionType": "Condition",
-          "condition": "{{@leer-total:Leer el total del mes.found}} === true"
+          "actionType": "Fórmula",
+          "expression": "($m := mes; $l := lista[value.mes = $m]; $n := $count($l); $n = 0 ? \"Todavía no anotaste gastos este mes. Mandame algo como «gasté 12 lucas en el super».\" : \"Este mes gastaste $\" & $string($sum($l.value.monto)) & \" en \" & $string($n) & \" gastos.\")",
+          "input": "{\"lista\": {{@listar-gastos:Listar los gastos.records}}, \"mes\": \"{{@ia:Entender el mensaje.object.mes}}\"}"
         }
       }
     },
@@ -203,7 +160,7 @@
       "id": "responder-consulta",
       "type": "action",
       "position": {
-        "x": 160,
+        "x": 260,
         "y": 900
       },
       "data": {
@@ -213,42 +170,7 @@
         "config": {
           "actionType": "telegram/send-message",
           "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
-          "text": "Este mes gastaste ${{@leer-total:Leer el total del mes.record.value.total}} en {{@leer-total:Leer el total del mes.record.value.cantidad}} gastos."
-        }
-      }
-    },
-    {
-      "id": "cond-sin-datos",
-      "type": "action",
-      "position": {
-        "x": 380,
-        "y": 720
-      },
-      "data": {
-        "type": "action",
-        "label": "¿No hay nada ese mes?",
-        "status": "idle",
-        "config": {
-          "actionType": "Condition",
-          "condition": "{{@leer-total:Leer el total del mes.found}} !== true"
-        }
-      }
-    },
-    {
-      "id": "responder-vacio",
-      "type": "action",
-      "position": {
-        "x": 380,
-        "y": 900
-      },
-      "data": {
-        "type": "action",
-        "label": "Responder que no hay gastos",
-        "status": "idle",
-        "config": {
-          "actionType": "telegram/send-message",
-          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
-          "text": "Todavía no anotaste gastos este mes. Mandame algo como «gasté 12 lucas en el super»."
+          "text": "{{@calcular-total:Calcular el mes.result}}"
         }
       }
     },
@@ -317,93 +239,28 @@
     {
       "id": "e6",
       "source": "guardar-gasto",
-      "target": "sumar-total"
-    },
-    {
-      "id": "e7",
-      "source": "sumar-total",
-      "target": "sumar-cantidad"
-    },
-    {
-      "id": "e8",
-      "source": "sumar-cantidad",
       "target": "responder-gasto"
     },
     {
-      "id": "e9",
+      "id": "e7",
       "source": "cond-consulta",
-      "target": "leer-total"
+      "target": "listar-gastos"
     },
     {
-      "id": "e10",
-      "source": "leer-total",
-      "target": "cond-hay-datos"
+      "id": "e8",
+      "source": "listar-gastos",
+      "target": "calcular-total"
     },
     {
-      "id": "e11",
-      "source": "leer-total",
-      "target": "cond-sin-datos"
-    },
-    {
-      "id": "e12",
-      "source": "cond-hay-datos",
+      "id": "e9",
+      "source": "calcular-total",
       "target": "responder-consulta"
     },
     {
-      "id": "e13",
-      "source": "cond-sin-datos",
-      "target": "responder-vacio"
-    },
-    {
-      "id": "e14",
+      "id": "e10",
       "source": "responder-otro",
       "target": "respuesta-otro"
     }
   ],
-  "records": [
-    {
-      "collection": "gastos",
-      "key": "2026-12-03-tg-1",
-      "value": {
-        "tipo": "gasto",
-        "monto": 12500,
-        "categoria": "supermercado",
-        "fecha": "2026-12-03",
-        "mes": "2026-12",
-        "detalle": "compra del súper"
-      }
-    },
-    {
-      "collection": "gastos",
-      "key": "2026-12-07-tg-2",
-      "value": {
-        "tipo": "gasto",
-        "monto": 4200,
-        "categoria": "transporte",
-        "fecha": "2026-12-07",
-        "mes": "2026-12",
-        "detalle": "carga de SUBE"
-      }
-    },
-    {
-      "collection": "gastos",
-      "key": "2026-12-12-tg-3",
-      "value": {
-        "tipo": "gasto",
-        "monto": 8900,
-        "categoria": "comida",
-        "fecha": "2026-12-12",
-        "mes": "2026-12",
-        "detalle": "pizza con amigos"
-      }
-    },
-    {
-      "collection": "gastos_mes",
-      "key": "2026-12",
-      "value": {
-        "total": 25600,
-        "cantidad": 3
-      }
-    }
-  ]
+  "records": []
 }
