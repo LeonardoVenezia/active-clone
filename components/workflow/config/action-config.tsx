@@ -50,11 +50,14 @@ import {
   getAllIntegrations,
 } from "@/plugins";
 import { ActionConfigRenderer } from "./action-config-renderer";
+import { LoopFieldsEditor } from "./loop-fields-editor";
 import { SchemaBuilder, type SchemaField } from "./schema-builder";
 
 type ActionConfigProps = {
   config: Record<string, unknown>;
   onUpdateConfig: (key: string, value: string) => void;
+  /** Reemplaza la config entera: lo necesitan los campos que escriben listas (pasos del Loop). */
+  onReplaceConfig?: (config: Record<string, unknown>) => void;
   disabled: boolean;
   isOwner?: boolean;
 };
@@ -1496,66 +1499,40 @@ function ApprovalFields({
 function LoopFields({
   config,
   onUpdateConfig,
+  onReplaceConfig,
   disabled,
 }: {
   config: Record<string, unknown>;
   onUpdateConfig: (key: string, value: string) => void;
+  onReplaceConfig?: (config: Record<string, unknown>) => void;
   disabled: boolean;
 }) {
-  const innerSteps = Array.isArray(config?.steps)
-    ? (config.steps as Array<{ id?: string; actionType?: string }>)
-    : [];
+  // Los pasos son una lista: no entran por `onUpdateConfig`, que escribe un
+  // string por clave. Si el panel no pasó el reemplazo entero, se diffea clave
+  // por clave para no perder el resto de la config.
+  const apply = (next: Record<string, unknown>) => {
+    if (onReplaceConfig) {
+      onReplaceConfig(next);
+      return;
+    }
+    for (const [key, value] of Object.entries(next)) {
+      if (config[key] !== value) {
+        onUpdateConfig(key, value as string);
+      }
+    }
+    for (const key of Object.keys(config)) {
+      if (!(key in next)) {
+        onUpdateConfig(key, "");
+      }
+    }
+  };
+
   return (
-    <div className="space-y-4">
-      <div className="space-y-2">
-        <Label htmlFor="loop-source">Lista a recorrer</Label>
-        <TemplateBadgeInput
-          disabled={disabled}
-          id="loop-source"
-          onChange={(value) => onUpdateConfig("source", value)}
-          placeholder="e.g., {{@search-orders:Search Orders.orders}}"
-          value={(config?.source as string) || ""}
-        />
-        <p className="text-muted-foreground text-xs">
-          Reference an array field from a previous step. Inside the repeated
-          steps, use @item for the current item and @index for its position.
-        </p>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="loop-max">Máximo de ítems (hasta 50)</Label>
-        <Input
-          disabled={disabled}
-          id="loop-max"
-          max={50}
-          min={1}
-          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-            onUpdateConfig("maxItems", e.target.value)
-          }
-          type="number"
-          value={String(config?.maxItems ?? 50)}
-        />
-      </div>
-      <div className="space-y-2">
-        <Label>Steps repeated per item</Label>
-        {innerSteps.length ? (
-          <ol className="list-decimal space-y-1 pl-5 text-sm">
-            {innerSteps.map((step, i) => (
-              <li key={step.id || i}>
-                {step.actionType || "Paso sin configurar"}
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="text-muted-foreground text-xs">
-            No inner steps yet. Ask the chat to build the loop for you.
-          </p>
-        )}
-        <p className="text-muted-foreground text-xs">
-          Items that fail are marked and the run continues with the next one.
-          The output includes results, failed, count and failedCount.
-        </p>
-      </div>
-    </div>
+    <LoopFieldsEditor
+      config={config}
+      disabled={disabled}
+      onChange={apply}
+    />
   );
 }
 
@@ -1564,11 +1541,13 @@ function SystemActionFields({
   actionType,
   config,
   onUpdateConfig,
+  onReplaceConfig,
   disabled,
 }: {
   actionType: string;
   config: Record<string, unknown>;
   onUpdateConfig: (key: string, value: string) => void;
+  onReplaceConfig?: (config: Record<string, unknown>) => void;
   disabled: boolean;
 }) {
   switch (actionType) {
@@ -1697,6 +1676,7 @@ function SystemActionFields({
         <LoopFields
           config={config}
           disabled={disabled}
+          onReplaceConfig={onReplaceConfig}
           onUpdateConfig={onUpdateConfig}
         />
       );
@@ -1790,6 +1770,7 @@ function normalizeActionType(actionType: string): string {
 export function ActionConfig({
   config,
   onUpdateConfig,
+  onReplaceConfig,
   disabled,
   isOwner = true,
 }: ActionConfigProps) {
@@ -2000,6 +1981,7 @@ export function ActionConfig({
         actionType={(config?.actionType as string) || ""}
         config={config}
         disabled={disabled}
+        onReplaceConfig={onReplaceConfig}
         onUpdateConfig={onUpdateConfig}
       />
 

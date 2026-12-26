@@ -395,6 +395,15 @@ export const PanelInner = () => {
     [updateNodeData, setPendingIntegrationNodes]
   );
 
+  // Los campos que escriben listas (los pasos de un Loop) no entran por clave:
+  // reemplazan la config entera del nodo.
+  const handleReplaceConfig = (config: Record<string, unknown>) => {
+    if (!selectedNode) {
+      return;
+    }
+    updateNodeData({ id: selectedNode.id, data: { config } });
+  };
+
   const handleUpdateConfig = (key: string, value: string) => {
     if (!selectedNode) {
       return;
@@ -940,6 +949,7 @@ export const PanelInner = () => {
                   config={selectedNode.data.config || {}}
                   disabled={isGenerating || !canEdit}
                   isOwner={isOwner}
+                  onReplaceConfig={handleReplaceConfig}
                   onUpdateConfig={handleUpdateConfig}
                 />
               ) : null}

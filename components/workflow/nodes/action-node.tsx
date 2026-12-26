@@ -1,10 +1,12 @@
 "use client";
 
 import type { NodeProps } from "@xyflow/react";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronUp,
   Code,
   Database,
   EyeOff,
@@ -23,7 +25,9 @@ import {
   NodeDescription,
   NodeTitle,
 } from "@/components/ai-elements/node";
+import { LoopStepsRows } from "@/components/workflow/config/loop-steps-rows";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { loopWarnings, readLoopSteps } from "@/lib/loop-steps";
 import {
   integrationIdsAtom,
   integrationsLoadedAtom,
@@ -33,6 +37,7 @@ import {
   executionLogsAtom,
   pendingIntegrationNodesAtom,
   selectedExecutionIdAtom,
+  updateNodeDataAtom,
   type WorkflowNodeData,
 } from "@/lib/workflow-store";
 import { findActionById, getIntegration } from "@/plugins";
@@ -263,6 +268,8 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
   const pendingIntegrationNodes = useAtomValue(pendingIntegrationNodesAtom);
   const availableIntegrationIds = useAtomValue(integrationIdsAtom);
   const integrationsLoaded = useAtomValue(integrationsLoadedAtom);
+  const updateNodeData = useSetAtom(updateNodeDataAtom);
+  const [loopOpen, setLoopOpen] = useState(false);
 
   if (!data) {
     return null;
@@ -270,6 +277,12 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
 
   const actionType = (data.config?.actionType as string) || "";
   const status = data.status;
+  // Loop: la tarjeta muestra el resumen y, abierta, sus pasos como filas.
+  const isLoop = actionType === "Loop";
+  const loopConfig = data.config || {};
+  const loopSteps = isLoop ? readLoopSteps(loopConfig) : [];
+  const loopWarningsCount = isLoop ? loopWarnings(loopConfig).count : 0;
+  const nestedLoops = loopSteps.filter((s) => s.actionType === "Loop").length;
 
   // Check if this node has a generated image from the selected execution
   const nodeLog = executionLogs[id];
@@ -356,6 +369,7 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
     <Node
       className={cn(
         "relative flex h-48 w-48 flex-col items-center justify-center shadow-none transition-all duration-150 ease-out",
+        isLoop && "justify-start",
         selected && "border-primary",
         isDisabled && "opacity-50"
       )}
@@ -380,7 +394,12 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
       {/* Status indicator badge in top right */}
       <StatusBadge status={status} />
 
-      <div className="flex flex-col items-center justify-center gap-3 p-6">
+      <div
+        className={cn(
+          "flex flex-col items-center justify-center gap-3 p-6",
+          isLoop && "gap-1 p-3 pt-4"
+        )}
+      >
         {hasGeneratedImage ? (
           <GeneratedImageThumbnail
             base64={(nodeLog.output as { base64: string }).base64}
@@ -399,6 +418,51 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
           {aiModel && <ModelBadge model={aiModel} />}
         </div>
       </div>
+
+      {isLoop && (
+        <button
+          className="mt-1 flex w-full items-center justify-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+          onClick={(event) => {
+            event.stopPropagation();
+            setLoopOpen((open) => !open);
+          }}
+          type="button"
+        >
+          <span className="truncate">
+            {loopSteps.length} {loopSteps.length === 1 ? "paso" : "pasos"}
+            {nestedLoops > 0
+              ? ` · ${nestedLoops} ${nestedLoops === 1 ? "Loop adentro" : "Loops adentro"}`
+              : ""}
+            {loopWarningsCount > 0
+              ? ` · ${loopWarningsCount} ${loopWarningsCount === 1 ? "aviso" : "avisos"}`
+              : ""}
+          </span>
+          {loopOpen ? (
+            <ChevronUp className="size-3.5 shrink-0" />
+          ) : (
+            <ChevronDown className="size-3.5 shrink-0" />
+          )}
+        </button>
+      )}
+
+      {isLoop && loopOpen && (
+        // Overlay: no cambia el tamano del nodo, asi que los handles y las
+        // aristas no se mueven. Tapa lo que haya abajo mientras esta abierto.
+        <div
+          className="nodrag absolute top-full left-0 z-50 mt-1 w-[340px] rounded-lg border border-border bg-card p-2 shadow-xl"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <LoopStepsRows
+            config={loopConfig}
+            depth={0}
+            disabled={isDisabled}
+            labelFor={(step) =>
+              findActionById(step.actionType)?.label || step.actionType
+            }
+            onChange={(next) => updateNodeData({ id, data: { config: next } })}
+          />
+        </div>
+      )}
     </Node>
   );
 });
