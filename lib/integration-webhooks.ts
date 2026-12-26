@@ -3,6 +3,9 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { start } from "workflow/api";
 import { canRunWorkflow } from "@/lib/billing/entitlements";
+import { managementWorkflowScopes } from "@/lib/console/schema";
+import { canDefineDatosFields } from "@/lib/datos/frontend";
+import { datosEnabled } from "@/lib/datos/core";
 import { db } from "@/lib/db";
 import {
   getIntegrationById,
@@ -10,11 +13,13 @@ import {
 } from "@/lib/db/integrations";
 import {
   integrationEvents,
+  members,
   workflowExecutions,
   workflows,
 } from "@/lib/db/schema";
 import type { IntegrationType } from "@/lib/types/integration";
 import { executeWorkflow } from "@/lib/workflow-executor.workflow";
+import { needsDatosContext } from "@/lib/workflows/start-run";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
 import { getCredentialMapping, getIntegration } from "@/plugins";
 
@@ -85,6 +90,47 @@ async function startWorkflowsForEvent(params: {
         })
         .returning();
 
+      // Datos: igual que en una corrida manual, la empresa sale del alcance del
+      // workflow en el servidor y de la membresía del dueño (que es quien corre).
+      // Sin esto, un paso de Datos en un flujo disparado por webhook se corta con
+      // "Este workflow no pertenece a una empresa".
+      let dataOrganizationId: string | undefined;
+      let dataCanDefineFields = false;
+      if (needsDatosContext(nodes) && datosEnabled()) {
+        const [scope] = await db
+          .select({
+            organizationId: managementWorkflowScopes.organizationId,
+            role: members.role,
+          })
+          .from(managementWorkflowScopes)
+          .innerJoin(
+            members,
+            and(
+              eq(members.organizationId, managementWorkflowScopes.organizationId),
+              eq(members.userId, workflow.userId)
+            )
+          )
+          .where(eq(managementWorkflowScopes.workflowId, workflow.id));
+        if (!scope) {
+          console.error(
+            "[Integration Webhook] Workflow has Datos steps but no company scope:",
+            workflow.id
+          );
+          await db
+            .update(workflowExecutions)
+            .set({
+              status: "error",
+              error:
+                "Este workflow no pertenece a una empresa: Datos no está disponible.",
+              completedAt: new Date(),
+            })
+            .where(eq(workflowExecutions.id, execution.id));
+          continue;
+        }
+        dataOrganizationId = scope.organizationId;
+        dataCanDefineFields = canDefineDatosFields(scope.role);
+      }
+
       try {
         start(executeWorkflow, [
           {
@@ -93,6 +139,8 @@ async function startWorkflowsForEvent(params: {
             triggerInput: params.data,
             executionId: execution.id,
             workflowId: workflow.id,
+            dataOrganizationId,
+            dataCanDefineFields,
           },
         ]);
         started += 1;

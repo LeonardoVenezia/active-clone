@@ -4,6 +4,7 @@
   "notes": [
     "Caso de demo: la persona escribe un gasto al bot y el flujo lo guarda en Datos y lo devuelve cuando lo pide.",
     "El disparador queda sin conexión hasta que se cargue el token del bot en Conexiones > Telegram (el webhook se registra solo al guardar).",
+    "Cada paso 'Enviar mensaje' necesita elegir la conexión de Telegram en su campo Conexión: sin eso el paso no tiene token y falla con 'Falta el token del bot'.",
     "No usa datos de ejemplo: el total del mes sale de los gastos que se anotan por el bot (colección gastos, campo mes).",
     "Las dos ramas (gasto / consulta) salen del disparador, cada una con su propio nodo Condición: el motor sólo sigue la rama cuando la condición da verdadero."
   ],
