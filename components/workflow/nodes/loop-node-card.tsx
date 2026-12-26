@@ -8,11 +8,7 @@ import {
   type LoopStepStatus,
   LoopStepsRows,
 } from "@/components/workflow/config/loop-steps-rows";
-import {
-  type LoopStep,
-  loopWarnings,
-  readLoopSteps,
-} from "@/lib/loop-steps";
+import { type LoopStep, loopWarnings, readLoopSteps } from "@/lib/loop-steps";
 import { cn } from "@/lib/utils";
 
 export type LoopNodeCardProps = {
@@ -82,13 +78,13 @@ export function LoopNodeCard({
         status === "error" && "border-red-500/50"
       )}
     >
-      <div className="flex items-start gap-2 px-3 pb-2 pt-2.5">
+      <div className="flex items-start gap-2 px-3 pt-2.5 pb-2">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
           <Repeat className="size-4 text-muted-foreground" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="truncate text-[13px] font-semibold leading-tight">
+            <span className="truncate font-semibold text-[13px] leading-tight">
               {label || "Loop"}
             </span>
             {warnings.count > 0 && (
@@ -128,7 +124,7 @@ export function LoopNodeCard({
       </div>
 
       {expanded && (
-        <div className="border-t border-border px-2 pb-2 pt-1.5">
+        <div className="border-border border-t px-2 pt-1.5 pb-2">
           {onChange ? (
             <LoopStepsRows
               chipFor={chipFor}

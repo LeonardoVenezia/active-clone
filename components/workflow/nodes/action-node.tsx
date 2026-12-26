@@ -25,13 +25,13 @@ import {
   NodeDescription,
   NodeTitle,
 } from "@/components/ai-elements/node";
-import { LoopStepsRows } from "@/components/workflow/config/loop-steps-rows";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { loopWarnings, readLoopSteps } from "@/lib/loop-steps";
+import { LoopStepsRows } from "@/components/workflow/config/loop-steps-rows";
 import {
   integrationIdsAtom,
   integrationsLoadedAtom,
 } from "@/lib/integrations-store";
+import { loopWarnings, readLoopSteps } from "@/lib/loop-steps";
 import { cn } from "@/lib/utils";
 import {
   executionLogsAtom,
@@ -84,7 +84,7 @@ const SYSTEM_ACTION_LABELS: Record<string, string> = {
   "HTTP Request": "System",
   "Database Query": "Database",
   Condition: "Condition",
-  "Fórmula": "Fórmula",
+  Fórmula: "Fórmula",
   Delay: "Delay",
   Unir: "Unir",
   Approval: "Aprobación",
@@ -151,7 +151,9 @@ const getProviderLogo = (actionType: string) => {
     case "Unir":
       return <GitMerge className="size-12 text-sky-300" strokeWidth={1.5} />;
     case "Approval":
-      return <UserCheck className="size-12 text-emerald-300" strokeWidth={1.5} />;
+      return (
+        <UserCheck className="size-12 text-emerald-300" strokeWidth={1.5} />
+      );
     default:
       // Not a system action, continue to check plugin registry
       break;
@@ -450,7 +452,7 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
         // aristas no se mueven. Tapa lo que haya abajo mientras esta abierto.
         <div
           className="nodrag absolute top-full left-0 z-50 mt-1 w-[340px] rounded-lg border border-border bg-card p-2 shadow-xl"
-          onClick={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
         >
           <LoopStepsRows
             config={loopConfig}

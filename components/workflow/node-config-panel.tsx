@@ -24,14 +24,16 @@ import { Button } from "@/components/ui/button";
 import { CodeEditor } from "@/components/ui/code-editor";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { api } from "@/lib/api-client";
 import { withActionDefaults } from "@/lib/action-config-defaults";
+import { api } from "@/lib/api-client";
 import { integrationsAtom } from "@/lib/integrations-store";
 import type { IntegrationType } from "@/lib/types/integration";
 import { generateWorkflowCode } from "@/lib/workflow-codegen";
 import { getWorkflowFunctionName } from "@/lib/workflow-codegen-shared";
 import {
+  canEditWorkflowAtom,
   clearNodeStatusesAtom,
+  clearWorkflowAtom,
   currentWorkflowIdAtom,
   currentWorkflowNameAtom,
   deleteEdgeAtom,
@@ -39,7 +41,6 @@ import {
   deleteSelectedItemsAtom,
   edgesAtom,
   isGeneratingAtom,
-  canEditWorkflowAtom,
   isWorkflowOwnerAtom,
   newlyCreatedNodeIdAtom,
   nodesAtom,
@@ -47,7 +48,6 @@ import {
   propertiesPanelActiveTabAtom,
   selectedEdgeAtom,
   selectedNodeAtom,
-  clearWorkflowAtom,
   updateNodeDataAtom,
 } from "@/lib/workflow-store";
 import { findActionById } from "@/plugins";
@@ -58,6 +58,11 @@ import { ActionGrid } from "./config/action-grid";
 import { TriggerConfig } from "./config/trigger-config";
 import { generateNodeCode } from "./utils/code-generators";
 import { WorkflowRuns } from "./workflow-runs";
+
+/** Valor del selector de politica de error: sólo "stop"/"continue" explícitos; el resto es legacy. */
+function errorPolicyValue(value: unknown): "stop" | "continue" | "legacy" {
+  return value === "stop" || value === "continue" ? value : "legacy";
+}
 
 // Regex constants
 
@@ -135,7 +140,9 @@ const MultiSelectionPanel = ({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete}>Eliminar</AlertDialogAction>
+            <AlertDialogAction onClick={handleDelete}>
+              Eliminar
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -162,8 +169,7 @@ export const PanelInner = () => {
   const deleteSelectedItems = useSetAtom(deleteSelectedItemsAtom);
   const clearWorkflow = useSetAtom(clearWorkflowAtom);
   const [showClearWorkflowAlert, setShowClearWorkflowAlert] = useState(false);
-  const [showDeleteWorkflowAlert, setShowDeleteWorkflowAlert] =
-    useState(false);
+  const [showDeleteWorkflowAlert, setShowDeleteWorkflowAlert] = useState(false);
   const [isDeletingWorkflow, setIsDeletingWorkflow] = useState(false);
   const clearNodeStatuses = useSetAtom(clearNodeStatusesAtom);
   const setPendingIntegrationNodes = useSetAtom(pendingIntegrationNodesAtom);
@@ -321,7 +327,9 @@ export const PanelInner = () => {
     } catch (error) {
       console.error("Failed to delete runs:", error);
       const errorMessage =
-        error instanceof Error ? error.message : "No se pudieron borrar las ejecuciones";
+        error instanceof Error
+          ? error.message
+          : "No se pudieron borrar las ejecuciones";
       toast.error(errorMessage);
     }
   };
@@ -408,9 +416,10 @@ export const PanelInner = () => {
     if (!selectedNode) {
       return;
     }
-    let newConfig = key === "actionType"
-      ? withActionDefaults(selectedNode.data.config || {}, value)
-      : { ...selectedNode.data.config, [key]: value };
+    let newConfig =
+      key === "actionType"
+        ? withActionDefaults(selectedNode.data.config || {}, value)
+        : { ...selectedNode.data.config, [key]: value };
 
     // When action type changes, clear the integrationId since it may not be valid for the new action
     if (key === "actionType" && selectedNode.data.config?.integrationId) {
@@ -673,15 +682,15 @@ export const PanelInner = () => {
                     Limpiar
                   </Button>
                   {isOwner && (
-                  <Button
-                    className="text-muted-foreground"
-                    onClick={() => setShowDeleteWorkflowAlert(true)}
-                    size="sm"
-                    variant="ghost"
-                  >
-                    <Trash2 className="mr-2 size-4" />
-                    Eliminar
-                  </Button>
+                    <Button
+                      className="text-muted-foreground"
+                      onClick={() => setShowDeleteWorkflowAlert(true)}
+                      size="sm"
+                      variant="ghost"
+                    >
+                      <Trash2 className="mr-2 size-4" />
+                      Eliminar
+                    </Button>
                   )}
                 </div>
               )}
@@ -776,8 +785,8 @@ export const PanelInner = () => {
             <AlertDialogHeader>
               <AlertDialogTitle>Borrar todas las ejecuciones</AlertDialogTitle>
               <AlertDialogDescription>
-                ¿Seguro que querés borrar todas las ejecuciones del flujo?
-                No se puede deshacer.
+                ¿Seguro que querés borrar todas las ejecuciones del flujo? No se
+                puede deshacer.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -788,56 +797,54 @@ export const PanelInner = () => {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-      <AlertDialog
-        onOpenChange={setShowDeleteWorkflowAlert}
-        open={showDeleteWorkflowAlert}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Eliminar flujo</AlertDialogTitle>
-            <AlertDialogDescription>
-              ¿Eliminar "{currentWorkflowName}" y su historial de
-              ejecuciones? No se puede deshacer.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeletingWorkflow}>
-              Cancelar
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={isDeletingWorkflow}
-              onClick={(e) => {
-                e.preventDefault();
-                handleDeleteWorkflow();
-              }}
-            >
-              {isDeletingWorkflow ? "Eliminando..." : "Eliminar"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <AlertDialog
-        onOpenChange={setShowClearWorkflowAlert}
-        open={showClearWorkflowAlert}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Limpiar workflow</AlertDialogTitle>
-            <AlertDialogDescription>
-              ¿Quitar todos los pasos y conexiones de este flujo? No se
-              puede deshacer.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleClearWorkflow}
-            >
-              Limpiar
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        <AlertDialog
+          onOpenChange={setShowDeleteWorkflowAlert}
+          open={showDeleteWorkflowAlert}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Eliminar flujo</AlertDialogTitle>
+              <AlertDialogDescription>
+                ¿Eliminar "{currentWorkflowName}" y su historial de ejecuciones?
+                No se puede deshacer.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isDeletingWorkflow}>
+                Cancelar
+              </AlertDialogCancel>
+              <AlertDialogAction
+                disabled={isDeletingWorkflow}
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleDeleteWorkflow();
+                }}
+              >
+                {isDeletingWorkflow ? "Eliminando..." : "Eliminar"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        <AlertDialog
+          onOpenChange={setShowClearWorkflowAlert}
+          open={showClearWorkflowAlert}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Limpiar workflow</AlertDialogTitle>
+              <AlertDialogDescription>
+                ¿Quitar todos los pasos y conexiones de este flujo? No se puede
+                deshacer.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction onClick={handleClearWorkflow}>
+                Limpiar
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </>
     );
   }
@@ -899,10 +906,13 @@ export const PanelInner = () => {
                       updateNodeData({
                         id: selectedNode.id,
                         data: {
-                          config: withActionDefaults({
-                            ...selectedNode.data.config,
-                            ...extraConfig,
-                          }, actionType),
+                          config: withActionDefaults(
+                            {
+                              ...selectedNode.data.config,
+                              ...extraConfig,
+                            },
+                            actionType
+                          ),
                         },
                       });
                     } else {
@@ -954,24 +964,37 @@ export const PanelInner = () => {
                 />
               ) : null}
 
-              {(selectedNode.data.type === "trigger" || Boolean(selectedNode.data.config?.actionType)) && (
+              {(selectedNode.data.type === "trigger" ||
+                Boolean(selectedNode.data.config?.actionType)) && (
                 <div className="space-y-2">
                   <Label htmlFor="node-error-policy">Si este paso falla</Label>
                   <select
                     className="h-9 w-full rounded-md border bg-transparent px-2 text-sm"
                     disabled={isGenerating || !canEdit}
                     id="node-error-policy"
-                    value={selectedNode.data.config?.onError === "continue" ? "continue" : selectedNode.data.config?.onError === "stop" ? "stop" : "legacy"}
-                    onChange={(e) => handleUpdateConfig("onError", e.target.value)}
+                    onChange={(e) =>
+                      handleUpdateConfig("onError", e.target.value)
+                    }
+                    value={errorPolicyValue(selectedNode.data.config?.onError)}
                   >
-                    <option disabled value="legacy">Sin política explícita (se conserva lo guardado)</option>
+                    <option disabled value="legacy">
+                      Sin política explícita (se conserva lo guardado)
+                    </option>
                     <option value="stop">Frenar esta rama</option>
-                    <option value="continue">Seguir y registrar el error</option>
+                    <option value="continue">
+                      Seguir y registrar el error
+                    </option>
                   </select>
                   <p className="text-muted-foreground text-xs">
-                    Seguir no oculta el error ni inventa datos. No deshace ni cancela otras ramas ya iniciadas. Una aprobación rechazada siempre frena.
-                    {selectedNode.data.config?.actionType === "Loop" ? " Se aplica también a los pasos internos; no habilita nuevos tipos de pasos." : ""}
-                    {selectedNode.data.config?.actionType === "Unir" ? " Una elección explícita reemplaza las opciones de error y timeout de Unir." : ""}
+                    Seguir no oculta el error ni inventa datos. No deshace ni
+                    cancela otras ramas ya iniciadas. Una aprobación rechazada
+                    siempre frena.
+                    {selectedNode.data.config?.actionType === "Loop"
+                      ? " Se aplica también a los pasos internos; no habilita nuevos tipos de pasos."
+                      : ""}
+                    {selectedNode.data.config?.actionType === "Unir"
+                      ? " Una elección explícita reemplaza las opciones de error y timeout de Unir."
+                      : ""}
                   </p>
                 </div>
               )}
@@ -1194,7 +1217,9 @@ export const PanelInner = () => {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete}>Eliminar</AlertDialogAction>
+            <AlertDialogAction onClick={handleDelete}>
+              Eliminar
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

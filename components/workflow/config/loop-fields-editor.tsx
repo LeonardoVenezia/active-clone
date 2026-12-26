@@ -1,12 +1,14 @@
 "use client";
 
 import type { ChangeEvent } from "react";
-
-import type { AddStepRequest, LoopStepStatus } from "@/components/workflow/config/loop-steps-rows";
-import { LoopStepsRows } from "@/components/workflow/config/loop-steps-rows";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TemplateBadgeInput } from "@/components/ui/template-badge-input";
+import type {
+  AddStepRequest,
+  LoopStepStatus,
+} from "@/components/workflow/config/loop-steps-rows";
+import { LoopStepsRows } from "@/components/workflow/config/loop-steps-rows";
 import { type LoopStep, readLoopSteps } from "@/lib/loop-steps";
 
 export type LoopFieldsEditorProps = {
@@ -27,8 +29,11 @@ const setKey = (
   value: string
 ): Record<string, unknown> => {
   const next = { ...config };
-  if (value) next[key] = value;
-  else delete next[key];
+  if (value) {
+    next[key] = value;
+  } else {
+    delete next[key];
+  }
   return next;
 };
 
@@ -91,7 +96,9 @@ export function LoopFieldsEditor({
           className={aliasMissing ? "border-red-500/60" : undefined}
           disabled={disabled}
           id="loop-alias"
-          onChange={(event) => onChange(setKey(config, "as", event.target.value))}
+          onChange={(event) =>
+            onChange(setKey(config, "as", event.target.value))
+          }
           placeholder="pedido"
           value={alias}
         />
