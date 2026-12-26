@@ -7,7 +7,11 @@ export type BuildJobView = {
   phase: string;
   phaseLabel: string;
   detail: string;
-  nodes: { id: string; type?: string; data?: { label?: string; type?: string; config?: Record<string, unknown> } }[];
+  nodes: {
+    id: string;
+    type?: string;
+    data?: { label?: string; type?: string; config?: Record<string, unknown> };
+  }[];
   edges: { id?: string; source: string; target: string }[];
   name: string;
   text: string;
@@ -15,7 +19,12 @@ export type BuildJobView = {
   rounds: number;
   elapsedMs: number;
   canCancel: boolean;
-  result: { validation: string[]; timedOut: boolean; interrupted: boolean; closeReason: string } | null;
+  result: {
+    validation: string[];
+    timedOut: boolean;
+    interrupted: boolean;
+    closeReason: string;
+  } | null;
 };
 
 /**
@@ -25,7 +34,10 @@ export type BuildJobView = {
  * mientras está corriendo vuelve a preguntar cada 1,5 s. Si la pestaña se
  * cerró y se vuelve a abrir, retoma donde está.
  */
-export function useBuildJob(workflowId: string, onFinish: (job: BuildJobView) => void) {
+export function useBuildJob(
+  workflowId: string,
+  onFinish: (job: BuildJobView) => void
+) {
   const [job, setJob] = useState<BuildJobView | null>(null);
   const finished = useRef<string>("");
   const sawRunning = useRef(false);
@@ -41,10 +53,15 @@ export function useBuildJob(workflowId: string, onFinish: (job: BuildJobView) =>
   const poll = useCallback(async () => {
     stop();
     try {
-      const r = await fetch(`/api/workflow-chat/build?workflowId=${encodeURIComponent(workflowId)}`, {
-        cache: "no-store",
-      });
-      if (!r.ok) throw new Error("no status");
+      const r = await fetch(
+        `/api/workflow-chat/build?workflowId=${encodeURIComponent(workflowId)}`,
+        {
+          cache: "no-store",
+        }
+      );
+      if (!r.ok) {
+        throw new Error("no status");
+      }
       const d = (await r.json()) as { job: BuildJobView | null };
       const next = d.job ?? null;
       if (!next) {
@@ -55,7 +72,9 @@ export function useBuildJob(workflowId: string, onFinish: (job: BuildJobView) =>
       if (active) {
         sawRunning.current = true;
         setJob(next);
-        timer.current = setTimeout(() => void poll(), 1500);
+        timer.current = setTimeout(() => {
+          poll().catch(() => null);
+        }, 1500);
         return;
       }
       // Un trabajo viejo ya terminado no se vuelve a aplicar: su texto ya está en el historial.
@@ -70,22 +89,24 @@ export function useBuildJob(workflowId: string, onFinish: (job: BuildJobView) =>
         callback.current(next);
       }
     } catch {
-      timer.current = setTimeout(() => void poll(), 3000);
+      timer.current = setTimeout(() => {
+        poll().catch(() => null);
+      }, 3000);
     }
   }, [workflowId, stop]);
   const attach = useCallback(() => {
     sawRunning.current = true;
-    void poll();
+    poll().catch(() => null);
   }, [poll]);
   const cancel = useCallback(async (id: string) => {
     await fetch("/api/workflow-chat/build", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "cancel", jobId: id }),
-    }).catch(() => undefined);
+    }).catch(() => null);
   }, []);
   useEffect(() => {
-    void poll();
+    poll().catch(() => null);
     return stop;
   }, [poll, stop]);
   return { job, attach, cancel };
