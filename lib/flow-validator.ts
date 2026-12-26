@@ -824,6 +824,33 @@ function usedActionTypes(nodes: FlowNode[]): Set<string> {
   return used;
 }
 
+/**
+ * La frase del pedido que pide cada requisito, para que el aviso hable del caso del usuario
+ * ("falta la condición de monto mayor a $50.000") y no de un nodo genérico. Puro texto: no agrega llamadas.
+ */
+export function requirementHints(userText: string): Partial<Record<"perItem" | "decision" | "action", string>> {
+  const text = String(userText ?? "");
+  const out: Partial<Record<"perItem" | "decision" | "action", string>> = {};
+  const trim = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 120);
+  const negated = (s: string, i: number) => /(?:no hace falta|nada de|sin|dej[aá] de|olvid\w*|un solo|una sola)\s*$/i.test(s.slice(Math.max(0, i - 30), i));
+  for (const sentence of text.split(/[.\n;]/)) {
+    const m = /(?:para|por) cada\s+([a-záéíóúñ]{2,20})/i.exec(sentence);
+    if (m && !negated(sentence, m.index)) { out.perItem = trim(`por cada ${m[1].toLowerCase()}`); break; }
+  }
+  const dec = /si\b[^;]{0,140}(?:y si no|si no[,\s]|de lo contrario|en caso contrario)/i.exec(text)
+    ?? /si\b[^;]{0,70}(?:mayor|menor|supera|m[aá]s de|menos de)\b[^;]{0,70}(?:arm|mand|avis|envi|cre|gener|hac)/i.exec(text);
+  if (dec) out.decision = trim(dec[0]);
+  for (const it of ACTION_INTENTS) {
+    const at = text.search(it.phrase);
+    if (at < 0 || !it.app.test(text)) continue;
+    if (REMOVAL_TAIL.test(text.slice(Math.max(0, at - 60), at))) continue;
+    const sentence = text.slice(Math.max(0, at - 40)).split(/[.\n;]/)[0];
+    out.action = trim(sentence);
+    break;
+  }
+  return out;
+}
+
 export function requestActionCoverageError(promptText: string, nodes: FlowNode[], validActions?: Set<string>): string | null {
   const used = usedActionTypes(nodes);
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");

@@ -7,7 +7,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { getActionOutputFields, getActionOutputItemFields } from "@/plugins/registry";
 import { repairOutputContracts } from "@/lib/agent/contract-repair";
-import { type FlowEdge, type FlowNode, type SheetColumnsContract, channelConsistencyError, conditionalBranchError, conditionExpressionError, triggerDowngradeError, cyclicFlowError, formulaExpressionError, httpSchemaError, listCrossingError, perItemLoopError, planCoverageError, questionActionError, emptyResultGuardError, refOrderRaceError, requestActionCoverageError, requestCoverageError, sheetContractError, shipmentDetailError, unwiredReportStepError, userIntentText, validateFlow } from "@/lib/flow-validator";
+import { requirementHints, type FlowEdge, type FlowNode, type SheetColumnsContract, channelConsistencyError, conditionalBranchError, conditionExpressionError, triggerDowngradeError, cyclicFlowError, formulaExpressionError, httpSchemaError, listCrossingError, perItemLoopError, planCoverageError, questionActionError, emptyResultGuardError, refOrderRaceError, requestActionCoverageError, requestCoverageError, sheetContractError, shipmentDetailError, unwiredReportStepError, userIntentText, validateFlow } from "@/lib/flow-validator";
 
 // Builder core shared by the /api/ai/generate route and the unified chat agent: operations, the validated in-memory graph, the builder rules prompt and valid type sets.
 export type Operation = {
@@ -374,14 +374,17 @@ export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map
       // not drive corrective rounds, which would burn the build cap chasing them.
       const drift = triggerDowngradeError(ctx.previousTriggers, shadow.nodes, ctx.currentRequest ?? "");
       if (drift) errs.push(drift);
+      // El aviso cita la frase del pedido ("falta la condición de monto mayor a $50.000"), no un nodo genérico.
+      const hints = requirementHints(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}`);
+      const say = (e: string, id: "perItem" | "decision" | "action") => (hints[id] ? `${e} (el pedido dice: "${hints[id]}")` : e);
       const branch = ctx.intentChecks === false ? null : conditionalBranchError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes);
-      if (branch) errs.push(branch);
+      if (branch) errs.push(say(branch, "decision"));
       const perItem = ctx.intentChecks === false ? null : perItemLoopError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes);
-      if (perItem) errs.push(perItem);
+      if (perItem) errs.push(say(perItem, "perItem"));
       // A concrete action the request names ("el detalle del envio en Zipnova") must be on the canvas. Advisory like the
       // Loop/Condition checks: it tells the user what is missing at the end without spending corrective rounds on it.
       const actionCoverage = ctx.intentChecks === false ? null : requestActionCoverageError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes, getValidActionTypes());
-      if (actionCoverage) errs.push(actionCoverage);
+      if (actionCoverage) errs.push(say(actionCoverage, "action"));
       const shipment = shipmentDetailError(shadow.nodes, shadow.edges);
       if (shipment) errs.push(shipment);
       const questions = questionActionError(userPrompt, shadow.nodes);
