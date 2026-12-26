@@ -1,5 +1,9 @@
 import "server-only";
-import { type BuildJobState, activeBuildJob, createBuildJob } from "@/lib/agent/build-job";
+import {
+  activeBuildJob,
+  type BuildJobState,
+  createBuildJob,
+} from "@/lib/agent/build-job";
 import type { FlowEdge, FlowNode } from "@/lib/flow-validator";
 
 /**
@@ -22,7 +26,9 @@ export async function handoffToBackground(input: {
   startedEmpty: boolean;
 }): Promise<string | null> {
   const running = await activeBuildJob(input.workflowId, input.userId);
-  if (running) return running.id;
+  if (running) {
+    return running.id;
+  }
   const state: BuildJobState = {
     nodes: input.nodes,
     edges: input.edges,
