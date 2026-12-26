@@ -2,8 +2,9 @@ import "server-only";
 
 import { eq } from "drizzle-orm";
 
+import { managementWorkflowScopes } from "@/lib/console/schema";
 import { db } from "@/lib/db";
-import { managementWorkflowScopes, workflows } from "@/lib/db/schema";
+import { workflows } from "@/lib/db/schema";
 import { generateId } from "@/lib/utils/id";
 
 import { plantillaAWorkflow, type Plantilla } from "./formato";
