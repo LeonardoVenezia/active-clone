@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createGateway, generateObject, generateText } from "ai";
 import { z } from "zod";
 import { fetchCredentials } from "@/lib/credential-fetcher";
@@ -34,11 +35,20 @@ export type GenerateTextInput = StepInput &
 export const DEFAULT_GATEWAY_MODEL = "meta/llama-4-scout";
 /** Modelo de Gemini por defecto: el mismo que usa el chat del proyecto. */
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+/** DeepSeek, servido por el mismo endpoint compatible con OpenAI que usa el chat del proyecto. */
+export const DEEPSEEK_BASE_URL = "https://api.refuseless.com/v1";
+export const DEFAULT_DEEPSEEK_MODEL = "deepseek-v4.1-flash-fast";
 
-type Provider = "gateway" | "gemini";
+type Provider = "gateway" | "gemini" | "deepseek";
 
 function providerOf(input: GenerateTextCoreInput): Provider {
-  return input.aiProvider === "gemini" ? "gemini" : "gateway";
+  if (input.aiProvider === "gemini") {
+    return "gemini";
+  }
+  if (input.aiProvider === "deepseek") {
+    return "deepseek";
+  }
+  return "gateway";
 }
 
 /**
@@ -117,12 +127,20 @@ async function stepHandler(
   // una propia en la conexión de AI Gateway, la de la conexión.
   const geminiKey = credentials.GEMINI_API_KEY || process.env.GEMINI_API_KEY;
   const gatewayKey = credentials.AI_GATEWAY_API_KEY;
+  const deepseekKey = credentials.DEEPSEEK_API_KEY || process.env.REFUSELESS_API_KEY;
 
   if (provider === "gemini" && !geminiKey) {
     return {
       success: false,
       error:
         "Falta la clave de Gemini: cargala en GEMINI_API_KEY del proyecto o en la conexión de AI Gateway.",
+    };
+  }
+  if (provider === "deepseek" && !deepseekKey) {
+    return {
+      success: false,
+      error:
+        "Falta la clave de DeepSeek: cargala en DEEPSEEK_API_KEY de la conexión o en REFUSELESS_API_KEY del proyecto.",
     };
   }
   if (provider === "gateway" && !gatewayKey) {
@@ -148,6 +166,28 @@ async function stepHandler(
     if (provider === "gemini") {
       const google = createGoogleGenerativeAI({ apiKey: geminiKey });
       const model = google(getGeminiModelId(input.aiModel));
+
+      if (wantsObject) {
+        const schema = parseSchema(input.aiSchema as string);
+        const { object } = await generateObject({
+          model,
+          prompt: promptText,
+          schema: buildZodSchema(schema),
+        });
+        return { success: true, object };
+      }
+
+      const { text } = await generateText({ model, prompt: promptText });
+      return { success: true, text };
+    }
+
+    if (provider === "deepseek") {
+      const deepseek = createOpenAICompatible({
+        apiKey: deepseekKey,
+        baseURL: DEEPSEEK_BASE_URL,
+        name: "deepseek",
+      });
+      const model = deepseek(input.aiModel || DEFAULT_DEEPSEEK_MODEL);
 
       if (wantsObject) {
         const schema = parseSchema(input.aiSchema as string);
