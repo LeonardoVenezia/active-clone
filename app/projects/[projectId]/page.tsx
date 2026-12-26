@@ -69,9 +69,7 @@ export default function Proyecto({
             </p>
           ) : null}
           {datos || error ? null : (
-            <p className="mt-4" role="status">
-              Cargando proyecto…
-            </p>
+            <output className="mt-4">Cargando proyecto…</output>
           )}
           {datos ? (
             <>

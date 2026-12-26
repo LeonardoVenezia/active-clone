@@ -24,6 +24,60 @@ function createDefaultTriggerNode() {
   };
 }
 
+/** "Untitled Workflow" pasa a "Untitled N" con la cantidad de workflows del usuario. */
+async function nombreDelWorkflow(
+  pedido: unknown,
+  userId: string
+): Promise<string> {
+  if (pedido !== "Untitled Workflow") {
+    return String(pedido);
+  }
+  const userWorkflows = await db.query.workflows.findMany({
+    where: eq(workflows.userId, userId),
+  });
+  return `Untitled ${userWorkflows.length + 1}`;
+}
+
+/** Proyecto pedido (si es de una empresa donde es miembro) o el de la empresa. */
+async function resolverProyecto(
+  body: { projectId?: unknown; organizationId?: unknown },
+  userId: string
+): Promise<string | null> {
+  const pedidoProyecto =
+    typeof body.projectId === "string" ? body.projectId.trim() : "";
+  if (pedidoProyecto) {
+    const [fila] = await db
+      .select({ id: projects.id, organizationId: projects.organizationId })
+      .from(projects)
+      .innerJoin(
+        members,
+        and(
+          eq(members.organizationId, projects.organizationId),
+          eq(members.userId, userId)
+        )
+      )
+      .where(eq(projects.id, pedidoProyecto))
+      .limit(1);
+    if (fila) {
+      return fila.id;
+    }
+  }
+  if (typeof body.organizationId !== "string" || !body.organizationId) {
+    return null;
+  }
+  const [porDefecto] = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(
+      and(
+        eq(projects.organizationId, body.organizationId),
+        eq(projects.isDefault, true)
+      )
+    )
+    .limit(1);
+  return porDefecto?.id ?? null;
+}
+
 export async function POST(request: Request) {
   try {
     const session = await auth.api.getSession({
@@ -78,15 +132,7 @@ export async function POST(request: Request) {
       nodes = [createDefaultTriggerNode()];
     }
 
-    // Generate "Untitled N" name if the provided name is "Untitled Workflow"
-    let workflowName = body.name;
-    if (body.name === "Untitled Workflow") {
-      const userWorkflows = await db.query.workflows.findMany({
-        where: eq(workflows.userId, session.user.id),
-      });
-      const count = userWorkflows.length + 1;
-      workflowName = `Untitled ${count}`;
-    }
+    const workflowName = await nombreDelWorkflow(body.name, session.user.id);
 
     // Nodes from API/agent callers may lack data.type (the UI always sets
     // it); without it the executor silently skips the node. Normalize at
@@ -104,41 +150,7 @@ export async function POST(request: Request) {
 
     // El proyecto del workflow: el que venga del pedido (si es de una empresa
     // donde la persona es miembro) o el proyecto por defecto de la empresa.
-    let projectId: string | null = null;
-    const pedidoProyecto =
-      typeof body.projectId === "string" ? body.projectId.trim() : "";
-    if (pedidoProyecto) {
-      const [fila] = await db
-        .select({ id: projects.id, organizationId: projects.organizationId })
-        .from(projects)
-        .innerJoin(
-          members,
-          and(
-            eq(members.organizationId, projects.organizationId),
-            eq(members.userId, session.user.id)
-          )
-        )
-        .where(eq(projects.id, pedidoProyecto))
-        .limit(1);
-      if (fila) {
-        projectId = fila.id;
-      }
-    }
-    if (!projectId && body.organizationId) {
-      const [porDefecto] = await db
-        .select({ id: projects.id })
-        .from(projects)
-        .where(
-          and(
-            eq(projects.organizationId, body.organizationId),
-            eq(projects.isDefault, true)
-          )
-        )
-        .limit(1);
-      if (porDefecto) {
-        projectId = porDefecto.id;
-      }
-    }
+    const projectId = await resolverProyecto(body, session.user.id);
 
     const newWorkflow = await db.transaction(async (tx) => {
       const [created] = await tx

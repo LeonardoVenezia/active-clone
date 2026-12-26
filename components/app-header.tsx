@@ -1,6 +1,7 @@
 "use client";
 
 import { Menu } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -66,11 +67,12 @@ export function AppHeader({ fluid = false }: { fluid?: boolean }) {
       >
         <div className="flex min-w-0 items-center gap-6">
           <Link className="flex shrink-0 items-center gap-2" href="/">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <Image
               alt="Active-clone"
               className="size-7 rounded-md"
+              height={28}
               src="/logo.png"
+              width={28}
             />
             <span className="hidden font-semibold sm:inline">Active-clone</span>
           </Link>
