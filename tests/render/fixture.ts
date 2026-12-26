@@ -318,7 +318,10 @@ export function fakeWorkflows(
         });
       }
       store.delete(id);
-      return Promise.resolve({ ok: true as const, corridas: corridasDelWorkflow });
+      return Promise.resolve({
+        ok: true as const,
+        corridas: corridasDelWorkflow,
+      });
     },
     guardar: (
       id: string,

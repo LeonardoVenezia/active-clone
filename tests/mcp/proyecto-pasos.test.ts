@@ -160,4 +160,3 @@ test("una referencia copiada de datos_listar se valida igual que la del paso Dat
   });
   assert.equal(errores.filter((e) => e.includes("raw list field")).length, 1);
 });
-

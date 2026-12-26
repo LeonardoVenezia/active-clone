@@ -579,6 +579,14 @@ export type IntegracionConocida = {
   requeridos: string[];
 };
 
+/** Lo que comparten los chequeos de un paso. */
+type ArgsValidacion = {
+  etiqueta: string;
+  config: Record<string, unknown>;
+  errores: string[];
+  advertencias: string[];
+};
+
 export type OpcionesValidacion = {
   /** Acciones de integración que existen ("resend/send-email") y sus obligatorios. */
   integracionesConocidas?: ReadonlyMap<string, IntegracionConocida>;
@@ -612,113 +620,45 @@ export function validarPasos(
 
     const def = POR_TIPO.get(actionType);
     if (!def) {
-      if (esIntegracion(actionType)) {
-        const conocidas = opciones.integracionesConocidas;
-        const conocida = conocidas?.get(actionType);
-        if (conocidas && !conocida) {
-          const servicio = actionType.split("/")[0];
-          const delMismoServicio = [...conocidas.keys()].filter((id) =>
-            id.startsWith(`${servicio}/`)
-          );
-          const mensaje = `paso ${etiqueta}: "${actionType}" no es una acción de integración que exista.${
-            delMismoServicio.length
-              ? ` De ${servicio} hay: ${delMismoServicio.join(", ")}.`
-              : " Mirá integraciones_catalogo para ver las que hay."
-          } La corrida va a fallar así. Si igual la querés guardar, repetí la llamada con { "confirmar": true }.`;
-          if (opciones.permitirIntegracionesDesconocidas) {
-            advertencias.push(mensaje);
-          } else {
-            errores.push(mensaje);
-          }
-          return;
-        }
-        if (conocida) {
-          const faltan = conocida.requeridos.filter((campo) => {
-            const v = config[campo];
-            return (
-              v === undefined ||
-              v === null ||
-              (typeof v === "string" && v.trim() === "")
-            );
-          });
-          if (faltan.length > 0) {
-            errores.push(
-              `paso ${etiqueta}: a ${actionType} le falta${faltan.length > 1 ? "n" : ""} ${faltan
-                .map((f) => `"${f}"`)
-                .join(
-                  ", "
-                )}. Son obligatorios para esa acción (mirá integraciones_catalogo para los nombres y tipos).`
-            );
-          }
-        }
-        advertencias.push(
-          `paso ${etiqueta}: es una integración (${actionType}). Los parámetros obligatorios se revisan acá, pero lo que hace el servicio y sus credenciales se prueban en el editor. Un agente no la corre: la corrida la dispara una persona.`
-        );
-        return;
-      }
-      errores.push(
-        `paso ${etiqueta}: "${actionType}" no es un paso que exista. Los que existen: ${PASOS_CATALOGO.map((p) => p.actionType).join(", ")}. Si es una integración, va como "servicio/accion", por ejemplo "slack/send-message".`
-      );
+      validarIntegracion({
+        etiqueta,
+        config,
+        errores,
+        advertencias,
+        actionType,
+        opciones,
+      });
       return;
     }
 
     // Un solo campo, el que lee el motor: config.condition. "expression" no
     // se acepta como alias a propósito: tener dos nombres fue el problema.
-    if (actionType === "Condition" && !texto(config.condition)) {
-      errores.push(
-        `paso ${etiqueta}: a la condición le falta "condition", que es la expresión (por ejemplo "{{@d:Guardar.record.value.stock}} > 0"). ${
-          texto(config.expression)
-            ? 'Llegó en "expression": ese campo no lo lee el motor, mandala en "condition".'
-            : "Es el único campo que lee el motor."
-        }`
-      );
+    if (actionType === "Condition") {
+      validarCondicion(etiqueta, config, errores);
     }
 
     // Parámetros cuya falta ya se explicó con el mensaje específico: la lista
     // genérica de obligatorios no repite el mismo error.
     const yaAvisados = new Set<string>();
     if (actionType === "Loop") {
-      // Un solo nombre para la lista: el que lee el motor es "source".
-      if (texto(config.items) && !texto(config.source)) {
-        errores.push(
-          `paso ${etiqueta}: la lista del Bucle va en "source", no en "items". El motor lee "source" (por ejemplo "{{@m:Buscar pagos.payments}}"); "items" no lo lee nadie.`
-        );
-        yaAvisados.add("source");
-      } else if (texto(config.items)) {
-        advertencias.push(
-          `paso ${etiqueta}: "items" no lo lee el motor; la lista que se recorre es "source".`
-        );
-      }
+      validarLoopItems({
+        etiqueta,
+        config,
+        errores,
+        advertencias,
+        yaAvisados,
+      });
     }
 
-    if (actionType === "Datos") {
-      validarDatos(etiqueta, config, errores, advertencias);
-    } else if (actionType === "Condition") {
-      // Ya se revisó arriba: no repetir el mismo error por la lista genérica.
-    } else if (def.parametros) {
-      for (const p of def.parametros) {
-        if (yaAvisados.has(p.nombre)) {
-          continue;
-        }
-        const valor = config[p.nombre];
-        if (valor === undefined || valor === null || valor === "") {
-          if (p.obligatorio) {
-            errores.push(
-              `paso ${etiqueta}: al paso ${actionType} le falta "${p.nombre}" (${p.tipo}). ${p.detalle}`
-            );
-          }
-          continue;
-        }
-        if (!coincideTipo(valor, p.tipo)) {
-          errores.push(
-            `paso ${etiqueta}: "${p.nombre}" tiene que ser ${p.tipo} y llegó ${
-              Array.isArray(valor) ? "una lista" : typeof valor
-            }. ${p.detalle}`
-          );
-        }
-      }
-    }
-
+    validarParametrosDePaso({
+      etiqueta,
+      config,
+      errores,
+      advertencias,
+      actionType,
+      def,
+      yaAvisados,
+    });
     if (def.revisarEnEditor) {
       advertencias.push(`paso ${etiqueta}: ${def.revisarEnEditor}`);
     }
@@ -880,4 +820,205 @@ function validarParametros(
       );
     }
   }
+}
+
+/** Un paso cuya acción no está en el catálogo: integración conocida o desconocida. */
+function validarIntegracion(
+  args: ArgsValidacion & {
+    actionType: string;
+    opciones: OpcionesValidacion;
+  }
+): void {
+  const { etiqueta, actionType, config, opciones, errores, advertencias } =
+    args;
+  if (!esIntegracion(actionType)) {
+    errores.push(
+      `paso ${etiqueta}: "${actionType}" no es un paso que exista. Los que existen: ${PASOS_CATALOGO.map((p) => p.actionType).join(", ")}. Si es una integración, va como "servicio/accion", por ejemplo "slack/send-message".`
+    );
+    return;
+  }
+  const conocida = opciones.integracionesConocidas?.get(actionType);
+  if (opciones.integracionesConocidas && !conocida) {
+    avisarIntegracionInexistente(actionType, opciones, errores, advertencias);
+    return;
+  }
+  if (conocida) {
+    validarRequeridosDeIntegracion({
+      etiqueta,
+      actionType,
+      config,
+      conocida,
+      errores,
+    });
+  }
+  advertencias.push(
+    `paso ${etiqueta}: es una integración (${actionType}). Los parámetros obligatorios se revisan acá, pero lo que hace el servicio y sus credenciales se prueban en el editor. Un agente no la corre: la corrida la dispara una persona.`
+  );
+}
+
+/** Integración con forma "servicio/accion" que no está en el catálogo. */
+function avisarIntegracionInexistente(
+  actionType: string,
+  opciones: OpcionesValidacion,
+  errores: string[],
+  advertencias: string[]
+): void {
+  const conocidas = opciones.integracionesConocidas;
+  const servicio = actionType.split("/")[0];
+  const delMismoServicio = [...(conocidas?.keys() ?? [])].filter((id) =>
+    id.startsWith(`${servicio}/`)
+  );
+  const mensaje = `paso: "${actionType}" no es una acción de integración que exista.${
+    delMismoServicio.length
+      ? ` De ${servicio} hay: ${delMismoServicio.join(", ")}.`
+      : " Mirá integraciones_catalogo para ver las que hay."
+  } La corrida va a fallar así. Si igual la querés guardar, repetí la llamada con { "confirmar": true }.`;
+  if (opciones.permitirIntegracionesDesconocidas) {
+    advertencias.push(mensaje);
+  } else {
+    errores.push(mensaje);
+  }
+}
+
+/** Campos obligatorios que declara la acción del catálogo. */
+function validarRequeridosDeIntegracion(args: {
+  etiqueta: string;
+  actionType: string;
+  config: Record<string, unknown>;
+  conocida: { requeridos: string[] };
+  errores: string[];
+}): void {
+  const { etiqueta, actionType, config, conocida, errores } = args;
+  const faltan = conocida.requeridos.filter((campo) => {
+    const v = config[campo];
+    return (
+      v === undefined ||
+      v === null ||
+      (typeof v === "string" && v.trim() === "")
+    );
+  });
+  if (faltan.length === 0) {
+    return;
+  }
+  errores.push(
+    `paso ${etiqueta}: a ${actionType} le falta${faltan.length > 1 ? "n" : ""} ${faltan
+      .map((f) => `"${f}"`)
+      .join(
+        ", "
+      )}. Son obligatorios para esa acción (mirá integraciones_catalogo para los nombres y tipos).`
+  );
+}
+
+/** Parámetros obligatorios del paso, sin repetir los que ya se avisaron. */
+function validarParametrosDePaso(
+  args: ArgsValidacion & {
+    actionType: string;
+    def: {
+      parametros?: {
+        nombre: string;
+        tipo: TipoParametro;
+        obligatorio?: boolean;
+        detalle: string;
+      }[];
+    };
+    yaAvisados: Set<string>;
+  }
+): void {
+  const {
+    etiqueta,
+    actionType,
+    config,
+    def,
+    yaAvisados,
+    errores,
+    advertencias,
+  } = args;
+  if (actionType === "Datos") {
+    validarDatos(etiqueta, config, errores, advertencias);
+    return;
+  }
+  if (actionType === "Condition") {
+    // Ya se revisó arriba: no repetir el mismo error por la lista genérica.
+    return;
+  }
+  for (const p of def.parametros ?? []) {
+    if (!yaAvisados.has(p.nombre)) {
+      validarParametro({ etiqueta, actionType, config, p, errores });
+    }
+  }
+}
+
+/** Un parámetro declarado por el catálogo: presente y del tipo correcto. */
+function validarParametro(args: {
+  etiqueta: string;
+  actionType: string;
+  config: Record<string, unknown>;
+  p: {
+    nombre: string;
+    tipo: TipoParametro;
+    obligatorio?: boolean;
+    detalle: string;
+  };
+  errores: string[];
+}): void {
+  const { etiqueta, actionType, config, p, errores } = args;
+  const valor = config[p.nombre];
+  if (valor === undefined || valor === null || valor === "") {
+    if (p.obligatorio) {
+      errores.push(
+        `paso ${etiqueta}: al paso ${actionType} le falta "${p.nombre}" (${p.tipo}). ${p.detalle}`
+      );
+    }
+    return;
+  }
+  if (coincideTipo(valor, p.tipo)) {
+    return;
+  }
+  errores.push(
+    `paso ${etiqueta}: "${p.nombre}" tiene que ser ${p.tipo} y llegó ${
+      Array.isArray(valor) ? "una lista" : typeof valor
+    }. ${p.detalle}`
+  );
+}
+
+/** La condición del paso: el motor lee `condition`, no `expression`. */
+function validarCondicion(
+  etiqueta: string,
+  config: Record<string, unknown>,
+  errores: string[]
+): void {
+  if (texto(config.condition)) {
+    return;
+  }
+  errores.push(
+    `paso ${etiqueta}: a la condición le falta "condition", que es la expresión (por ejemplo "{{@d:Guardar.record.value.stock}} > 0"). ${
+      texto(config.expression)
+        ? 'Llegó en "expression": ese campo no lo lee el motor, mandala en "condition".'
+        : "Es el único campo que lee el motor."
+    }`
+  );
+}
+
+/** La lista del Loop va en `source`; `items` es el nombre viejo. */
+function validarLoopItems(args: {
+  etiqueta: string;
+  config: Record<string, unknown>;
+  errores: string[];
+  advertencias: string[];
+  yaAvisados: Set<string>;
+}): void {
+  const { etiqueta, config, errores, advertencias, yaAvisados } = args;
+  if (!texto(config.items)) {
+    return;
+  }
+  if (!texto(config.source)) {
+    errores.push(
+      `paso ${etiqueta}: la lista del Bucle va en "source", no en "items". El motor lee "source" (por ejemplo "{{@m:Buscar pagos.payments}}"); "items" no lo lee nadie.`
+    );
+    yaAvisados.add("source");
+    return;
+  }
+  advertencias.push(
+    `paso ${etiqueta}: "items" no lo lee el motor; la lista que se recorre es "source".`
+  );
 }

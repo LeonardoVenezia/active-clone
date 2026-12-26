@@ -254,4 +254,3 @@ test("workflow_crear rechaza el Loop con items y dice que el campo es source", a
   assert.equal(result.contenido.ok, false);
   assert.match(result.texto, /"source"/);
 });
-
