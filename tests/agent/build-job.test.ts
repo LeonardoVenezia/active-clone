@@ -63,6 +63,18 @@ test("un pedido explícito de armado y un plan confirmado van al proceso", () =>
   );
 });
 
+test("una respuesta a las preguntas que pide armar va al proceso aunque el verbo no esté al principio", () => {
+  assert.equal(
+    isBuildTurn({
+      text: "Sí, dale: Gmail, Tiendanube, Slack y Google Sheets. Para los días usá la fecha de creación. Armá el flujo con revisión cada 15 minutos.",
+      canvasNodes: 0,
+      explicitBuildIntent: false,
+      recentlyConfirmedPlan: false,
+    }),
+    true
+  );
+});
+
 test("una edición sobre un lienzo con pasos va al proceso; sobre un lienzo vacío no", () => {
   assert.equal(
     isBuildTurn({
