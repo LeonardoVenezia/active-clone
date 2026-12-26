@@ -9,6 +9,7 @@ import {
   MAX_LOOP_DEPTH,
   MAX_STEP_EXECUTIONS_PER_RUN,
 } from "../../lib/loop-budget.ts";
+import { DEFAULT_MAX_LOOP_DEPTH } from "../../lib/loop-steps.ts";
 
 test("descuenta hasta el tope y después corta", () => {
   const budget = createLoopBudget(3);
@@ -47,4 +48,8 @@ test("el tope por defecto es el doble del peor caso legal de hoy (50 ítems x 3 
 
 test("la profundidad de anidado es acotada", () => {
   assert.equal(MAX_LOOP_DEPTH, 3);
+});
+
+test("el editor y el motor usan el mismo tope de anidado", () => {
+  assert.equal(DEFAULT_MAX_LOOP_DEPTH, MAX_LOOP_DEPTH);
 });
