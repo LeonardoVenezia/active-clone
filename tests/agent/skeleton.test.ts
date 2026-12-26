@@ -7,6 +7,7 @@ import test from "node:test";
 
 import {
   MAX_DEPTH,
+  renderOutline,
   type Skeleton,
   skeletonErrors,
 } from "../../lib/agent/skeleton.ts";
@@ -320,4 +321,20 @@ test("un Loop vacío se rechaza", () => {
     blocks: [{ id: "l", kind: "loop", over: "los pedidos", blocks: [] }],
   };
   assert.match(skeletonErrors(bad, ctx).join(" | "), /regla 4/);
+});
+
+test("el esqueleto de reclamos se lee en palabras, con los Loops y las ramas", () => {
+  const texto = renderOutline(reclamos);
+  assert.match(texto, /por cada uno de los mails nuevos/);
+  assert.match(texto, /por cada uno de los pedidos de este mail/);
+  assert.match(texto, /si el pedido existe/);
+  assert.match(texto, /si no/);
+  assert.match(texto, /corto ahí/);
+  assert.match(texto, /guardar la fila en la planilla Reclamos/);
+});
+
+test("el esqueleto simple se lee corto, sin ramas", () => {
+  const texto = renderOutline(simple);
+  assert.ok(!/si /.test(texto));
+  assert.match(texto, /guardar el adjunto/);
 });

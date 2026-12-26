@@ -30,6 +30,7 @@ export type BuildJobStatus =
 
 export type BuildJobPhase =
   | "queued"
+  | "skeleton"
   | "first"
   | "checking"
   | "corrective"
@@ -40,6 +41,7 @@ export type BuildJobPhase =
 /** Lo que se le muestra al usuario. Castellano, sin jerga y sin nombres de nodos. */
 const PHASE_TEXT: Record<BuildJobPhase, string> = {
   queued: "Preparando el armado",
+  skeleton: "Pensando la estructura",
   first: "Armando el flujo en el lienzo",
   checking: "Revisando lo que armé",
   corrective: "Corrigiendo lo que no cerraba",
@@ -62,6 +64,8 @@ export function phaseDetail(input: {
 }): string {
   const pasos = input.nodes === 1 ? "1 paso" : `${input.nodes} pasos`;
   switch (input.phase) {
+    case "skeleton":
+      return "Definiendo qué va adentro de qué";
     case "queued":
       return "Ya arranco.";
     case "first":
@@ -98,6 +102,8 @@ export type PublicBuildJob = {
   edges: FlowEdge[];
   name: string;
   text: string;
+  /** La forma en palabras: se muestra arriba del contador y queda en el historial. */
+  outline: string;
   missing: string[];
   rounds: number;
   elapsedMs: number;
@@ -209,6 +215,8 @@ export function buildJobView(row: {
   edges: FlowEdge[];
   name: string;
   text: string;
+  /** La forma en palabras: se muestra arriba del contador y queda en el historial. */
+  outline?: string;
   missing: string[];
   rounds: number;
   createdAt: string;
@@ -237,6 +245,7 @@ export function buildJobView(row: {
     edges: row.edges,
     name: row.name,
     text: row.text,
+    outline: row.outline ?? "",
     missing: row.missing,
     rounds: row.rounds,
     elapsedMs: Math.max(0, end - new Date(row.createdAt).getTime()),

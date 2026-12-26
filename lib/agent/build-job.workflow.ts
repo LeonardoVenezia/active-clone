@@ -18,6 +18,13 @@ import {
 export const MAX_ROUNDS = 3;
 const STEP_CAP_MS = 240_000;
 const DEFAULT_CAP_MS = 900_000;
+const CATALOG_APP_LINE = /^- ([a-z0-9_-]+) \(/gm;
+const LEADING_DASH = /^- /;
+const TRAILING_PAREN = / \($/;
+const APP_ALIAS: Record<string, string> = {
+  googledrive: "(drive)",
+  googlesheets: "(sheets|planilla)",
+};
 
 function capMs(): number {
   const fromEnv = Number(process.env.BUILD_JOB_CAP_MS);
@@ -69,8 +76,13 @@ export async function buildJobFailStep(
 }
 
 async function makeCtx(job: BuildJob, deadline: number) {
-  const { runFirstPass, runCorrectivePass, runGuidePass, computeErrors } =
-    await import("@/lib/agent/build-job-engine");
+  const {
+    runFirstPass,
+    runCorrectivePass,
+    runGuidePass,
+    runSkeletonPass,
+    computeErrors,
+  } = await import("@/lib/agent/build-job-engine");
   const {
     saveBuildState,
     saveBuildText,
@@ -88,6 +100,36 @@ async function makeCtx(job: BuildJob, deadline: number) {
   const catalog = await catalogText(job.userId).catch(
     () => "Catalog unavailable right now."
   );
+  const apps = new Set<string>([
+    "formula",
+    "condition",
+    "http",
+    "loop",
+    ...(catalog.match(CATALOG_APP_LINE) ?? []).map((l) =>
+      l.replace(LEADING_DASH, "").replace(TRAILING_PAREN, "")
+    ),
+    "gmail",
+    "googlesheets",
+    "googledrive",
+    "googledocs",
+    "notion",
+    "airtable",
+    "hubspot",
+    "jira",
+    "outlook",
+    "slack",
+  ]);
+  const requestApps = [
+    "gmail",
+    "slack",
+    "googlesheets",
+    "googledrive",
+    "tiendanube",
+    "mercadopago",
+    "mercadolibre",
+    "notion",
+    "airtable",
+  ].filter((a) => new RegExp(APP_ALIAS[a] ?? a, "i").test(job.instruction));
   let text = job.text;
   let lastWrite = 0;
   let lastShapeWrite = 0;
@@ -100,6 +142,8 @@ async function makeCtx(job: BuildJob, deadline: number) {
     catalog,
     stepCapMs: STEP_CAP_MS,
     deadline,
+    apps,
+    requestApps,
     onText: (delta: string) => {
       text += delta;
       const now = Date.now();
@@ -131,7 +175,13 @@ async function makeCtx(job: BuildJob, deadline: number) {
   return {
     ctx,
     currentText: () => text,
-    engine: { runFirstPass, runCorrectivePass, runGuidePass, computeErrors },
+    engine: {
+      runFirstPass,
+      runCorrectivePass,
+      runGuidePass,
+      runSkeletonPass,
+      computeErrors,
+    },
   };
 }
 
@@ -194,6 +244,9 @@ export async function buildJobFirstStep(
     state.errors = engine.computeErrors(ctx, state);
     await saveBuildState(job.id, state);
   } else {
+    // Primero la forma: si el esqueleto no queda aceptado, el armado sigue igual.
+    state = await engine.runSkeletonPass(ctx, state);
+    await saveBuildState(job.id, state);
     state = await engine.runFirstPass(ctx, state);
   }
   if (!state.touched) {
@@ -494,8 +547,11 @@ export async function buildJobFinishStep(
 
   const notice = buildNotice({ canceled, state, missingLines });
 
+  const outlineLine = state.outline
+    ? `Así lo pensé armar:\n${state.outline}\n\n`
+    : "";
   const finalText =
-    `${text.trim()}${notice}`.trim() ||
+    `${outlineLine}${text.trim()}${notice}`.trim() ||
     "No pude armar nada esta vez. Tu pedido quedó guardado; decime cómo seguimos.";
 
   if (state.touched) {

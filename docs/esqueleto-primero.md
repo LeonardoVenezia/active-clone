@@ -56,6 +56,8 @@ Contesta con una de tres: "Sí, dale" / "Cambiá algo" / "Armalo directo".
 
 **"Cambiá algo".** El usuario lo dice en sus palabras; el modelo reescribe sólo el esqueleto, no el lienzo. Vuelve la forma nueva y la misma pregunta. Hasta tres vueltas; después pregunta un dato concreto en vez de seguir proponiendo.
 
+**Si cierra la pestaña sin contestar.** El trabajo queda en "esperando tu OK", guardado: no arma solo y no se pierde. A los 30 minutos se cierra como "esperando tu OK" (ni fallido ni parcial) sólo para no dejar filas colgadas, y **la propuesta no vence**: si el usuario vuelve a las tres horas y dice "dale", se arma desde el esqueleto guardado, sin volver a planear. Cualquier respuesta ("dale", "cambiá X", "armalo directo") retoma desde ahí.
+
 **"Armalo directo".** Es el escape que ya definimos: no se espera aprobación. El esqueleto se arma y se verifica igual (las reglas 1 a 12 corren siempre), y antes de llenar aparece una línea en el chat, "Lo armo así: …", con el resumen en palabras. El usuario puede cortarlo o cancelar mientras llena. No hay espera ni pregunta.
 
 ## 5. Ejemplo completo: reclamos de envíos demorados

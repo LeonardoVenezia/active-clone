@@ -24,6 +24,11 @@ import {
   connectionStatuses,
   connectOutcome,
 } from "@/lib/agent/capabilities";
+import {
+  renderOutline,
+  type Skeleton,
+  skeletonErrors,
+} from "@/lib/agent/skeleton";
 import type { Selection } from "@/lib/model-select";
 import { languageModel } from "@/lib/model-select";
 import { discoverComposio } from "@/plugins/composio/steps/catalog";
@@ -55,6 +60,10 @@ export type BuildEngineCtx = {
   /** Se llama en cada operación sobre el lienzo: mantiene vivo el contador de pasos. */
   onOp?: () => void;
   shouldCancel: () => Promise<boolean>;
+  /** Apps reales del catálogo, para verificar el esqueleto. */
+  apps?: Set<string>;
+  /** Apps que el pedido nombra. */
+  requestApps?: string[];
 };
 
 const MAX_PASS_TOKENS = 8192;
@@ -345,6 +354,94 @@ export function computeErrors(
     currentRequest: ctx.instruction,
     intentChecks: false,
   });
+}
+
+/**
+ * Paso de esqueleto: la forma del flujo antes de tocar el lienzo.
+ *
+ * El modelo declara la estructura y el código la verifica con reglas
+ * mecánicas. No espera al usuario: si el esqueleto queda aceptado, se muestra
+ * en palabras y el armado sigue.
+ */
+export async function runSkeletonPass(
+  ctx: BuildEngineCtx,
+  state: BuildJobState
+): Promise<BuildJobState> {
+  await ctx.onPhase("skeleton", "running");
+  const messages: ModelMessage[] = [
+    ...state.past.map(
+      (m) => ({ role: m.role, content: m.content }) as ModelMessage
+    ),
+    { role: "user", content: ctx.instruction },
+    {
+      role: "user",
+      content: `[App step, not from the user] Before touching the canvas, declare the STRUCTURE of the flow with set_skeleton: one trigger plus nested blocks. Block kinds: step {id, kind:"step", does, app}, loop {id, kind:"loop", over, as, blocks}, branch {id, kind:"branch", on, then, else}, stop {id, kind:"stop", why}. No parameters, no formulas, no node configs yet: only the shape and what goes inside what. The app checks the shape and tells you what to fix.`,
+    },
+  ];
+  const tools = {
+    set_skeleton: tool({
+      description:
+        "Declare the flow structure (trigger + nested blocks) before building. No parameters yet.",
+      inputSchema: z.object({ json: z.string().min(2) }),
+      execute: ({ json }) => {
+        let parsed: Skeleton;
+        try {
+          parsed = JSON.parse(json) as Skeleton;
+        } catch (e) {
+          return {
+            ok: false,
+            violations: ["el JSON no se puede leer"],
+            note: e instanceof Error ? e.message : "bad json",
+          };
+        }
+        const errs = skeletonErrors(parsed, {
+          apps: ctx.apps ?? new Set<string>(),
+          requestApps: ctx.requestApps,
+        });
+        if (errs.length) {
+          return {
+            ok: false,
+            violations: errs,
+            note: "Rewrite the skeleton with these violations fixed and call set_skeleton again.",
+          };
+        }
+        state.skeleton = parsed;
+        state.outline = renderOutline(parsed);
+        return {
+          ok: true,
+          note: "Structure accepted. Do not build it in this step.",
+        };
+      },
+    }),
+  } as unknown as ToolSet;
+  const r = await runPass(ctx, state, messages, {
+    visible: false,
+    tools,
+    maxSteps: 3,
+    maxTokens: 4096,
+  });
+  state.usage.passes += 1;
+  state.usage.modelCalls += r.calls;
+  if (r.capHit) {
+    state.stepCapped = true;
+  }
+  if (state.outline) {
+    console.info(
+      "[ai-build-job-skeleton]",
+      JSON.stringify({
+        jobId: ctx.jobId,
+        accepted: true,
+        blocks: ((state.skeleton as Skeleton | undefined)?.blocks ?? []).length,
+      })
+    );
+  } else {
+    console.info(
+      "[ai-build-job-skeleton]",
+      JSON.stringify({ jobId: ctx.jobId, accepted: false })
+    );
+  }
+  await ctx.onState(state);
+  return state;
 }
 
 /** Pasada inicial: conversación y armado en el mismo turno, como en el request. */

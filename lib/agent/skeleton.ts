@@ -285,3 +285,67 @@ export function skeletonErrors(
 
 export const skeletonOk = (skeleton: Skeleton, ctx: SkeletonContext): boolean =>
   skeletonErrors(skeleton, ctx).length === 0;
+
+/** Una línea por bloque, con sangría según la profundidad. */
+function walkOutline(blocks: SkeletonBlock[], prefix: string): string[] {
+  const lines: string[] = [];
+  for (const block of blocks) {
+    lines.push(...outlineLines(block, prefix));
+  }
+  return lines;
+}
+
+function outlineLines(block: SkeletonBlock, prefix: string): string[] {
+  switch (block.kind) {
+    case "step":
+      return [`${prefix}${block.does}`];
+    case "loop":
+      return [
+        `${prefix}por cada uno de ${block.over}:`,
+        ...walkOutline(block.blocks ?? [], `${prefix}  `),
+      ];
+    case "branch":
+      return branchOutlineLines(block, prefix);
+    case "stop":
+      return [`${prefix}${stopOutlineLine(block)}`];
+    default:
+      return [];
+  }
+}
+
+function branchOutlineLines(
+  block: Extract<SkeletonBlock, { kind: "branch" }>,
+  prefix: string
+): string[] {
+  const lines = [
+    `${prefix}si ${block.on}:`,
+    ...walkOutline(block.then ?? [], `${prefix}  `),
+  ];
+  if ((block.else ?? []).length) {
+    lines.push(
+      `${prefix}si no:`,
+      ...walkOutline(block.else ?? [], `${prefix}  `)
+    );
+  }
+  return lines;
+}
+
+function stopOutlineLine(
+  block: Extract<SkeletonBlock, { kind: "stop" }>
+): string {
+  return block.why ? `corto ahí (${block.why})` : "corto ahí";
+}
+
+/** El esqueleto en palabras, para que el usuario lo lea antes de que se llene. */
+export function renderOutline(skeleton: Skeleton): string {
+  const when = String(skeleton.trigger?.what ?? "").trim();
+  const every = String(skeleton.trigger?.every ?? "").trim();
+  const arranque = when
+    ? `arranca cuando ${when}`
+    : "arranca con el disparador que pediste";
+  const cadencia = every ? `, cada ${every}` : "";
+  return [
+    `${arranque}${cadencia}`,
+    ...walkOutline(skeleton.blocks ?? [], ""),
+  ].join("\n");
+}
