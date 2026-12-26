@@ -41,6 +41,10 @@ export type BuildJobState = {
   stepCapped: boolean;
   interrupted: boolean;
   closeReason: string;
+  /** Colapso determinista de Loops hermanos, si se aplicó. */
+  collapsed?: { removed: string[]; into: string; movedSteps: number } | null;
+  /** Por qué no se aplicó el colapso (o por qué se descartó). */
+  collapseNote?: string;
   connect: unknown | null;
   form: unknown | null;
   usage: { passes: number; modelCalls: number };
