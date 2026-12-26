@@ -1,4 +1,3 @@
-import type { TemplateDiagnostic } from "../template-diagnostics";
 import { relations } from "drizzle-orm";
 import {
   boolean,
@@ -10,6 +9,7 @@ import {
   unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { TemplateDiagnostic } from "../template-diagnostics";
 import type { IntegrationType } from "../types/integration";
 import { generateId } from "../utils/id";
 
@@ -334,8 +334,12 @@ export const companySubscriptions = pgTable("company_subscriptions", {
   currentPeriodStart: timestamp("current_period_start"),
   currentPeriodEnd: timestamp("current_period_end"),
   cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
-  limitsOverride: jsonb("limits_override").$type<Record<string, number | null>>(),
+  limitsOverride:
+    jsonb("limits_override").$type<Record<string, number | null>>(),
   note: text("note"),
+  // Cuándo ocurrió el último evento de Paddle que aplicamos, para descartar
+  // los que llegan fuera de orden.
+  lastEventAt: timestamp("last_event_at"),
   updatedBy: text("updated_by"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),

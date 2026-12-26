@@ -1,9 +1,14 @@
 import "server-only";
 
-import { and, count, eq, gte } from "drizzle-orm";
+import { and, count, eq, gte, inArray, sql } from "drizzle-orm";
 import { managementWorkflowScopes } from "@/lib/console/schema";
 import { db } from "@/lib/db";
-import { members, workflowExecutions, workflows } from "@/lib/db/schema";
+import {
+  invitations,
+  members,
+  workflowExecutions,
+  workflows,
+} from "@/lib/db/schema";
 import {
   type Allowance,
   decideActivation,
@@ -13,6 +18,8 @@ import {
 import type { PlanLimits } from "./plans";
 import { findPlan, getCompanyBilling } from "./store";
 
+export type { Allowance } from "./decide";
+
 export type CompanyUsage = {
   activeWorkflows: number;
   users: number;
@@ -21,69 +28,101 @@ export type CompanyUsage = {
 
 export type Entitlements = {
   organizationId: string;
-  planCode: string | null;
+  planCode: string;
   status: string;
   interval: string;
   source: string;
   limits: PlanLimits | null;
   usage: CompanyUsage;
-  /** false = la empresa no tiene plan: no se le aplica ningún límite. */
   enforced: boolean;
   blocked: boolean;
+  periodEnd: Date | null;
 };
+
+/** Plan que se aplica a una empresa sin suscripción cargada. */
+export const DEFAULT_PLAN_CODE = "gratis";
 
 export function monthStart(now = new Date()): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+}
+
+/**
+ * Workflows que cuentan para una empresa: los asignados a ella y los de sus
+ * miembros, tengan o no empresa asignada. Un workflow personal no queda fuera
+ * de todo tope.
+ */
+async function workflowIdsFor(organizationId: string) {
+  const scoped = await db
+    .select({ id: managementWorkflowScopes.workflowId })
+    .from(managementWorkflowScopes)
+    .where(eq(managementWorkflowScopes.organizationId, organizationId));
+  const owned = await db
+    .select({ id: workflows.id })
+    .from(workflows)
+    .innerJoin(members, eq(members.userId, workflows.userId))
+    .where(eq(members.organizationId, organizationId));
+  return [...new Set([...scoped, ...owned].map((row) => row.id))];
 }
 
 export async function getCompanyUsage(
   organizationId: string
 ): Promise<CompanyUsage> {
   try {
-    return await countUsage(organizationId);
+    const ids = await workflowIdsFor(organizationId);
+    if (ids.length === 0) {
+      const [onlyMembers] = await db
+        .select({ value: count() })
+        .from(members)
+        .where(eq(members.organizationId, organizationId));
+      const [onlyInvites] = await db
+        .select({ value: count() })
+        .from(invitations)
+        .where(
+          and(
+            eq(invitations.organizationId, organizationId),
+            eq(invitations.status, "pending")
+          )
+        );
+      return {
+        activeWorkflows: 0,
+        users: (onlyMembers?.value ?? 0) + (onlyInvites?.value ?? 0),
+        executionsThisMonth: 0,
+      };
+    }
+    const [activeRow] = await db
+      .select({ value: count() })
+      .from(workflows)
+      .where(and(eq(workflows.active, true), inArray(workflows.id, ids)));
+    const [membersRow] = await db
+      .select({ value: count() })
+      .from(members)
+      .where(eq(members.organizationId, organizationId));
+    const [invitesRow] = await db
+      .select({ value: count() })
+      .from(invitations)
+      .where(
+        and(
+          eq(invitations.organizationId, organizationId),
+          eq(invitations.status, "pending")
+        )
+      );
+    const [runsRow] = await db
+      .select({ value: count() })
+      .from(workflowExecutions)
+      .where(
+        and(
+          inArray(workflowExecutions.workflowId, ids),
+          gte(workflowExecutions.startedAt, monthStart())
+        )
+      );
+    return {
+      activeWorkflows: activeRow?.value ?? 0,
+      users: (membersRow?.value ?? 0) + (invitesRow?.value ?? 0),
+      executionsThisMonth: runsRow?.value ?? 0,
+    };
   } catch {
-    // Sin las tablas de billing la app no se bloquea: se cuenta cero.
     return { activeWorkflows: 0, users: 0, executionsThisMonth: 0 };
   }
-}
-
-async function countUsage(organizationId: string): Promise<CompanyUsage> {
-  const [activeRow] = await db
-    .select({ value: count() })
-    .from(workflows)
-    .innerJoin(
-      managementWorkflowScopes,
-      eq(managementWorkflowScopes.workflowId, workflows.id)
-    )
-    .where(
-      and(
-        eq(managementWorkflowScopes.organizationId, organizationId),
-        eq(workflows.active, true)
-      )
-    );
-  const [usersRow] = await db
-    .select({ value: count() })
-    .from(members)
-    .where(eq(members.organizationId, organizationId));
-  const [runsRow] = await db
-    .select({ value: count() })
-    .from(workflowExecutions)
-    .innerJoin(workflows, eq(workflows.id, workflowExecutions.workflowId))
-    .innerJoin(
-      managementWorkflowScopes,
-      eq(managementWorkflowScopes.workflowId, workflows.id)
-    )
-    .where(
-      and(
-        eq(managementWorkflowScopes.organizationId, organizationId),
-        gte(workflowExecutions.startedAt, monthStart())
-      )
-    );
-  return {
-    activeWorkflows: activeRow?.value ?? 0,
-    users: usersRow?.value ?? 0,
-    executionsThisMonth: runsRow?.value ?? 0,
-  };
 }
 
 export async function getEntitlements(
@@ -91,70 +130,70 @@ export async function getEntitlements(
 ): Promise<Entitlements> {
   const subscription = await getCompanyBilling(organizationId);
   const usage = await getCompanyUsage(organizationId);
-  if (!subscription) {
-    return {
-      organizationId,
-      planCode: null,
-      status: "none",
-      interval: "month",
-      source: "none",
-      limits: null,
-      usage,
-      enforced: false,
-      blocked: false,
-    };
-  }
-  const plan = await findPlan(subscription.planCode);
+  const planCode = subscription?.planCode || DEFAULT_PLAN_CODE;
+  const plan = await findPlan(planCode);
   const limits =
-    (subscription.limitsOverride as PlanLimits | null) || plan?.limits || null;
+    (subscription?.limitsOverride as PlanLimits | null) || plan?.limits || null;
+  const status = subscription?.status || "free";
   return {
     organizationId,
-    planCode: subscription.planCode,
-    status: subscription.status,
-    interval: subscription.interval,
-    source: subscription.source,
+    planCode,
+    status,
+    interval: subscription?.interval || "month",
+    source: subscription?.source || "none",
     limits,
     usage,
     enforced: true,
-    blocked: subscription.status === "canceled",
+    blocked: status === "canceled" || status === "paused",
+    periodEnd: subscription?.currentPeriodEnd ?? null,
   };
 }
 
-export type { Allowance } from "./decide";
+function allowanceInput(ent: Entitlements, used: number) {
+  return {
+    limits: ent.limits,
+    enforced: ent.enforced,
+    status: ent.status,
+    used,
+    periodEnd: ent.periodEnd,
+  };
+}
 
 export async function organizationForWorkflow(
   workflowId: string
 ): Promise<string | null> {
   try {
-    const [row] = await db
+    const [scope] = await db
       .select({ organizationId: managementWorkflowScopes.organizationId })
       .from(managementWorkflowScopes)
       .where(eq(managementWorkflowScopes.workflowId, workflowId));
-    return row?.organizationId ?? null;
+    if (scope) {
+      return scope.organizationId;
+    }
+    // Sin empresa asignada: cuenta contra la empresa de su dueño (la más
+    // antigua, para que el resultado sea siempre el mismo).
+    const [owner] = await db
+      .select({ organizationId: members.organizationId })
+      .from(workflows)
+      .innerJoin(members, eq(members.userId, workflows.userId))
+      .where(eq(workflows.id, workflowId))
+      .orderBy(members.createdAt)
+      .limit(1);
+    return owner?.organizationId ?? null;
   } catch {
     return null;
   }
 }
 
-/** ¿Puede arrancar otra corrida este mes la empresa dueña del workflow? */
 export async function canRunWorkflow(workflowId: string): Promise<Allowance> {
   const organizationId = await organizationForWorkflow(workflowId);
   if (!organizationId) {
     return { ok: true };
   }
   const ent = await getEntitlements(organizationId);
-  if (!(ent.enforced && ent.limits)) {
-    return { ok: true };
-  }
-  return decideRun({
-    limits: ent.limits,
-    enforced: ent.enforced,
-    status: ent.status,
-    used: ent.usage.executionsThisMonth,
-  });
+  return decideRun(allowanceInput(ent, ent.usage.executionsThisMonth));
 }
 
-/** ¿Puede activar (poner en marcha) un workflow más? */
 export async function canActivateWorkflow(
   workflowId: string
 ): Promise<Allowance> {
@@ -163,27 +202,63 @@ export async function canActivateWorkflow(
     return { ok: true };
   }
   const ent = await getEntitlements(organizationId);
-  if (!(ent.enforced && ent.limits)) {
-    return { ok: true };
-  }
-  return decideActivation({
-    limits: ent.limits,
-    enforced: ent.enforced,
-    status: ent.status,
-    used: ent.usage.activeWorkflows,
+  return decideActivation(allowanceInput(ent, ent.usage.activeWorkflows));
+}
+
+export async function canAddUser(organizationId: string): Promise<Allowance> {
+  const ent = await getEntitlements(organizationId);
+  return decideUser(allowanceInput(ent, ent.usage.users));
+}
+
+export type SlotResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; error: string };
+
+/**
+ * Reserva un lugar de corrida y ejecuta `work` en la misma transacción, con un
+ * lock por empresa: dos pedidos simultáneos en el límite no pasan los dos.
+ */
+export async function withRunSlot<T>(
+  workflowId: string,
+  work: (tx: typeof db) => Promise<T>
+): Promise<SlotResult<T>> {
+  const organizationId = await organizationForWorkflow(workflowId);
+  return db.transaction(async (tx) => {
+    if (organizationId) {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`billing-run:${organizationId}`}))`
+      );
+      const ent = await getEntitlements(organizationId);
+      const decision = decideRun(
+        allowanceInput(ent, ent.usage.executionsThisMonth)
+      );
+      if (!decision.ok) {
+        return { ok: false as const, error: decision.error };
+      }
+    }
+    return { ok: true as const, value: await work(tx as unknown as typeof db) };
   });
 }
 
-/** ¿Entra un usuario más en la empresa según el plan? */
-export async function canAddUser(organizationId: string): Promise<Allowance> {
-  const ent = await getEntitlements(organizationId);
-  if (!(ent.enforced && ent.limits)) {
-    return { ok: true };
-  }
-  return decideUser({
-    limits: ent.limits,
-    enforced: ent.enforced,
-    status: ent.status,
-    used: ent.usage.users,
+/** Lo mismo para activar un workflow. */
+export async function withActivationSlot<T>(
+  workflowId: string,
+  work: (tx: typeof db) => Promise<T>
+): Promise<SlotResult<T>> {
+  const organizationId = await organizationForWorkflow(workflowId);
+  return db.transaction(async (tx) => {
+    if (organizationId) {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`billing-activate:${organizationId}`}))`
+      );
+      const ent = await getEntitlements(organizationId);
+      const decision = decideActivation(
+        allowanceInput(ent, ent.usage.activeWorkflows)
+      );
+      if (!decision.ok) {
+        return { ok: false as const, error: decision.error };
+      }
+    }
+    return { ok: true as const, value: await work(tx as unknown as typeof db) };
   });
 }

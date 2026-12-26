@@ -5,6 +5,7 @@ import { verifyPaddleSignature } from "@/lib/billing/signature";
 import {
   applyPaddleSubscription,
   findBillingBySubscriptionId,
+  findBillingEvent,
   markBillingEvent,
   recordBillingEvent,
   setSubscriptionStatus,
@@ -13,6 +14,7 @@ import {
 type PaddleEvent = {
   event_id?: string;
   event_type?: string;
+  occurred_at?: string;
   data?: Record<string, unknown>;
 };
 
@@ -65,6 +67,12 @@ export async function POST(request: Request) {
       ? (customData.organization_id as string)
       : null);
 
+  // Un evento que ya se aplicó bien es un reintento y no se repite. Uno que
+  // quedó guardado con error se vuelve a aplicar: si no, se pierde para siempre.
+  const prior = await findBillingEvent(eventId).catch(() => null);
+  if (prior?.processedAt && !prior.error) {
+    return NextResponse.json({ ok: true, duplicate: true });
+  }
   const fresh = await recordBillingEvent({
     id: eventId,
     type: eventType,
@@ -72,17 +80,26 @@ export async function POST(request: Request) {
     subscriptionId,
     payload: event as Record<string, unknown>,
   }).catch(() => false);
-  if (!fresh) {
+  if (!(fresh || prior)) {
     return NextResponse.json({ ok: true, duplicate: true });
   }
 
   try {
-    const effect = eventEffect(eventType, data);
+    const occurredAt =
+      typeof event.occurred_at === "string" ? event.occurred_at : null;
+    const effect = eventEffect(eventType, data, occurredAt);
     if (effect.kind === "subscription") {
-      const applied = await applyPaddleSubscription(effect.subscription);
+      const applied = await applyPaddleSubscription(
+        effect.subscription,
+        effect.occurredAt
+      );
       organizationId = applied.organizationId || organizationId;
     } else if (effect.kind === "status" && subscriptionId) {
-      await setSubscriptionStatus(subscriptionId, effect.status);
+      await setSubscriptionStatus(
+        subscriptionId,
+        effect.status,
+        effect.occurredAt
+      );
     }
     // Reembolsos (adjustment.created) y el resto se guardan para revisión: un
     // reembolso parcial no equivale a cancelar, así que no tocamos el acceso.

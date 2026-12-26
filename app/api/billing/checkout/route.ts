@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { members } from "@/lib/db/schema";
 
 /** Abre un checkout de Paddle. El precio sale del panel de Paddle, no de la UI. */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: permisos, catálogo y estado de la suscripción se validan en un solo lugar
 export async function POST(request: Request) {
   try {
     const session = await auth.api.getSession({ headers: request.headers });
@@ -68,6 +69,19 @@ export async function POST(request: Request) {
       );
     }
     const current = await getCompanyBilling(organizationId);
+    if (
+      current?.paddleSubscriptionId &&
+      ["active", "trialing", "past_due", "paused"].includes(current.status)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Esta empresa ya tiene una suscripción. Cambiá de plan o de medio de pago desde el portal de Paddle.",
+          usePortal: true,
+        },
+        { status: 409 }
+      );
+    }
     const result = await createCheckoutTransaction({
       priceId,
       organizationId,

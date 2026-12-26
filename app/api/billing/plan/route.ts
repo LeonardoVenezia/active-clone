@@ -1,11 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import {
-  billingEnabled,
-  isBillingAdmin,
-  priceIdFor,
-} from "@/lib/billing/config";
+import { isBillingAdmin, priceIdFor } from "@/lib/billing/config";
 import { getEntitlements } from "@/lib/billing/entitlements";
 import {
   billingStorage,
@@ -46,7 +42,7 @@ export async function GET(request: Request) {
       getPlans(),
       getCompanyBilling(organizationId),
       getEntitlements(organizationId),
-      billingStorage(),
+      isBillingAdmin(session.user.email) ? billingStorage() : null,
     ]);
     const canManage =
       membership.role === "owner" || membership.role === "admin";
@@ -71,16 +67,16 @@ export async function GET(request: Request) {
               source: subscription.source,
               cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
               currentPeriodEnd: subscription.currentPeriodEnd,
-              hasPaddleCustomer: !!subscription.paddleCustomerId,
-              note: subscription.note,
             }
           : null,
         entitlements,
         role: membership.role,
         canManage,
-        billingEnabled: billingEnabled(),
-        canSetByHand: isBillingAdmin(session.user.email),
-        storage: { ready: storage.ready, plans: storage.plans },
+        // Sólo para el equipo: si esta base tiene la migración aplicada.
+        ...(storage
+          ? { storage: { ready: storage.ready, plans: storage.plans } }
+          : {}),
+        ...(isBillingAdmin(session.user.email) ? { canSetByHand: true } : {}),
       },
       { headers: { "Cache-Control": "no-store" } }
     );

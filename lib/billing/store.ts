@@ -184,7 +184,8 @@ export function subscriptionFields(subscription: PaddleSubscription) {
  * preferimos no degradar a nadie por una variable de entorno faltante.
  */
 export async function applyPaddleSubscription(
-  subscription: PaddleSubscription
+  subscription: PaddleSubscription,
+  occurredAt: string | null = null
 ): Promise<{ organizationId: string | null }> {
   const existing = await findBillingBySubscriptionId(subscription.id);
   const organizationId =
@@ -194,24 +195,30 @@ export async function applyPaddleSubscription(
   if (!organizationId) {
     return { organizationId: null };
   }
-  const fields = subscriptionFields(subscription);
   const current: CompanyBillingState = {
     planCode: existing?.planCode || null,
     status: existing?.status || "none",
     interval: (existing?.interval as "month" | "year") || "month",
     cancelAtPeriodEnd: existing?.cancelAtPeriodEnd,
     paddleSubscriptionId: existing?.paddleSubscriptionId || null,
+    lastEventAt: existing?.lastEventAt
+      ? existing.lastEventAt.toISOString()
+      : null,
   };
   const next = nextState(
     current,
-    { kind: "subscription", subscription },
+    { kind: "subscription", subscription, occurredAt },
     planForPriceId
   );
+  if (next === current) {
+    return { organizationId };
+  }
+  const fields = subscriptionFields(subscription);
   const planCode = next.planCode || "base";
   const values = {
     organizationId,
     planCode,
-    status: fields.status,
+    status: next.status,
     interval: next.interval,
     source: "paddle",
     paddleSubscriptionId: subscription.id,
@@ -220,6 +227,7 @@ export async function applyPaddleSubscription(
     currentPeriodStart: fields.periodStart,
     currentPeriodEnd: fields.periodEnd,
     cancelAtPeriodEnd: next.cancelAtPeriodEnd,
+    lastEventAt: next.lastEventAt ? new Date(next.lastEventAt) : null,
     updatedAt: new Date(),
   };
   await db
@@ -238,6 +246,7 @@ export async function applyPaddleSubscription(
         currentPeriodStart: values.currentPeriodStart,
         currentPeriodEnd: values.currentPeriodEnd,
         cancelAtPeriodEnd: values.cancelAtPeriodEnd,
+        lastEventAt: values.lastEventAt,
         updatedAt: values.updatedAt,
       },
     });
@@ -248,22 +257,36 @@ export async function applyPaddleSubscription(
 export async function setSubscriptionStatus(
   subscriptionId: string,
   status: string,
-  extra?: { cancelAtPeriodEnd?: boolean; periodEnd?: Date | null }
-) {
+  occurredAt: string | null = null
+): Promise<string | null> {
   const row = await findBillingBySubscriptionId(subscriptionId);
   if (!row) {
     return null;
   }
+  const current: CompanyBillingState = {
+    planCode: row.planCode,
+    status: row.status,
+    interval: (row.interval as "month" | "year") || "month",
+    cancelAtPeriodEnd: row.cancelAtPeriodEnd,
+    paddleSubscriptionId: row.paddleSubscriptionId,
+    lastEventAt: row.lastEventAt ? row.lastEventAt.toISOString() : null,
+  };
+  const next = nextState(
+    current,
+    { kind: "status", status: status as "active" | "past_due", occurredAt },
+    planForPriceId
+  );
+  if (
+    next.status === current.status &&
+    next.lastEventAt === current.lastEventAt
+  ) {
+    return row.organizationId;
+  }
   await db
     .update(companySubscriptions)
     .set({
-      status,
-      ...(extra?.cancelAtPeriodEnd === undefined
-        ? {}
-        : { cancelAtPeriodEnd: extra.cancelAtPeriodEnd }),
-      ...(extra?.periodEnd === undefined
-        ? {}
-        : { currentPeriodEnd: extra.periodEnd }),
+      status: next.status,
+      lastEventAt: next.lastEventAt ? new Date(next.lastEventAt) : null,
       updatedAt: new Date(),
     })
     .where(eq(companySubscriptions.organizationId, row.organizationId));
@@ -289,6 +312,18 @@ export async function recordBillingEvent(input: {
     .onConflictDoNothing()
     .returning({ id: billingEvents.id });
   return inserted.length > 0;
+}
+
+export async function findBillingEvent(id: string) {
+  const [row] = await db
+    .select({
+      id: billingEvents.id,
+      processedAt: billingEvents.processedAt,
+      error: billingEvents.error,
+    })
+    .from(billingEvents)
+    .where(eq(billingEvents.id, id));
+  return row || null;
 }
 
 export async function markBillingEvent(id: string, error?: string | null) {
