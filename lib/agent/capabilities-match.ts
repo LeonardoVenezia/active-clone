@@ -80,7 +80,7 @@ export type Brief = {
  * mencionadas en orden, y lo que no entra se informa como recortado en vez de
  * desaparecer en silencio.
  */
-function formatAppLine(app: BriefApp, actionsPerApp: number): string {
+function formatAppLine(app: AppFacts, actionsPerApp: number): string {
   const actions = app.actions.slice(0, actionsPerApp);
   const more =
     app.actions.length > actions.length
