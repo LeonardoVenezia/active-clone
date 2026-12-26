@@ -18,6 +18,12 @@ const check = (label: string, err: string | null, want: boolean) => { if (!!err 
 check("C-02 sin get-shipment", requestActionCoverageError(C02, [trigger("tiendanube/order-shipped"), action("slack/send-message"), action("whatsapp/send-message")], VALID), true);
 // Sin FP: el paso está dentro del Loop.
 check("C-02 con get-shipment en el Loop", requestActionCoverageError(C02, [trigger("tiendanube/order-shipped"), loop(["zipnova/get-shipment", "slack/send-message"])], VALID), false);
+// Sin FP: el detalle llega leyéndolo de list-shipments (shipments[0].status...), que es lo que pidió el usuario.
+const listLoop = (ref: string) => ({ id: "loop", data: { label: "Loop", type: "action", config: { actionType: "Loop", steps: [{ id: "ls", actionType: "zipnova/list-shipments", config: { externalId: "{{@item:Item.id}}" } }] } } }) as never;
+const msg = (text: string) => ({ id: "w", data: { label: "WhatsApp", type: "action", config: { actionType: "whatsapp/send-message", text } } });
+check("C-02 list-shipments leyendo shipments[0]", requestActionCoverageError(C02, [trigger("tiendanube/order-shipped"), listLoop(""), msg("Estado: {{@envio:Envio Zipnova.shipments[0].statusDetail}} tracking {{@envio:Envio Zipnova.shipments[0].tracking}}")], VALID), false);
+// TP: list-shipments pero nadie lee el detalle (solo cuenta cuántos hay): el dato no llega.
+check("C-02 list-shipments sin leer el detalle", requestActionCoverageError(C02, [trigger("tiendanube/order-shipped"), listLoop(""), msg("Hay {{@envio:Envio Zipnova.count}} envíos")], VALID), true);
 // Sin FP: el pedido nombra apps, no acciones.
 check("C-06 solo apps", requestActionCoverageError(C06, [trigger("whatsapp/message-received"), action("tiendanube/get-order"), action("slack/send-message")], VALID), false);
 check("C-18 solo apps", requestActionCoverageError(C18, [trigger("tiendanube/order-created"), action("slack/send-message")], VALID), false);

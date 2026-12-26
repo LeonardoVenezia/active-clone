@@ -798,12 +798,19 @@ export function requestCoverageError(promptText: string, nodes: FlowNode[], curr
  * single action of the named app satisfies are listed: naming just the app ("avisar por Slack") stays the app
  * check's job, because guessing which of an app's actions the user meant is how false warnings start.
  */
-const ACTION_INTENTS: Array<{ phrase: RegExp; app: RegExp; action: RegExp; name: string }> = [
-  // "el detalle del envío" is the shipment detail, not the list: list-shipments alone leaves the per-shipment fields (status,
-  // tracking) unavailable, which is exactly what C-02 was missing.
-  { phrase: /detalle\s+(?:del?\s+|de la\s+)?(?:env[ií]o|shipment)/i, app: /zipnova/i, action: /^zipnova\/get-shipment$/i, name: "el detalle del envío (zipnova/get-shipment)" },
-  { phrase: /estado\s+(?:del?\s+)?env[ií]o/i, app: /mercado\s*env[ií]os|mercado\s*libre|mercadolibre/i, action: /^mercadolibre\/get-shipment$/i, name: "el estado del envío (mercadolibre/get-shipment)" },
+const ACTION_INTENTS: Array<{ phrase: RegExp; app: RegExp; ok: (nodes: FlowNode[], used: Set<string>) => boolean; name: string }> = [
+  // "el detalle del envío" is satisfied by the shipment detail action OR by reading the detail out of the shipment list
+  // (shipments[0].status/tracking): what the user asked for is the data, not the action's name.
+  { phrase: /detalle\s+(?:del?\s+|de la\s+)?(?:env[ií]o|shipment)/i, app: /zipnova/i, ok: (nodes, used) => used.has("zipnova/get-shipment") || (used.has("zipnova/list-shipments") && readsShipmentDetailFromList(nodes)), name: "el detalle del envío (zipnova/get-shipment, o leerlo de zipnova/list-shipments)" },
+  { phrase: /estado\s+(?:del?\s+)?env[ií]o/i, app: /mercado\s*env[ií]os|mercado\s*libre|mercadolibre/i, ok: (_nodes, used) => used.has("mercadolibre/get-shipment"), name: "el estado del envío (mercadolibre/get-shipment)" },
 ];
+
+/** A list step whose output the flow actually reads per shipment ("...shipments[0].status"): the detail arrives. */
+function readsShipmentDetailFromList(nodes: FlowNode[]): boolean {
+  const strings: Array<{ path: string; value: string }> = [];
+  for (const n of nodes) collectStrings(n.data?.config ?? {}, "", strings);
+  return strings.some((s) => /\.shipments\[\d+\]\s*\./.test(s.value));
+}
 
 function usedActionTypes(nodes: FlowNode[]): Set<string> {
   const used = new Set<string>();
@@ -835,11 +842,11 @@ export function requestActionCoverageError(promptText: string, nodes: FlowNode[]
     missing.push(slug);
   }
 
-  // 2) A phrase that only one action of a named app satisfies.
+  // 2) A phrase that only one action of a named app satisfies (or an equivalent way to get the same data).
   for (const it of ACTION_INTENTS) {
     const at = promptText.search(it.phrase);
     if (at < 0 || !it.app.test(promptText) || removalBefore(at)) continue;
-    if ([...used].some((a) => it.action.test(a))) continue;
+    if (it.ok(nodes, used)) continue;
     missing.push(it.name);
   }
 
