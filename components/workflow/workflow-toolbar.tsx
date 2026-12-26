@@ -18,6 +18,7 @@ import {
   Settings2,
   Trash2,
   Undo2,
+  Upload,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -1294,6 +1295,7 @@ function ToolbarActions({
         <SaveButton handleSave={actions.handleSave} state={state} />
         <DownloadButton actions={actions} state={state} />
         <SaveTemplateButton actions={actions} state={state} />
+        <ImportTemplateButton />
       </ButtonGroup>
 
       {/* Save/Download - Desktop Horizontal */}
@@ -1301,6 +1303,7 @@ function ToolbarActions({
         <SaveButton handleSave={actions.handleSave} state={state} />
         <DownloadButton actions={actions} state={state} />
         <SaveTemplateButton actions={actions} state={state} />
+        <ImportTemplateButton />
       </ButtonGroup>
 
       {/* Visibility Toggle */}
@@ -1363,6 +1366,71 @@ function SaveTemplateButton({
     >
       <LayoutTemplate className="size-4" />
     </Button>
+  );
+}
+
+// Import-Template Button Component
+function ImportTemplateButton() {
+  const router = useRouter();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [importando, setImportando] = useState(false);
+
+  const importar = async (file: File) => {
+    setImportando(true);
+    try {
+      const texto = await file.text();
+      let archivo: unknown;
+      try {
+        archivo = JSON.parse(texto);
+      } catch {
+        throw new Error("El archivo no es un JSON válido.");
+      }
+      const r = await fetch("/api/plantillas/importar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(archivo),
+      });
+      const d = (await r.json().catch(() => ({}))) as { id?: string; nombre?: string; error?: string };
+      if (!r.ok || !d.id) {
+        throw new Error(d.error || "No se pudo importar la plantilla.");
+      }
+      toast.success(`Workflow "${d.nombre}" creado desde la plantilla.`);
+      router.push(`/workflows/${d.id}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo importar la plantilla.");
+    } finally {
+      setImportando(false);
+      if (inputRef.current) {
+        inputRef.current.value = "";
+      }
+    }
+  };
+
+  return (
+    <>
+      <input
+        accept="application/json,.json"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            void importar(file);
+          }
+        }}
+        ref={inputRef}
+        type="file"
+      />
+      <Button
+        className="border hover:bg-black/5 disabled:opacity-100 dark:hover:bg-white/5"
+        disabled={importando}
+        onClick={() => inputRef.current?.click()}
+        size="icon"
+        title="Importar plantilla"
+        variant="secondary"
+      >
+        {importando ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+      </Button>
+    </>
   );
 }
 

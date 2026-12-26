@@ -163,7 +163,9 @@ export async function runCase(kase: Case, o: RunOpts) {
     const turn = turnOf(text, ev); snap.turns.push(turn); snap.current = null; past.push({ role: "user", content: text }, { role: "assistant", content: turn.assistant.trim() });
     if (turn.canvasFinal) { snap.final = turn.canvasFinal as FinalCanvas; canvas = { nodes: snap.final.nodes, edges: snap.final.edges }; }
     progress(true);
-    if (turn.built || turn.error) break;
+    // A case that lists its own followUps is a multi-turn case on purpose (corrections, edits): drive every turn. Cases without
+    // followUps keep the old rule and stop at the first build.
+    if ((turn.built && !kase.followUps) || turn.error) break;
   }
   return { schema: 2, caseId: kase.id, variant: o.variant, modelId: o.modelId, ms: Date.now() - snap.startedAt, input: { turns: kase.turns ?? [], prompt: kase.prompt },
     turns: snap.turns, final: snap.final, modelCalls: snap.modelCalls, checks: checksFor(kase, snap.final, snap.turns) };

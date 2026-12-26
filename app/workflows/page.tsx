@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { MoreHorizontal, Play, Share2, Users } from "lucide-react";
+import { MoreHorizontal, Play, Share2, Upload, Users } from "lucide-react";
 import { AppHeader } from "@/components/app-header";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 type Row = { id: string; name: string; href: string; kind: "mail" | "canvas"; status?: string; steps?: number; trigger?: string; manual?: boolean; fields?: ManualInputField[]; updated?: string; shared?: boolean; sharedByMe?: boolean; sharedAdmin?: boolean };
+type Cat = { id: string; nombre: string; descripcion: string; categoria: string; requisitos: string[]; pasos: number };
 type Tpl = { id: string; name: string; description?: string | null; steps?: number; updatedAt?: string; orgId?: string | null; mine?: boolean; canManage?: boolean };
 type W = { id: string; name: string; updatedAt?: string; shared?: boolean; sharedByMe?: boolean; sharedAdmin?: boolean; nodes?: { data?: { type?: string; config?: { triggerType?: string } } }[] };
 type Share = { id: string; userId: string; email: string; name?: string | null };
@@ -59,6 +60,8 @@ export default function FlowsPage() {
   const signedIn = !!session?.user && !session.user.isAnonymous;
   const [rows, setRows] = useState<Row[] | null>(null);
   const [templates, setTemplates] = useState<Tpl[] | null>(null);
+  const [catalogo, setCatalogo] = useState<Cat[] | null>(null);
+  const [importando, setImportando] = useState(false);
   const [orgCtx, setOrgCtx] = useState<{ activeOrganizationId: string | null; canManageOrgTemplates: boolean }>({ activeOrganizationId: null, canManageOrgTemplates: false });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -96,6 +99,11 @@ export default function FlowsPage() {
         setTemplates(tr.ok && Array.isArray(td.templates) ? td.templates : []);
         setOrgCtx({ activeOrganizationId: td.activeOrganizationId || null, canManageOrgTemplates: !!td.canManageOrgTemplates });
       } catch { setTemplates([]); }
+      try {
+        const cr = await fetch("/api/plantillas", { cache: "no-store" });
+        const cd = await cr.json().catch(() => ({}));
+        setCatalogo(cr.ok && Array.isArray(cd.plantillas) ? cd.plantillas : []);
+      } catch { setCatalogo([]); }
     } catch { setError("No pude cargar tus workflows. Recargá para reintentar."); setRows([]); }
   }, []);
 
@@ -194,6 +202,31 @@ export default function FlowsPage() {
     } catch (e) { toast.error(e instanceof Error ? e.message : "Algo falló."); setBusy(""); }
   }
 
+  async function usarCatalogo(c: Cat) {
+    setBusy("cat" + c.id);
+    try {
+      const r = await fetch(`/api/plantillas/${c.id}/usar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "No se pudo crear el workflow.");
+      toast.success(`Workflow "${d.nombre}" creado desde la plantilla.`);
+      window.location.href = `/workflows/${d.id}`;
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Algo falló."); setBusy(""); }
+  }
+
+  async function importarArchivo(file: File) {
+    setImportando(true);
+    try {
+      const texto = await file.text();
+      let archivo: unknown;
+      try { archivo = JSON.parse(texto); } catch { throw new Error("El archivo no es un JSON válido."); }
+      const r = await fetch("/api/plantillas/importar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(archivo) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "No se pudo importar la plantilla.");
+      toast.success(`Workflow "${d.nombre}" creado desde la plantilla.`);
+      window.location.href = `/workflows/${d.id}`;
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Algo falló."); setImportando(false); }
+  }
+
   async function confirmRename() {
     if (!renameTpl || !renameName.trim()) return;
     const t = renameTpl;
@@ -268,6 +301,37 @@ export default function FlowsPage() {
           </div>
         </>;
       })()}
+      {catalogo !== null && catalogo.length > 0 && <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">Plantillas de active-clone</h2>
+          <label className={`inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm ${importando ? "opacity-60" : ""}`}>
+            <Upload className="size-4" />
+            {importando ? "Importando…" : "Importar archivo"}
+            <input
+              accept="application/json,.json"
+              className="hidden"
+              disabled={importando}
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) void importarArchivo(f); e.target.value = ""; }}
+              type="file"
+            />
+          </label>
+        </div>
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{catalogo.map(c => { const working = busy === "cat" + c.id; return <li key={c.id} className="flex flex-col gap-3 rounded-xl border border-dashed p-4">
+          <div className="space-y-1">
+            <div className="flex items-start justify-between gap-2">
+              <p className="break-words font-semibold leading-snug">{c.nombre}</p>
+              <Badge tone="blue">{c.categoria}</Badge>
+            </div>
+            <p className="text-xs text-muted-foreground">{c.descripcion}</p>
+            <p className="text-xs text-muted-foreground">{c.pasos} pasos · necesita: {c.requisitos.join(" · ")}</p>
+          </div>
+          <div className="mt-auto flex items-center gap-2">
+            <Button size="sm" disabled={working} onClick={() => void usarCatalogo(c)}>Usar</Button>
+            <Button asChild size="sm" variant="ghost"><Link href={`/plantillas/${c.id}`}>Ver</Link></Button>
+          </div>
+        </li>; })}</ul>
+      </div>}
+
       {templates !== null && templates.length > 0 && <div className="space-y-3"><h2 className="text-lg font-semibold">Plantillas</h2>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{templates.map(t => { const working = busy === "tpl" + t.id; return <li key={t.id} className="flex flex-col gap-3 rounded-xl border border-dashed p-4">
           <div className="space-y-1">

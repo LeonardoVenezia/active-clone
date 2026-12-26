@@ -1,0 +1,513 @@
+{
+  "name": "horas-telegram",
+  "title": "Horas por proyecto por Telegram",
+  "notes": [
+    "Caso de demo: la persona arranca y corta sesiones de trabajo por Telegram, y consulta cuántas horas lleva por proyecto y período.",
+    "El disparador y los pasos de envío necesitan la conexión de Telegram (el webhook se registra al guardar la conexión).",
+    "Cada sesión es una fila en 'horas' con inicio, fin y minutos: al cortar se cierra la sesión abierta más nueva del proyecto con compare-and-set (si la fila cambió, no se pisa).",
+    "Las horas de una sesión abierta se cuentan hasta ahora, así la consulta no queda vieja.",
+    "Cada rama sale del disparador con su propio nodo Condición: el motor sólo sigue la rama cuando la condición da verdadero."
+  ],
+  "records": [],
+  "nodes": [
+    {
+      "id": "trigger-1",
+      "type": "trigger",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "type": "trigger",
+        "label": "Mensaje de Telegram",
+        "status": "idle",
+        "config": {
+          "triggerType": "Integration",
+          "integrationTrigger": "telegram/incoming-message",
+          "integrationId": ""
+        }
+      }
+    },
+    {
+      "id": "fecha-local",
+      "type": "action",
+      "position": {
+        "x": 0,
+        "y": 180
+      },
+      "data": {
+        "type": "action",
+        "label": "Ubicar el mensaje",
+        "status": "idle",
+        "config": {
+          "actionType": "Fórmula",
+          "expression": "($ms := $toMillis(receivedAt) - 10800000;\n {\"fecha\": $fromMillis($ms, \"[Y0001]-[M01]-[D01]\"), \"texto\": $fromMillis($ms, \"[D01]/[M01]/[Y0001] [H01]:[m01]\")})",
+          "input": "{\"receivedAt\": \"{{@trigger-1:Mensaje de Telegram.receivedAt}}\"}"
+        }
+      }
+    },
+    {
+      "id": "ia",
+      "type": "action",
+      "position": {
+        "x": 0,
+        "y": 360
+      },
+      "data": {
+        "type": "action",
+        "label": "Entender el mensaje",
+        "status": "idle",
+        "config": {
+          "actionType": "ai-gateway/generate-text",
+          "aiProvider": "deepseek",
+          "aiModel": "deepseek-v4.1-flash-fast",
+          "aiFormat": "object",
+          "aiSchema": "[{\"name\":\"intencion\",\"type\":\"string\"},{\"name\":\"proyecto\",\"type\":\"string\"},{\"name\":\"proyecto_texto\",\"type\":\"string\"},{\"name\":\"desde\",\"type\":\"string\"},{\"name\":\"hasta\",\"type\":\"string\"},{\"name\":\"periodo\",\"type\":\"string\"}]",
+          "aiPrompt": "Sos el asistente de horas de una persona que factura por proyecto. Fecha y hora local del mensaje: {{@fecha-local:Ubicar el mensaje.result.texto}}.\nMensaje: \"{{@trigger-1:Mensaje de Telegram.text}}\"\n\nDevolvé:\n- intencion: \"inicio\" si arranca a trabajar en un proyecto (\"arranco con Acme\", \"empiezo en el estudio\"); \"fin\" si corta (\"paro\", \"listo con Acme\", \"terminé\"); \"consulta\" si pregunta cuántas horas lleva (\"cuántas horas le dediqué a Acme esta semana\"); \"otro\" para cualquier otra cosa.\n- proyecto: el proyecto como clave corta, sin acentos ni espacios, con guiones (\"acme\", \"estudio-verde\"). Si no lo nombra en un fin o una consulta, usá el proyecto de la última sesión abierta que aparezca en el mensaje; si no se puede, \"\".\n- proyecto_texto: cómo se llama el proyecto para mostrar (\"Acme\", \"Estudio Verde\").\n- Consultas, ventana de fechas en formato AAAA-MM-DD: desde y hasta (\"hoy\" = hoy; \"ayer\" = ayer; \"esta semana\" = lunes a hoy; \"la semana pasada\" = lunes a domingo de la semana anterior; \"este mes\" = del 1 del mes a hoy; \"los últimos N días\" = hace N-1 días hasta hoy; si no nombra período, este mes). periodo: cómo llamarlo en la respuesta, en palabras.\n  Si no es una consulta, dejá desde, hasta y periodo vacíos."
+        }
+      }
+    },
+    {
+      "id": "cond-inicio",
+      "type": "action",
+      "position": {
+        "x": -520,
+        "y": 540
+      },
+      "data": {
+        "type": "action",
+        "label": "¿Arranca a trabajar?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@ia:Entender el mensaje.object.intencion}} === 'inicio'"
+        }
+      }
+    },
+    {
+      "id": "guardar-inicio",
+      "type": "action",
+      "position": {
+        "x": -520,
+        "y": 720
+      },
+      "data": {
+        "type": "action",
+        "label": "Abrir la sesión",
+        "status": "idle",
+        "config": {
+          "actionType": "Datos",
+          "operation": "save",
+          "collection": "horas",
+          "key": "sesion-{{@trigger-1:Mensaje de Telegram.messageId}}",
+          "value": "{\"proyecto\": \"{{@ia:Entender el mensaje.object.proyecto}}\", \"proyecto_texto\": \"{{@ia:Entender el mensaje.object.proyecto_texto}}\", \"inicio\": \"{{@trigger-1:Mensaje de Telegram.receivedAt}}\", \"creado_en\": \"{{@trigger-1:Mensaje de Telegram.receivedAt}}\"}"
+        }
+      }
+    },
+    {
+      "id": "responder-inicio",
+      "type": "action",
+      "position": {
+        "x": -520,
+        "y": 900
+      },
+      "data": {
+        "type": "action",
+        "label": "Responder el inicio",
+        "status": "idle",
+        "config": {
+          "actionType": "telegram/send-message",
+          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
+          "text": "Arrancaste con {{@ia:Entender el mensaje.object.proyecto_texto}}. Avisame cuando termines con «paro con {{@ia:Entender el mensaje.object.proyecto_texto}}»."
+        }
+      }
+    },
+    {
+      "id": "cond-fin",
+      "type": "action",
+      "position": {
+        "x": -180,
+        "y": 540
+      },
+      "data": {
+        "type": "action",
+        "label": "¿Corta?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@ia:Entender el mensaje.object.intencion}} === 'fin'"
+        }
+      }
+    },
+    {
+      "id": "listar-fin",
+      "type": "action",
+      "position": {
+        "x": -180,
+        "y": 720
+      },
+      "data": {
+        "type": "action",
+        "label": "Listar las sesiones",
+        "status": "idle",
+        "config": {
+          "actionType": "Datos",
+          "operation": "list",
+          "collection": "horas",
+          "limit": "200"
+        }
+      }
+    },
+    {
+      "id": "buscar-abierta",
+      "type": "action",
+      "position": {
+        "x": -180,
+        "y": 900
+      },
+      "data": {
+        "type": "action",
+        "label": "Buscar la sesión abierta",
+        "status": "idle",
+        "config": {
+          "actionType": "Fórmula",
+          "expression": "($v := $filter(lista, function($r){ $not($r.value.borrado = true) and $r.value.proyecto = proyecto and $not($exists($r.value.fin)) });\n $p := $sort($v, function($a, $b){ $toMillis($a.value.inicio) > $toMillis($b.value.inicio) })[0];\n $m := $exists($p) ? $round(($toMillis(ahora) - $toMillis($p.value.inicio)) / 60000) : 0;\n {\"hay\": $exists($p),\n  \"clave\": ($exists($p) ? $p.key : \"\"),\n  \"esperado\": ($exists($p) ? $p.value : null),\n  \"nuevo\": ($exists($p) ? $merge([$p.value, {\"fin\": ahora, \"minutos\": $m}]) : null),\n  \"texto\": ($exists($p) ? \"Cerraste \" & $p.value.proyecto_texto & \": \" & $string($floor($m / 60)) & \"h \" & $string($m % 60) & \"m.\" : \"No tengo una sesión abierta en \" & proyecto_texto & \". Arrancala con «arranco con \" & proyecto_texto & \"».\")})",
+          "input": "{\"lista\": {{@listar-fin:Listar las sesiones.records}}, \"proyecto\": \"{{@ia:Entender el mensaje.object.proyecto}}\", \"proyecto_texto\": \"{{@ia:Entender el mensaje.object.proyecto_texto}}\", \"ahora\": \"{{@trigger-1:Mensaje de Telegram.receivedAt}}\"}"
+        }
+      }
+    },
+    {
+      "id": "cond-hay",
+      "type": "action",
+      "position": {
+        "x": -180,
+        "y": 1080
+      },
+      "data": {
+        "type": "action",
+        "label": "¿Hay sesión abierta?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@buscar-abierta:Buscar la sesión abierta.result.hay}} === true"
+        }
+      }
+    },
+    {
+      "id": "cerrar-sesion",
+      "type": "action",
+      "position": {
+        "x": -180,
+        "y": 1260
+      },
+      "data": {
+        "type": "action",
+        "label": "Cerrar la sesión",
+        "status": "idle",
+        "config": {
+          "actionType": "Datos",
+          "operation": "updateIfMatches",
+          "collection": "horas",
+          "key": "{{@buscar-abierta:Buscar la sesión abierta.result.clave}}",
+          "expected": "{{@buscar-abierta:Buscar la sesión abierta.result.esperado}}",
+          "value": "{{@buscar-abierta:Buscar la sesión abierta.result.nuevo}}"
+        }
+      }
+    },
+    {
+      "id": "responder-fin",
+      "type": "action",
+      "position": {
+        "x": -180,
+        "y": 1440
+      },
+      "data": {
+        "type": "action",
+        "label": "Responder el cierre",
+        "status": "idle",
+        "config": {
+          "actionType": "telegram/send-message",
+          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
+          "text": "{{@buscar-abierta:Buscar la sesión abierta.result.texto}}"
+        }
+      }
+    },
+    {
+      "id": "cond-sin",
+      "type": "action",
+      "position": {
+        "x": 160,
+        "y": 1080
+      },
+      "data": {
+        "type": "action",
+        "label": "¿No hay sesión?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@buscar-abierta:Buscar la sesión abierta.result.hay}} === false"
+        }
+      }
+    },
+    {
+      "id": "responder-sin",
+      "type": "action",
+      "position": {
+        "x": 160,
+        "y": 1260
+      },
+      "data": {
+        "type": "action",
+        "label": "Avisar que no hay sesión",
+        "status": "idle",
+        "config": {
+          "actionType": "telegram/send-message",
+          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
+          "text": "{{@buscar-abierta:Buscar la sesión abierta.result.texto}}"
+        }
+      }
+    },
+    {
+      "id": "cond-consulta",
+      "type": "action",
+      "position": {
+        "x": 500,
+        "y": 540
+      },
+      "data": {
+        "type": "action",
+        "label": "¿Pregunta horas?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@ia:Entender el mensaje.object.intencion}} === 'consulta'"
+        }
+      }
+    },
+    {
+      "id": "listar-consulta",
+      "type": "action",
+      "position": {
+        "x": 500,
+        "y": 720
+      },
+      "data": {
+        "type": "action",
+        "label": "Listar las sesiones",
+        "status": "idle",
+        "config": {
+          "actionType": "Datos",
+          "operation": "list",
+          "collection": "horas",
+          "limit": "200"
+        }
+      }
+    },
+    {
+      "id": "calcular-horas",
+      "type": "action",
+      "position": {
+        "x": 500,
+        "y": 900
+      },
+      "data": {
+        "type": "action",
+        "label": "Sumar las horas",
+        "status": "idle",
+        "config": {
+          "actionType": "Fórmula",
+          "expression": "($v := $filter(lista, function($r){ $not($r.value.borrado = true) and $substring($r.value.inicio, 0, 10) >= desde and $substring($r.value.inicio, 0, 10) <= hasta });\n $m := $map($v, function($r){ {\"p\": $r.value.proyecto_texto, \"m\": ($exists($r.value.fin) ? $r.value.minutos : $round(($toMillis(ahora) - $toMillis($r.value.inicio)) / 60000))} });\n $proys := $distinct($m.p);\n $tot := function($q){ $sum($m[p = $q].m) };\n $count($v) = 0 ? \"No tengo horas anotadas \" & periodo & \".\" : \"Horas \" & periodo & \": \" & $join($map($proys, function($q){ $q & \" \" & $string($floor($tot($q) / 60)) & \"h \" & $string($tot($q) % 60) & \"m\" }), \"; \") & \".\")",
+          "input": "{\"lista\": {{@listar-consulta:Listar las sesiones.records}}, \"desde\": \"{{@ia:Entender el mensaje.object.desde}}\", \"hasta\": \"{{@ia:Entender el mensaje.object.hasta}}\", \"periodo\": \"{{@ia:Entender el mensaje.object.periodo}}\", \"ahora\": \"{{@trigger-1:Mensaje de Telegram.receivedAt}}\"}"
+        }
+      }
+    },
+    {
+      "id": "responder-consulta",
+      "type": "action",
+      "position": {
+        "x": 500,
+        "y": 1080
+      },
+      "data": {
+        "type": "action",
+        "label": "Responder las horas",
+        "status": "idle",
+        "config": {
+          "actionType": "telegram/send-message",
+          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
+          "text": "{{@calcular-horas:Sumar las horas.result}}"
+        }
+      }
+    },
+    {
+      "id": "cond-otro",
+      "type": "action",
+      "position": {
+        "x": 860,
+        "y": 540
+      },
+      "data": {
+        "type": "action",
+        "label": "¿Es otra cosa?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@ia:Entender el mensaje.object.intencion}} === 'otro'"
+        }
+      }
+    },
+    {
+      "id": "respuesta-otro",
+      "type": "action",
+      "position": {
+        "x": 860,
+        "y": 720
+      },
+      "data": {
+        "type": "action",
+        "label": "Pedir algo",
+        "status": "idle",
+        "config": {
+          "actionType": "telegram/send-message",
+          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
+          "text": "Decime «arranco con Acme», «paro con Acme» o preguntame «cuántas horas le dediqué a Acme esta semana»."
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "source": "trigger-1",
+      "target": "fecha-local",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-2",
+      "source": "fecha-local",
+      "target": "ia",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-3",
+      "source": "ia",
+      "target": "cond-inicio",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-4",
+      "source": "ia",
+      "target": "cond-fin",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-5",
+      "source": "ia",
+      "target": "cond-consulta",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-6",
+      "source": "ia",
+      "target": "cond-otro",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-7",
+      "source": "cond-inicio",
+      "target": "guardar-inicio",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-8",
+      "source": "guardar-inicio",
+      "target": "responder-inicio",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-9",
+      "source": "cond-fin",
+      "target": "listar-fin",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-10",
+      "source": "listar-fin",
+      "target": "buscar-abierta",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-11",
+      "source": "buscar-abierta",
+      "target": "cond-hay",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-12",
+      "source": "buscar-abierta",
+      "target": "cond-sin",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-13",
+      "source": "cond-hay",
+      "target": "cerrar-sesion",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-14",
+      "source": "cerrar-sesion",
+      "target": "responder-fin",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-15",
+      "source": "cond-sin",
+      "target": "responder-sin",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-16",
+      "source": "cond-consulta",
+      "target": "listar-consulta",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-17",
+      "source": "listar-consulta",
+      "target": "calcular-horas",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-18",
+      "source": "calcular-horas",
+      "target": "responder-consulta",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-19",
+      "source": "cond-otro",
+      "target": "respuesta-otro",
+      "sourceHandle": null,
+      "targetHandle": null
+    }
+  ]
+}

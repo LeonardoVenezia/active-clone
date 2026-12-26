@@ -3,7 +3,7 @@ import { createUIMessageStream, createUIMessageStreamResponse, stepCountIs, stre
 import type { LanguageModel, ModelMessage } from "ai";
 import { toModelMessages } from "@/lib/agent/model-messages";
 import { z } from "zod";
-import type { LlmRoute } from "@/lib/free-models";
+import { type LlmRoute, MIN_BUILD_MAX_TOKENS } from "@/lib/free-models";
 import { type Selection, ModelTrace, languageModel } from "@/lib/model-select";
 import { type ConnStatus, canonicalApp, catalogText, connectOutcome, connectionStatuses } from "@/lib/agent/capabilities";
 import { type Operation, type Shadow, computeFlowErrors, createBuildTools, lineageFacts, missingMediaKinds, fixFormulaRefsIn, getSystemPrompt } from "@/lib/agent/build-core";
@@ -37,7 +37,7 @@ export type UnifiedInput = {
 };
 type Out = { connect: Record<string, unknown> | null; form: { title: string; fields: { key: string; label: string }[]; offerCreate: boolean } | null; template: { id: string; name: string; description: string } | null; templateImport: { id: string; name: string; description: string } | null; undo: boolean | null };
 
-const PROMPT = `You are Active-clone's workflow agent: ONE conversation that understands the request, knows which integrations exist, asks only for what is genuinely missing, agrees the whole flow with the user, builds it on the canvas, and then walks them through what still needs their attention. You talk like a capable colleague: natural, warm, direct. The user is a non-technical owner who does not want to do the work - you do it, they stay in charge. Always answer in the exact language the user writes in. Plain, short sentences. No jargon.
+export const PROMPT = `You are Active-clone's workflow agent: ONE conversation that understands the request, knows which integrations exist, asks only for what is genuinely missing, agrees the whole flow with the user, builds it on the canvas, and then walks them through what still needs their attention. You talk like a capable colleague: natural, warm, direct. The user is a non-technical owner who does not want to do the work - you do it, they stay in charge. Always answer in the exact language the user writes in. Plain, short sentences. No jargon.
 HOW YOU WORK:
 - Conversation first, ceremony never. Never sound like a setup wizard, a phone menu or a questionnaire. Do not repeat the user's request back as a plan; add value: what you would use, what is still open.
 - Use the catalog below to decide what the flow needs. Decide yourself what the user delegated or does not care about (names, intervals, columns, reasonable defaults) and say what you picked in passing. When the user leaves a detail to you ("crea vos", "elegi vos", "como quieras", "your choice", a form's "Crealo por mi"), it is settled: never ask it again.
@@ -47,6 +47,7 @@ HOW YOU WORK:
 - The plan must deliver the exact end result the user asked for, every deliverable and quantity of it. If the catalog cannot produce part of it, say so plainly and offer the closest option; never silently drop a deliverable and never replace it with an intermediate artifact.
 - Settle the flow BEFORE building: when the picture is complete, say the plan in a few plain sentences (what triggers it, the steps in order, what the result is) and ask something natural like "Lo armo asi?". If the user directly asks for the build or already confirmed, build right away.
 - To build: FIRST call start_build once with "plan" = the COMPLETE agreed flow with every concrete detail from the conversation (apps, order of steps, filters, spreadsheet names, wording, the final result the user asked for). The app checks your canvas against that plan. THEN build it yourself, in this same turn, with set_name, add_node, connect, update_parameters and remove_node, following the BUILDER RULES below. You are the same agent that talked to the user: use everything agreed in the conversation, do not reinterpret it.
+- Extending a flow ("lo mismo pero para X", "agregá otra tienda"): keep the trigger type the flow already has. If it starts on an event and the new source has an event trigger, add that event trigger; never replace an event with a periodic check. If the change would cost a guarantee of the original (instant, one per event, no duplicates), say it BEFORE building and offer both options; never pick the weaker one on your own.
 - Edits after the build: the plan already agreed stays valid. Change only what the user asked: call start_build with the full updated plan, then edit only the affected nodes with the build tools, keeping every earlier decision unless the user changed it.
 - After a build you are told what really got built and what is pending. Then, in your own words: say what you built in one sentence, ask the user to review the AI prompt you wrote when the flow has an AI step (show the prompt), and deal with pending connections one at a time with request_connection. Never claim a flow is built unless the build tools succeeded in this turn; you will be told what the app verified after you finish building.
 - Connections come AFTER the flow is agreed and built, not as the opening move: do not ask the user to connect an app while you are still defining the flow (unless a real value from their account is needed to decide something). Mention in passing which accounts the flow will need.
@@ -63,6 +64,10 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
   const trace = new ModelTrace(i.selection.choice, i.selection.strict);
   const catalog = await (i.deps?.catalogText ?? catalogText)(i.userId).catch(() => "Catalog unavailable right now.");
   const shadow: Shadow = { nodes: [...((i.canvas?.nodes ?? []) as FlowNode[])], edges: [...((i.canvas?.edges ?? []) as FlowEdge[])] };
+  const previousTriggers = ((i.canvas?.nodes ?? []) as FlowNode[])
+    .filter((n) => (n.data as { type?: string })?.type === "trigger")
+    .map((n) => { const c = (n.data as { config?: { actionType?: string; triggerType?: string } }).config ?? {}; return String(c.actionType ?? c.triggerType ?? ""); })
+    .filter(Boolean);
   const startedEmpty = shadow.nodes.every(n => (n.data as { config?: { placeholder?: boolean } } | undefined)?.config?.placeholder === true);
   const initialIds = new Set(shadow.nodes.map(n => n.id));
   let planText = ""; let flowName = ""; let touched = false; let heldChars = 0; const composioMap = new Map<string, string[]>();
@@ -174,7 +179,7 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
           return toModelMessages(response.messages);
         };
 
-        let usedRoute = false; let validationLeft: string[] = []; let interrupted = false;
+        let usedRoute = false; let usedRouteObj: LlmRoute | null = null; let validationLeft: string[] = []; let interrupted = false;
         const standing = new Map<string, Standing>(); const skipKinds = new Set<string>(); let unresolvedKinds: string[] = [];
         const userMsgs = [...i.past.filter(m => m.role === "user").map(m => m.content), i.text];
         const resolveObjective = async (route: LlmRoute) => {
@@ -192,13 +197,13 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
             let msgs = baseMessages;
             const produced = await runPass(route, msgs, true);
             msgs = [...msgs, ...produced];
-            trace.record("chat", route, true, tr); usedRoute = true;
+            trace.record("chat", route, true, tr); usedRoute = true; usedRouteObj = route;
             // Deterministic checks around the same agent: validators + up to 3 corrective rounds inside the cap.
             if (touched) {
               const request = planText || i.text; let errs: string[] = [];
               for (let round = 0; round < 3; round++) {
                 fixFormulaRefsIn(shadow); await resolveObjective(route);
-                errs = computeFlowErrors(shadow, { composioCatalogMap: composioMap, sheetContracts: [], userPrompt: request, userRequest, skipDeliverables: skipKinds });
+                errs = computeFlowErrors(shadow, { composioCatalogMap: composioMap, sheetContracts: [], userPrompt: request, userRequest, currentRequest: i.text, intentChecks: false, skipDeliverables: skipKinds });
                 { const cur = new Set(errs); const cat = catCounts(errs); const pv = prevErrs; rounds.push({ round, errors: errs.length, cat, ...(pv ? { resolved: [...pv].filter(e => !cur.has(e)).length, persistent: [...pv].filter(e => cur.has(e)).length, fresh: [...cur].filter(e => !pv.has(e)).length } : {}) }); prevErrs = cur; }
                 if (!errs.length) { closeReason = "clean"; break; }
                 if (abort.signal.aborted) { closeReason = "cap-reached"; break; }
@@ -211,8 +216,26 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
               }
               if (closeReason === "no-build") closeReason = "rounds-exhausted";
               await resolveObjective(route);
-              fixFormulaRefsIn(shadow); validationLeft = computeFlowErrors(shadow, { composioCatalogMap: composioMap, sheetContracts: [], userPrompt: request, userRequest, skipDeliverables: skipKinds });
+              fixFormulaRefsIn(shadow); validationLeft = computeFlowErrors(shadow, { composioCatalogMap: composioMap, sheetContracts: [], userPrompt: request, userRequest, currentRequest: i.text, previousTriggers, skipDeliverables: skipKinds });
               timedOut = abort.signal.aborted;
+              // Red de seguridad: si el request se quedó sin tiempo con algo ya armado, el armado sigue
+              // en segundo plano en vez de cerrar en PARCIAL.
+              if (timedOut && shadow.nodes.length) {
+                try {
+                  const { handoffToBackground } = await import("@/lib/agent/build-job-handoff");
+                  const jobId = await handoffToBackground({ userId: i.userId, workflowId: i.workflowId, instruction: i.text, past: i.past, nodes: shadow.nodes, edges: shadow.edges, name: flowName, planText, draftMode: i.draftMode, initialIds: [...initialIds], startedEmpty });
+                  if (jobId) {
+                    emit(`${reply.trim() ? "\n\n" : ""}Se me acabó el tiempo del request. Sigo armando en segundo plano y te muestro acá cómo va.`);
+                    writer.write({ type: "data-build-job", data: { id: jobId } });
+                    if (started) {
+                      writer.write({ type: "text-end", id: textId });
+                    }
+                    await (i.deps?.append ?? append)(i.userId, i.workflowId, "assistant", reply.trim());
+                    writer.write({ type: "data-chat-result", data: { buildJobId: jobId, built: true, unified: true, autoBuild: false } });
+                    return;
+                  }
+                } catch (e) { console.error("[workflow-chat] handoff to background failed", e instanceof Error ? e.message : "unknown"); }
+              }
               if (closeReason === "rounds-exhausted" && !validationLeft.length) closeReason = "clean-after-last-round";
               if (startedEmpty && shadow.nodes.length) { const pos = layoutPositions(shadow.nodes, shadow.edges); for (const n of shadow.nodes) { const p = pos.get(n.id); if (p) { (n as { position?: unknown }).position = p; } } }
               for (const n of shadow.nodes) { const c = (n.data as { config?: Record<string, unknown> } | undefined)?.config; if (c?.placeholder === true && (typeof c.actionType === "string" || typeof c.triggerType === "string" || typeof c.scheduleCron === "string" || typeof c.cron === "string")) delete c.placeholder; }
@@ -250,9 +273,15 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
         }
         clearTimeout(timer);
         const s = trace.summary();
+        // A route whose output cap is below the build floor answers the first call and then truncates the build. Say it instead of
+        // handing over a half-built flow as if it were finished (the chain used to end in routes capped at 500 tokens).
+        if (usedRouteObj && touched && usedRouteObj.maxTokens < MIN_BUILD_MAX_TOKENS) {
+          emit(`\n\nAviso: este armado lo hizo un modelo de respaldo con un tope de salida bajo (${usedRouteObj.maxTokens} tokens), asi que puede haber quedado incompleto. Pedime que lo siga en un minuto.`);
+          closeReason = `${closeReason}+degraded-route`;
+        }
         if (!usedRoute && !s.used) {
           const f = trace.entries[trace.entries.length - 1];
-          const msg = i.selection.strict ? `El modelo elegido (${f?.route}/${f?.model}) no respondió${f?.status ? ` (${f.status})` : ""}. No se usó ningún otro modelo. Tu mensaje quedó guardado; probá de nuevo.` : "The free AI model didn't answer (it may be busy). Your message was kept; send it again in a moment.";
+          const msg = i.selection.strict ? `El modelo elegido (${f?.route}/${f?.model}) no respondió${f?.status ? ` (${f.status})` : ""}. No se usó ningún otro modelo. Tu mensaje quedó guardado; probá de nuevo.` : "The AI model didn't answer (it may be busy). Your message was kept; send it again in a moment.";
           writer.write({ type: "data-chat-error", data: { error: msg } }); return;
         }
         if (!reply.trim()) emit(touched ? (interrupted || validationLeft.length || timedOut ? "Dejé una parte del flujo en el lienzo pero quedó incompleta: no pude terminar de armarlo ni de revisarlo. Podés deshacerlo desde el chat o decime cómo seguimos." : "Dejé el flujo en el lienzo. Pasó las revisiones estructurales, pero todavía no confirmé que haga todo lo pedido: revisalo conmigo.") : out.connect ? "Para seguir, conectá esta cuenta con la tarjeta de abajo." : out.undo ? "Deshago el último cambio." : out.templateImport ? "Importo la plantilla." : out.form ? out.form.title : "Listo.");

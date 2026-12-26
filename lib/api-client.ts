@@ -400,7 +400,9 @@ export const integrationApi = {
     type: IntegrationType;
     config: IntegrationConfig;
   }) =>
-    apiCall<Integration>("/api/integrations", {
+    apiCall<
+      Integration & { webhook?: { registered: boolean; error?: string } }
+    >("/api/integrations", {
       method: "POST",
       body: JSON.stringify(data),
     }),

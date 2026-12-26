@@ -12,6 +12,7 @@ import {
   validateConditionExpression,
 } from "@/lib/condition-validator";
 import { resolveFieldValue } from "./field-path";
+import { createLoopBudget, MAX_LOOP_DEPTH } from "./loop-budget";
 import { exposeStepOutput } from "./loop-output";
 import {
   canContinueAfterError,
@@ -586,6 +587,10 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
   const outputs: NodeOutputs = {};
   const results: Record<string, ExecutionResult> = {};
 
+  // Un Loop anidado multiplica ítems: la corrida lleva un tope global de
+  // ejecuciones de paso, además del `maxItems` de cada Loop. Ver lib/loop-budget.ts.
+  const loopBudget = createLoopBudget();
+
   // Solución cerrada configurable: la config por cliente se declara en un
   // nodo "Solución" del propio workflow (vive en workflows.nodes, sin
   // migraciones ni columnas nuevas). Fuentes explícitamente inactivas se
@@ -828,9 +833,16 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
   async function executeLoopNode(
     node: WorkflowNode,
     config: Record<string, unknown>,
-    baseOutputs: NodeOutputs
+    baseOutputs: NodeOutputs,
+    depth = 0
   ): Promise<ExecutionResult> {
     const label = node.data.label || node.id;
+    if (depth >= MAX_LOOP_DEPTH) {
+      return {
+        success: false,
+        error: `Loop "${label}": ${MAX_LOOP_DEPTH} niveles de Loop anidado es el máximo; este quedaría en el nivel ${depth + 1}.`,
+      };
+    }
     const source = typeof config.source === "string" ? config.source : "";
     let list: unknown;
     const sourceMatch = source.match(SOURCE_PATTERN);
@@ -903,6 +915,7 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
 
     const loopPolicy = explicitErrorPolicy(config);
     let stoppedOnRefusal = false;
+    let cutByBudget = false;
     let processedItems = 0;
     for (let i = 0; i < items.length; i++) {
       processedItems += 1;
@@ -912,6 +925,12 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
         item: { label: "Item", data: item },
         index: { label: "Index", data: { number: i } },
       };
+      // Un Loop puede nombrar su ítem (`as`) para que los Loops de adentro lo
+      // sigan leyendo cuando `@item` pase a ser el ítem más interno.
+      const itemAlias = typeof config.as === "string" ? config.as.trim() : "";
+      if (itemAlias) {
+        itemOutputs[itemAlias] = { label: itemAlias, data: item };
+      }
       let itemResult: unknown = null;
       let itemFailed = false;
       let itemFiltered = false;
@@ -942,6 +961,69 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
           ...topLevelParams
         } = bodyStep;
         const rawBodyConfig = { ...topLevelParams, ...(bodyConfig || {}) };
+
+        // Un Loop adentro de un Loop: misma recursión, y su `source` se resuelve
+        // contra el ítem de este nivel (o contra un nombre de afuera, ver `as`).
+        if (stepAction === "Loop") {
+          if (!loopBudget.spend()) {
+            cutByBudget = true;
+            break;
+          }
+          const nestedConfig: Record<string, unknown> = {
+            ...rawBodyConfig,
+            // El modelo a veces escribe los pasos del Loop en el nivel del paso,
+            // fuera de "config": el destructuring de arriba los saca a _bodySteps.
+            steps:
+              (bodyConfig as { steps?: unknown } | undefined)?.steps ??
+              _bodySteps,
+          };
+          const nestedNode = {
+            id: `${node.id}#${i + 1}.${stepId}`,
+            type: "action",
+            data: {
+              label:
+                (bodyStep as { label?: string }).label ||
+                (bodyConfig?.label as string | undefined) ||
+                "Loop",
+              type: "action",
+              config: nestedConfig,
+            },
+          } as unknown as WorkflowNode;
+          const nested = await executeLoopNode(
+            nestedNode,
+            nestedConfig,
+            itemOutputs,
+            depth + 1
+          );
+          if (
+            !nested.success &&
+            (nested.data as { cutByBudget?: boolean } | undefined)?.cutByBudget
+          ) {
+            cutByBudget = true;
+            break;
+          }
+          if (!nested.success) {
+            const nestedError = nested.error || `Inner Loop "${stepId}" failed`;
+            failed.push({ index: i, step: stepAction, error: nestedError });
+            itemFailed = true;
+            if (loopPolicy === "continue") {
+              const errorOutput = failedStepOutput(nestedError);
+              stepOutputs[stepId] = errorOutput;
+              itemOutputs[stepId] = { label: stepAction, data: errorOutput };
+              continue;
+            }
+            break;
+          }
+          itemResult = nested;
+          stepOutputs[stepId] = exposeStepOutput(nested);
+          itemOutputs[stepId] = { label: stepAction, data: nested };
+          continue;
+        }
+
+        if (!loopBudget.spend()) {
+          cutByBudget = true;
+          break;
+        }
         const processedBodyConfig = processTemplates(
           rawBodyConfig,
           itemOutputs
@@ -1032,6 +1114,9 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
           break;
         }
       }
+      if (cutByBudget) {
+        break;
+      }
       if (itemFiltered) {
         filtered.push({ index: i });
         loopItems.push({ index: i, item, steps: stepOutputs, filtered: true });
@@ -1050,6 +1135,30 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
       completed: loopResults.length,
       failed: failed.length,
     });
+
+    if (cutByBudget) {
+      console.log("[Workflow Executor] Loop cut by the per-run budget:", {
+        nodeId: node.id,
+        used: loopBudget.used,
+        max: loopBudget.max,
+      });
+      return {
+        success: false,
+        error: loopBudget.message(label),
+        data: {
+          results: loopResults,
+          items: loopItems,
+          failed,
+          filtered,
+          count: items.length,
+          completed: loopResults.length,
+          failedCount: failed.length,
+          filteredCount: filtered.length,
+          truncated: list.length > maxItems,
+          cutByBudget: true,
+        },
+      };
+    }
 
     return {
       success: loopPolicy ? failed.length === 0 : true,

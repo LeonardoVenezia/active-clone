@@ -2,6 +2,10 @@ import "server-only";
 
 import { and, eq } from "drizzle-orm";
 import { start } from "workflow/api";
+import { canRunWorkflow } from "@/lib/billing/entitlements";
+import { managementWorkflowScopes } from "@/lib/console/schema";
+import { canDefineDatosFields } from "@/lib/datos/frontend";
+import { datosEnabled } from "@/lib/datos/core";
 import { db } from "@/lib/db";
 import {
   getIntegrationById,
@@ -9,11 +13,13 @@ import {
 } from "@/lib/db/integrations";
 import {
   integrationEvents,
+  members,
   workflowExecutions,
   workflows,
 } from "@/lib/db/schema";
 import type { IntegrationType } from "@/lib/types/integration";
 import { executeWorkflow } from "@/lib/workflow-executor.workflow";
+import { needsDatosContext } from "@/lib/workflows/start-run";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
 import { getCredentialMapping, getIntegration } from "@/plugins";
 
@@ -69,6 +75,11 @@ async function startWorkflowsForEvent(params: {
     }
 
     try {
+      const allowance = await canRunWorkflow(workflow.id);
+      if (!allowance.ok) {
+        console.error("[Integration Webhook] Plan limit:", allowance.error);
+        continue;
+      }
       const [execution] = await db
         .insert(workflowExecutions)
         .values({
@@ -79,6 +90,47 @@ async function startWorkflowsForEvent(params: {
         })
         .returning();
 
+      // Datos: igual que en una corrida manual, la empresa sale del alcance del
+      // workflow en el servidor y de la membresía del dueño (que es quien corre).
+      // Sin esto, un paso de Datos en un flujo disparado por webhook se corta con
+      // "Este workflow no pertenece a una empresa".
+      let dataOrganizationId: string | undefined;
+      let dataCanDefineFields = false;
+      if (needsDatosContext(nodes) && datosEnabled()) {
+        const [scope] = await db
+          .select({
+            organizationId: managementWorkflowScopes.organizationId,
+            role: members.role,
+          })
+          .from(managementWorkflowScopes)
+          .innerJoin(
+            members,
+            and(
+              eq(members.organizationId, managementWorkflowScopes.organizationId),
+              eq(members.userId, workflow.userId)
+            )
+          )
+          .where(eq(managementWorkflowScopes.workflowId, workflow.id));
+        if (!scope) {
+          console.error(
+            "[Integration Webhook] Workflow has Datos steps but no company scope:",
+            workflow.id
+          );
+          await db
+            .update(workflowExecutions)
+            .set({
+              status: "error",
+              error:
+                "Este workflow no pertenece a una empresa: Datos no está disponible.",
+              completedAt: new Date(),
+            })
+            .where(eq(workflowExecutions.id, execution.id));
+          continue;
+        }
+        dataOrganizationId = scope.organizationId;
+        dataCanDefineFields = canDefineDatosFields(scope.role);
+      }
+
       try {
         start(executeWorkflow, [
           {
@@ -87,6 +139,8 @@ async function startWorkflowsForEvent(params: {
             triggerInput: params.data,
             executionId: execution.id,
             workflowId: workflow.id,
+            dataOrganizationId,
+            dataCanDefineFields,
           },
         ]);
         started += 1;
@@ -152,8 +206,9 @@ export async function receiveIntegrationWebhook(
   };
 
   const handler = await loadWebhookHandler(type);
+  const config = integration.config as Record<string, string | undefined>;
 
-  const rejection = handler.verify(webhookRequest, credentials);
+  const rejection = handler.verify(webhookRequest, credentials, config);
   if (rejection) {
     console.warn("[Integration Webhook] Rejected", type, rejection);
     return { status: 401, body: { error: "Invalid signature" } };
@@ -161,7 +216,7 @@ export async function receiveIntegrationWebhook(
 
   let events: ReturnType<typeof handler.parse>;
   try {
-    events = handler.parse(webhookRequest, credentials);
+    events = handler.parse(webhookRequest, credentials, config);
   } catch {
     return { status: 400, body: { error: "Invalid payload" } };
   }

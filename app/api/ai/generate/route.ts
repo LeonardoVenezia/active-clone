@@ -44,7 +44,7 @@ async function processOperationStream(textStream: AsyncIterable<string>, encoder
   for await (const chunk of textStream) { chunkCount += 1; charCount += chunk.length; buffer += chunk; const result = processBufferLines(buffer, encoder, controller, operationCount, shadow); buffer = result.remainingBuffer; operationCount = result.newOperationCount; }
   operationCount = tryParseAndEnqueueOperation(buffer, encoder, controller, operationCount, shadow);
   console.log("[ai-generate] stream complete", { chunkCount, charCount, operationCount });
-  if (operationCount === 0) throw new Error(chunkCount === 0 ? "The free AI model returned nothing (it may be busy). Your prompt was kept. Try again in a moment." : "The AI answered, but not in a form that could change the workflow. Your prompt was kept. Try rephrasing it.");
+  if (operationCount === 0) throw new Error(chunkCount === 0 ? "The AI model returned nothing (it may be busy). Your prompt was kept. Try again in a moment." : "The AI answered, but not in a form that could change the workflow. Your prompt was kept. Try rephrasing it.");
   return operationCount;
 }
 

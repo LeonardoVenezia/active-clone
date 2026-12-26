@@ -8,6 +8,7 @@ export async function loadWebhookHandler(type: string): Promise<IntegrationWebho
     case "whatsapp": return (await import("@/plugins/whatsapp/webhook")).whatsappWebhook;
     case "vtex": return (await import("@/plugins/vtex/webhook")).vtexWebhook;
     case "mercadolibre": return (await import("@/plugins/mercadolibre/webhook")).mercadolibreWebhook;
+    case "telegram": return (await import("@/plugins/telegram/webhook")).telegramWebhook;
     default: throw new Error("Webhooks not supported");
   }
 }

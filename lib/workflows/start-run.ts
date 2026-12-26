@@ -2,6 +2,7 @@ import "server-only";
 
 import { eq } from "drizzle-orm";
 import { start } from "workflow/api";
+import { withRunSlot } from "@/lib/billing/entitlements";
 import { db } from "@/lib/db";
 import { workflowExecutions } from "@/lib/db/schema";
 import {
@@ -116,15 +117,25 @@ export function prepareManualRun(
 export async function startWorkflowRun(
   request: StartRunInput
 ): Promise<{ ok: true; executionId: string } | RunRefusal> {
-  const [execution] = await db
-    .insert(workflowExecutions)
-    .values({
-      workflowId: request.workflowId,
-      userId: request.runnerUserId,
-      status: "running",
-      input: request.input,
-    })
-    .returning();
+  // El plan de la empresa decide si entra otra corrida este mes. El chequeo y
+  // el alta de la ejecución van en la misma transacción con lock por empresa:
+  // dos pedidos simultáneos en el límite no pasan los dos.
+  const slot = await withRunSlot(request.workflowId, async (tx) => {
+    const [row] = await tx
+      .insert(workflowExecutions)
+      .values({
+        workflowId: request.workflowId,
+        userId: request.runnerUserId,
+        status: "running",
+        input: request.input,
+      })
+      .returning();
+    return row;
+  });
+  if (!slot.ok) {
+    return { ok: false, status: 409, error: slot.error };
+  }
+  const execution = slot.value;
   try {
     start(executeWorkflow, [
       {

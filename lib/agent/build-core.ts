@@ -7,7 +7,8 @@ import { tool } from "ai";
 import { z } from "zod";
 import { getActionOutputFields, getActionOutputItemFields } from "@/plugins/registry";
 import { repairOutputContracts } from "@/lib/agent/contract-repair";
-import { type FlowEdge, type FlowNode, type SheetColumnsContract, channelConsistencyError, conditionExpressionError, cyclicFlowError, formulaExpressionError, httpSchemaError, listCrossingError, perItemLoopError, planCoverageError, questionActionError, emptyResultGuardError, refOrderRaceError, requestCoverageError, sheetContractError, shipmentDetailError, unwiredReportStepError, userIntentText, validateFlow } from "@/lib/flow-validator";
+import { siblingLoopError } from "@/lib/agent/loop-shape";
+import { type FlowEdge, type FlowNode, type SheetColumnsContract, channelConsistencyError, conditionalBranchError, conditionExpressionError, triggerDowngradeError, cyclicFlowError, formulaExpressionError, httpSchemaError, listCrossingError, perItemLoopError, planCoverageError, questionActionError, emptyResultGuardError, refOrderRaceError, requestActionCoverageError, requestCoverageError, sheetContractError, shipmentDetailError, unwiredReportStepError, userIntentText, validateFlow } from "@/lib/flow-validator";
 
 // Builder core shared by the /api/ai/generate route and the unified chat agent: operations, the validated in-memory graph, the builder rules prompt and valid type sets.
 export type Operation = {
@@ -30,7 +31,10 @@ export function shadowApply(operation: Operation, shadow: Shadow): boolean {
         if (!step || typeof step !== "object") continue;
         const inner = (step.config && typeof step.config === "object" ? { ...(step.config as Record<string, unknown>) } : {}) as Record<string, unknown>;
         for (const [k, v] of Object.entries(step)) {
-          if (k !== "id" && k !== "actionType" && k !== "steps" && k !== "config") inner[k] = v;
+          // Un paso que es a su vez un Loop lleva sus `steps` adentro de su config.
+          if (k === "id" || k === "actionType" || k === "config") continue;
+          if (k === "steps" && step.actionType !== "Loop") continue;
+          inner[k] = v;
         }
         step.config = inner;
       }
@@ -86,6 +90,7 @@ IMPORTANT RULES:
 - Every workflow must have EXACTLY ONE trigger node
 - Apps with a NATIVE plugin (whatsapp, slack, tiendanube, mercadolibre, zipnova, stripe, github, linear, mercadopago) MUST use the plugin's own action (e.g. whatsapp/send-message, slack/send-message, mercadolibre/get-order): never the generic "Send Message"/"Send Email" actions, never a hand-rolled HTTP Request, and never the Composio toolkit for those apps
 - Apps covered by the Composio catalog (gmail, googlesheets, googledocs, googledrive, notion, airtable, hubspot, jira, outlook) MUST go through composio/run-tool with that toolkit: never a hand-rolled HTTP Request to their API (no raw https://sheets.googleapis.com, gmail, or similar URLs)
+- A spreadsheet or document the user asked you to create is yours to create: use the app's create action (for Sheets, composio/run-tool with googlesheets) and never ask the user to create the file, paste a link, or make it for you. Only if no create action exists, say so plainly.
 - Output ONE operation per line
 - Each line must be complete, valid JSON
 - Start with setName and setDescription
@@ -126,6 +131,7 @@ IMPORTANT RULES:
 - Every workflow must have EXACTLY ONE trigger node
 - Apps with a NATIVE plugin (whatsapp, slack, tiendanube, mercadolibre, zipnova, stripe, github, linear, mercadopago) MUST use the plugin's own action (e.g. whatsapp/send-message, slack/send-message, mercadolibre/get-order): never the generic "Send Message"/"Send Email" actions, never a hand-rolled HTTP Request, and never the Composio toolkit for those apps
 - Apps covered by the Composio catalog (gmail, googlesheets, googledocs, googledrive, notion, airtable, hubspot, jira, outlook) MUST go through composio/run-tool with that toolkit: never a hand-rolled HTTP Request to their API (no raw https://sheets.googleapis.com, gmail, or similar URLs)
+- A spreadsheet or document the user asked you to create is yours to create: use the app's create action (for Sheets, composio/run-tool with googlesheets) and never ask the user to create the file, paste a link, or make it for you. Only if no create action exists, say so plainly.
 - Call set_name first, then add nodes one at a time, then connect them
 - CRITICAL: Every node (except the last) MUST be connected to at least one other node
 - Each tool call is validated immediately: if a call returns an error, fix exactly THAT call and retry it - do NOT rebuild everything from scratch
@@ -194,7 +200,7 @@ ${pluginActionPrompts}
 WIRING DATA BETWEEN STEPS (CRITICAL):
 - When a step needs a value produced by an earlier step (an ID, a reference, a status, a name, a total), NEVER invent a value, NEVER use a placeholder, and NEVER leave it for the user to fill. Reference the earlier step's output with a template: {{@node-id:Node Label.field.path}} where node-id is the exact id you gave that node and field.path walks its output fields (standard outputs unwrap automatically, so use the field names from the action's output list, e.g. {{@search-orders:Search Orders.orders}}).
 - Arrays: a specific element can be referenced with [index], e.g. {{@search-orders:Search Orders.orders[0].id}}.
-- LOOPS (repeat steps per list item): use an action node with {"actionType": "Loop", "source": "{{@node-id:Node Label.arrayField}}", "maxItems": 50, "steps": [...]}. "source" must be a template pointing to an ARRAY field of an earlier step. "steps" is a linear chain of 1-3 inner steps, each {"id": "kebab-id", "actionType": "<any action>", "config": {...}} with the same config shape a normal node uses - ALL parameters of an inner step MUST go inside its "config" object, never at the step's top level; they run once per item, in order. Inside inner step configs, reference the current item with {{@item:Item.field.path}} and its position with {{@index:Index.number}}; inner steps can also reference earlier inner steps by their id ({{@check-payment:Check Payment.field}}) and earlier canvas nodes normally. The Loop node's output: results (last inner step's output per completed item), items (one entry per completed item: {"index", "item", "steps": {"<inner-step-id with non-alphanumerics as _>": that step's output; both a field written directly, e.g. steps.<id>.videoUrl, and the same field under .data, steps.<id>.data.videoUrl, resolve, in templates and in Fórmula expressions}; the inner step output is read as steps.<id>.<field> using the fields that step really returns, and for an AI text step with aiFormat object it is steps.<id>.object.<name>, never steps.<id>.<name>} - use {{@loop-id:Label.items}} when a later step needs data from EVERY inner step per item, e.g. both the order detail and its payment), failed (items that failed, with their index and error), count, completed, failedCount. Items that fail are skipped and the run continues. A Condition as an inner step FILTERS the item: when it is false, the remaining inner steps are skipped for that item and the item is excluded from results (counted in filteredCount), without failing the run. Example per-item payment check: source {{@search-orders:Search Orders.orders}}, one inner step {"id": "check-payment", "actionType": "Search Payments", "config": {"externalReference": "{{@item:Item.id}}"}}. If one AI summary over the whole list serves the request, prefer that simpler whole-list version; use Loop when the user asks to process each item individually. COMPARING TWO LISTS (reconciliation, joins, finding items present in one list and missing in the other, e.g. payments vs orders) MUST use ONE Fórmula node built from this EXACT prebuilt template - never free-form JSONata, never a Loop that only echoes items, NEVER an AI text step. In the Fórmula's "input" JSON string bind the ARRAY output of each list (e.g. {"pagos": {{@stripe-step:Stripe.payments}}, "ordenes": {{@orders-step:Orders.orders}}} - never .count/.hasMore or an indexed element like [0]). For "expression" copy ONE of these two templates; you choose ONLY the input key names, the join field of each list, and you may rename soloEnA/soloEnB to meaningful names (e.g. cobrosSinOrden/ordenesSinCobro) - everything else verbatim: NUMERIC JOIN (amounts, totals, quantities; $number normalizes "15000.00" strings): {"soloEnA": $filter(keyA, function($x) { $not($number($x.fieldA) in $map(keyB, function($y){ $number($y.fieldB) })) }), "soloEnB": $filter(keyB, function($y) { $not($number($y.fieldB) in $map(keyA, function($x){ $number($x.fieldA) })) })}. STRING JOIN (ids, emails, SKUs): {"soloEnA": $filter(keyA, function($x) { $not($x.fieldA in keyB.fieldB) }), "soloEnB": $filter(keyB, function($y) { $not($y.fieldB in keyA.fieldA) })}. Do NOT simplify the template to a projection (keyA alone), a subtraction of counts, a constant string, or per-item echoes. AI text steps only write prose about an already-computed result; they must never compute list logic, filtering or matching.
+- LOOPS (repeat steps per list item): use an action node with {"actionType": "Loop", "source": "{{@node-id:Node Label.arrayField}}", "maxItems": 50, "steps": [...]}. "source" must be a template pointing to an ARRAY field of an earlier step. "steps" is a linear chain of inner steps (one or more), each {"id": "kebab-id", "actionType": "<any action>", "config": {...}} with the same config shape a normal node uses - ALL parameters of an inner step MUST go inside its "config" object, never at the step's top level; they run once per item, in order. An inner step can itself be a Loop (up to 3 levels) over a list of the current item: give the OUTER Loop "as": "<name>" and, from inside, read its item as {{@<name>:<name>.field}} - @item and @index are always the INNERMOST item and position, so a Loop that contains another Loop MUST declare "as" or the outer item can no longer be read. Inside inner step configs, reference the current item with {{@item:Item.field.path}} and its position with {{@index:Index.number}}; inner steps can also reference earlier inner steps by their id ({{@check-payment:Check Payment.field}}) and earlier canvas nodes normally. The Loop node's output: results (last inner step's output per completed item), items (one entry per completed item: {"index", "item", "steps": {"<inner-step-id with non-alphanumerics as _>": that step's output; both a field written directly, e.g. steps.<id>.videoUrl, and the same field under .data, steps.<id>.data.videoUrl, resolve, in templates and in Fórmula expressions}; the inner step output is read as steps.<id>.<field> using the fields that step really returns, and for an AI text step with aiFormat object it is steps.<id>.object.<name>, never steps.<id>.<name>} - use {{@loop-id:Label.items}} when a later step needs data from EVERY inner step per item, e.g. both the order detail and its payment), failed (items that failed, with their index and error), count, completed, failedCount. Items that fail are skipped and the run continues. A Condition as an inner step FILTERS the item: when it is false, the remaining inner steps are skipped for that item and the item is excluded from results (counted in filteredCount), without failing the run. Example per-item payment check: source {{@search-orders:Search Orders.orders}}, one inner step {"id": "check-payment", "actionType": "Search Payments", "config": {"externalReference": "{{@item:Item.id}}"}}. If one AI summary over the whole list serves the request, prefer that simpler whole-list version; use Loop when the user asks to process each item individually. COMPARING TWO LISTS (reconciliation, joins, finding items present in one list and missing in the other, e.g. payments vs orders) MUST use ONE Fórmula node built from this EXACT prebuilt template - never free-form JSONata, never a Loop that only echoes items, NEVER an AI text step. In the Fórmula's "input" JSON string bind the ARRAY output of each list (e.g. {"pagos": {{@stripe-step:Stripe.payments}}, "ordenes": {{@orders-step:Orders.orders}}} - never .count/.hasMore or an indexed element like [0]). For "expression" copy ONE of these two templates; you choose ONLY the input key names, the join field of each list, and you may rename soloEnA/soloEnB to meaningful names (e.g. cobrosSinOrden/ordenesSinCobro) - everything else verbatim: NUMERIC JOIN (amounts, totals, quantities; $number normalizes "15000.00" strings): {"soloEnA": $filter(keyA, function($x) { $not($number($x.fieldA) in $map(keyB, function($y){ $number($y.fieldB) })) }), "soloEnB": $filter(keyB, function($y) { $not($number($y.fieldB) in $map(keyA, function($x){ $number($x.fieldA) })) })}. STRING JOIN (ids, emails, SKUs): {"soloEnA": $filter(keyA, function($x) { $not($x.fieldA in keyB.fieldB) }), "soloEnB": $filter(keyB, function($y) { $not($y.fieldB in keyA.fieldA) })}. Do NOT simplify the template to a projection (keyA alone), a subtraction of counts, a constant string, or per-item echoes. AI text steps only write prose about an already-computed result; they must never compute list logic, filtering or matching.
 - Conditions MUST compare template references or fixed values only (e.g. {{@get-order:Get Order.status}} === 'paid'). Invented variables like orderResult.status are invalid.
 - When a text or prompt field needs an object or array, reference the whole output or field; it is inserted as JSON.
 
@@ -354,21 +360,39 @@ export function wireDanglingRefs(shadow: Shadow): number {
   return wired;
 }
 
-export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map<string, string[]>; sheetContracts: SheetColumnsContract[]; userPrompt: string; userRequest?: string; skipDeliverables?: Set<string> }): string[] {
+export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map<string, string[]>; sheetContracts: SheetColumnsContract[]; userPrompt: string; userRequest?: string; currentRequest?: string; previousTriggers?: string[]; intentChecks?: boolean; skipDeliverables?: Set<string> }): string[] {
   const { composioCatalogMap, sheetContracts, userPrompt } = ctx;
   repairOutputContracts(shadow.nodes); // exact contract-path repairs only (see contract-repair.ts); never invents fields
   wireDanglingRefs(shadow); // exact edge repair only; ambiguous dangling steps stay flagged by validateFlow
       const errs = validateFlow(shadow.nodes, shadow.edges, getActionOutputFields(), getValidActionTypes(), { validTriggerTypes: getValidTriggerTypes(), composioCatalog: composioCatalogMap, actionItemFields: getActionOutputItemFields(), userPrompt });
       const coverage = planCoverageError(userIntentText(userPrompt), shadow.nodes);
       if (coverage) errs.push(coverage);
-      const appCoverage = requestCoverageError(userIntentText(userPrompt), shadow.nodes);
+      // The plan is the model's own summary and can quietly drop an app the user named (C-02: the request says "traer el detalle del envio
+      // en Zipnova" and the plan left it out, so nothing complained). Read the user's own words too; apps the current message removes
+      // are still skipped inside requestCoverageError.
+      const appCoverage = requestCoverageError(`${userIntentText(userPrompt)}\n${ctx.userRequest ?? ""}`, shadow.nodes, ctx.currentRequest);
       if (appCoverage) errs.push(appCoverage);
       const channel = channelConsistencyError(userIntentText(userPrompt), shadow.nodes);
       if (channel) errs.push(channel);
-      const perItem = perItemLoopError(userIntentText(userPrompt), shadow.nodes);
+      // The model's plan can quietly drop a "para cada" the user did write; the current message is the user's own words, so
+      // check it too (it cannot go stale the way earlier turns can).
+      // Intent checks ("the user asked for a Loop/Condition") are advisory: they tell the user what is missing at the end but do
+      // not drive corrective rounds, which would burn the build cap chasing them.
+      const drift = triggerDowngradeError(ctx.previousTriggers, shadow.nodes, ctx.currentRequest ?? "");
+      if (drift) errs.push(drift);
+      const branch = ctx.intentChecks === false ? null : conditionalBranchError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes);
+      if (branch) errs.push(branch);
+      const perItem = ctx.intentChecks === false ? null : perItemLoopError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes);
       if (perItem) errs.push(perItem);
+      // A concrete action the request names ("el detalle del envio en Zipnova") must be on the canvas. Advisory like the
+      // Loop/Condition checks: it tells the user what is missing at the end without spending corrective rounds on it.
+      const actionCoverage = ctx.intentChecks === false ? null : requestActionCoverageError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes, getValidActionTypes());
+      if (actionCoverage) errs.push(actionCoverage);
       const shipment = shipmentDetailError(shadow.nodes, shadow.edges);
       if (shipment) errs.push(shipment);
+      // Estructural, no de intención: dos Loops hermanos sobre la misma lista rompen el "por cada" pedido.
+      const siblingLoops = siblingLoopError(shadow.nodes);
+      if (siblingLoops) errs.push(siblingLoops);
       const questions = questionActionError(userPrompt, shadow.nodes);
       if (questions) errs.push(questions);
       const crossing = listCrossingError(userPrompt, shadow.nodes);
@@ -515,4 +539,4 @@ export function missingMediaKinds(requestText: string, nodes: FlowNode[]): strin
     { const present = allActionTypes(nodes); if (![...ids].some(x => present.has(x))) out.push(kind); }
   }
   return out;
-                                        }
+}

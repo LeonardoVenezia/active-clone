@@ -117,8 +117,29 @@
     {
       "idx": 16,
       "version": "7",
+      "when": 1796000000000,
+      "tag": "0016_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796100000000,
+      "tag": "0017_billing_free_plan",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798249000000,
+      "tag": "0018_billing_cascade_delete",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
       "when": 1798200000000,
-      "tag": "0016_agent_key_scopes",
+      "tag": "0019_agent_key_scopes",
       "breakpoints": true
     }
   ]

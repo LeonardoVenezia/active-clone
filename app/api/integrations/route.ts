@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { createIntegration, getIntegrations } from "@/lib/db/integrations";
+import {
+  prepareIntegrationConfig,
+  runIntegrationSetup,
+} from "@/lib/integration-setup";
 import type {
   IntegrationConfig,
   IntegrationType,
@@ -28,6 +32,9 @@ export type CreateIntegrationResponse = {
   type: IntegrationType;
   createdAt: string;
   updatedAt: string;
+  // Aviso del proveedor (por ejemplo el webhook de Telegram). Ausente cuando la
+  // integración no necesita registrar nada.
+  webhook?: { registered: boolean; error?: string };
 };
 
 /**
@@ -101,12 +108,23 @@ export async function POST(request: Request) {
       );
     }
 
+    // Valores que genera el servidor (por ejemplo el secreto del webhook).
+    const config = prepareIntegrationConfig(body.type, body.config);
+
     const integration = await createIntegration(
       session.user.id,
       body.name || "",
       body.type,
-      body.config
+      config
     );
+
+    // La conexión ya quedó guardada: si el proveedor rechaza el registro del
+    // webhook se informa, pero no se pierde lo que la persona cargó.
+    const setup = await runIntegrationSetup(body.type, {
+      integrationId: integration.id,
+      config,
+      origin: new URL(request.url).origin,
+    });
 
     const response: CreateIntegrationResponse = {
       id: integration.id,
@@ -114,6 +132,9 @@ export async function POST(request: Request) {
       type: integration.type,
       createdAt: integration.createdAt.toISOString(),
       updatedAt: integration.updatedAt.toISOString(),
+      ...(setup.registered === undefined
+        ? {}
+        : { webhook: { registered: setup.registered, error: setup.error } }),
     };
 
     return NextResponse.json(response);

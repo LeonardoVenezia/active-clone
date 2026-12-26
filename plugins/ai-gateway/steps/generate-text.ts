@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createGateway, generateObject, generateText } from "ai";
 import { z } from "zod";
 import { fetchCredentials } from "@/lib/credential-fetcher";
@@ -18,6 +20,7 @@ type GenerateTextResult =
   | { success: false; error: string };
 
 export type GenerateTextCoreInput = {
+  aiProvider?: string;
   aiModel?: string;
   aiPrompt?: string;
   aiFormat?: string;
@@ -29,8 +32,27 @@ export type GenerateTextInput = StepInput &
     integrationId?: string;
   };
 
+export const DEFAULT_GATEWAY_MODEL = "meta/llama-4-scout";
+/** Modelo de Gemini por defecto: el mismo que usa el chat del proyecto. */
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+/** DeepSeek, servido por el mismo endpoint compatible con OpenAI que usa el chat del proyecto. */
+export const DEEPSEEK_BASE_URL = "https://api.refuseless.com/v1";
+export const DEFAULT_DEEPSEEK_MODEL = "deepseek-v4.1-flash-fast";
+
+type Provider = "gateway" | "gemini" | "deepseek";
+
+function providerOf(input: GenerateTextCoreInput): Provider {
+  if (input.aiProvider === "gemini") {
+    return "gemini";
+  }
+  if (input.aiProvider === "deepseek") {
+    return "deepseek";
+  }
+  return "gateway";
+}
+
 /**
- * Gets the full model string in provider/model format.
+ * Gets the full model string in provider/model format (AI Gateway).
  */
 function getModelString(modelId: string): string {
   if (modelId.includes("/")) {
@@ -44,6 +66,23 @@ function getModelString(modelId: string): string {
     return `openai/${modelId}`;
   }
   return `openai/${modelId}`;
+}
+
+/**
+ * Nombre del modelo para la API de Gemini. Acepta el id del catálogo
+ * ("google/gemini-2.5-flash") y el nombre pelado ("gemini-2.5-flash").
+ */
+export function getGeminiModelId(modelId: string | undefined): string {
+  const raw = (modelId ?? "").trim();
+  if (!raw) {
+    return DEFAULT_GEMINI_MODEL;
+  }
+  const withoutPrefix = raw.startsWith("google/") ? raw.slice("google/".length) : raw;
+  // Un modelo que no es de Google no tiene sentido contra Gemini: se usa el default.
+  if (!withoutPrefix.startsWith("gemini")) {
+    return DEFAULT_GEMINI_MODEL;
+  }
+  return withoutPrefix;
 }
 
 /**
@@ -67,6 +106,14 @@ function buildZodSchema(
   return z.object(schemaShape);
 }
 
+function parseSchema(raw: string): SchemaField[] {
+  const parsed = JSON.parse(raw) as SchemaField[];
+  if (!Array.isArray(parsed)) {
+    throw new Error("El esquema debe ser una lista de campos");
+  }
+  return parsed;
+}
+
 /**
  * Core logic - portable between app and export
  */
@@ -74,9 +121,29 @@ async function stepHandler(
   input: GenerateTextCoreInput,
   credentials: AiGatewayCredentials
 ): Promise<GenerateTextResult> {
-  const apiKey = credentials.AI_GATEWAY_API_KEY;
+  const provider = providerOf(input);
 
-  if (!apiKey) {
+  // Gemini usa la clave del proyecto (la misma del chat) o, si la empresa cargó
+  // una propia en la conexión de AI Gateway, la de la conexión.
+  const geminiKey = credentials.GEMINI_API_KEY || process.env.GEMINI_API_KEY;
+  const gatewayKey = credentials.AI_GATEWAY_API_KEY;
+  const deepseekKey = credentials.DEEPSEEK_API_KEY || process.env.REFUSELESS_API_KEY;
+
+  if (provider === "gemini" && !geminiKey) {
+    return {
+      success: false,
+      error:
+        "Falta la clave de Gemini: cargala en GEMINI_API_KEY del proyecto o en la conexión de AI Gateway.",
+    };
+  }
+  if (provider === "deepseek" && !deepseekKey) {
+    return {
+      success: false,
+      error:
+        "Falta la clave de DeepSeek: cargala en DEEPSEEK_API_KEY de la conexión o en REFUSELESS_API_KEY del proyecto.",
+    };
+  }
+  if (provider === "gateway" && !gatewayKey) {
     return {
       success: false,
       error:
@@ -84,7 +151,6 @@ async function stepHandler(
     };
   }
 
-  const modelId = input.aiModel || "meta/llama-4-scout";
   const promptText = input.aiPrompt || "";
 
   if (!promptText || promptText.trim() === "") {
@@ -94,28 +160,65 @@ async function stepHandler(
     };
   }
 
-  const modelString = getModelString(modelId);
-
   try {
+    const wantsObject = input.aiFormat === "object" && !!input.aiSchema;
+
+    if (provider === "gemini") {
+      const google = createGoogleGenerativeAI({ apiKey: geminiKey });
+      const model = google(getGeminiModelId(input.aiModel));
+
+      if (wantsObject) {
+        const schema = parseSchema(input.aiSchema as string);
+        const { object } = await generateObject({
+          model,
+          prompt: promptText,
+          schema: buildZodSchema(schema),
+        });
+        return { success: true, object };
+      }
+
+      const { text } = await generateText({ model, prompt: promptText });
+      return { success: true, text };
+    }
+
+    if (provider === "deepseek") {
+      const deepseek = createOpenAICompatible({
+        apiKey: deepseekKey,
+        baseURL: DEEPSEEK_BASE_URL,
+        name: "deepseek",
+      });
+      const model = deepseek(input.aiModel || DEFAULT_DEEPSEEK_MODEL);
+
+      if (wantsObject) {
+        const schema = parseSchema(input.aiSchema as string);
+        const { object } = await generateObject({
+          model,
+          prompt: promptText,
+          schema: buildZodSchema(schema),
+        });
+        return { success: true, object };
+      }
+
+      const { text } = await generateText({ model, prompt: promptText });
+      return { success: true, text };
+    }
+
     const gateway = createGateway({
-      apiKey,
+      apiKey: gatewayKey,
     });
 
-    if (input.aiFormat === "object" && input.aiSchema) {
-      const schema = JSON.parse(input.aiSchema) as SchemaField[];
-      const zodSchema = buildZodSchema(schema);
-
+    if (wantsObject) {
+      const schema = parseSchema(input.aiSchema as string);
       const { object } = await generateObject({
-        model: gateway(modelString),
+        model: gateway(getModelString(input.aiModel || DEFAULT_GATEWAY_MODEL)),
         prompt: promptText,
-        schema: zodSchema,
+        schema: buildZodSchema(schema),
       });
-
       return { success: true, object };
     }
 
     const { text } = await generateText({
-      model: gateway(modelString),
+      model: gateway(getModelString(input.aiModel || DEFAULT_GATEWAY_MODEL)),
       prompt: promptText,
     });
 
