@@ -2,12 +2,15 @@
   "name": "gastos-telegram",
   "title": "Gastos por Telegram (demo ficticia)",
   "notes": [
-    "Caso de demo: la persona escribe un gasto al bot y el flujo lo guarda en Datos y lo devuelve cuando lo pide.",
+    "Caso de demo: la persona escribe un gasto al bot, el flujo lo guarda en Datos y lo devuelve cuando lo pide.",
     "El disparador queda sin conexión hasta que se cargue el token del bot en Conexiones > Telegram (el webhook se registra solo al guardar).",
     "Cada paso 'Enviar mensaje' necesita elegir la conexión de Telegram en su campo Conexión: sin eso el paso no tiene token y falla con 'Falta el token del bot'.",
-    "Consultas: la IA traduce el pedido a una ventana de fechas (día, semana, mes, año, últimos N días, rango) y el filtro por moneda y categoría; el nodo Fórmula suma esa ventana y la anterior para comparar.",
-    "Las dos ramas (gasto / consulta) salen del disparador, cada una con su propio nodo Condición: el motor sólo sigue la rama cuando la condición da verdadero."
+    "Consultas: la IA traduce el pedido a una ventana de fechas (día, semana, mes, año, últimos N días, rango); si no nombra período, usa el mes. El nodo Fórmula suma esa ventana por moneda, filtra por categoría y compara con la ventana anterior de la misma duración.",
+    "Presupuestos: 'avisame si gasto más de X' guarda un límite mensual en la colección 'presupuestos' (general o por categoría). Cada gasto nuevo vuelve a sumar el mes y, si cruzó el límite, el aviso va en la misma respuesta.",
+    "Borrar y corregir: Datos no borra filas, así que la fila se pisa con un valor marcado (monto 0, fecha 1900-01-01, 'borrado': true) y las fórmulas la excluyen de todos los totales y ventanas; el monto que tenía queda en 'monto_original'. Corregir pisa el monto y guarda el anterior en 'monto_original'.",
+    "Cada rama sale del disparador con su propio nodo Condición: el motor sólo sigue la rama cuando la condición da verdadero (no hay rama 'else')."
   ],
+  "records": [],
   "nodes": [
     {
       "id": "trigger-1",
@@ -43,8 +46,8 @@
           "aiProvider": "gemini",
           "aiModel": "google/gemini-3.5-flash-lite",
           "aiFormat": "object",
-          "aiSchema": "[{\"name\":\"intencion\",\"type\":\"string\"},{\"name\":\"monto\",\"type\":\"number\"},{\"name\":\"moneda\",\"type\":\"string\"},{\"name\":\"categoria\",\"type\":\"string\"},{\"name\":\"fecha\",\"type\":\"string\"},{\"name\":\"detalle\",\"type\":\"string\"},{\"name\":\"desde\",\"type\":\"string\"},{\"name\":\"hasta\",\"type\":\"string\"},{\"name\":\"desde_prev\",\"type\":\"string\"},{\"name\":\"hasta_prev\",\"type\":\"string\"},{\"name\":\"periodo\",\"type\":\"string\"}]",
-          "aiPrompt": "Sos el asistente de gastos de una persona. La fecha del mensaje es {{@trigger-1:Mensaje de Telegram.receivedAt}}.\nMensaje: \"{{@trigger-1:Mensaje de Telegram.text}}\"\n\nDevolvé:\n- intencion: \"gasto\" si cuenta algo que pagó; \"consulta\" si pregunta cuánto gastó; \"otro\" para cualquier otra cosa.\n- monto: número sin puntos ni símbolos. \"12 lucas\" = 12000, \"un palo\" = 1000000, \"dos mil quinientos\" = 2500. Si no es un gasto, 0.\n- moneda: código de la moneda del gasto (ARS si no aclara, USD si dice dólares). En una consulta, la moneda por la que pregunta, o \"todas\" si no aclara.\n- categoria: una de supermercado, transporte, comida, servicios, salud, ocio, otros. En una consulta, la categoría por la que pregunta, o \"todas\".\n- fecha: el día del gasto en formato AAAA-MM-DD; si no dice cuándo, el día del mensaje.\n- detalle: qué fue, en pocas palabras.\n- Para una consulta, la ventana de fechas en formato AAAA-MM-DD:\n  desde y hasta: el período que pregunta. \"hoy\" = hoy; \"ayer\" = ayer; \"esta semana\" = lunes a hoy; \"este mes\" = del 1 del mes a hoy; \"el año\" = 1 de enero a hoy; \"los últimos N días\" = hace N-1 días hasta hoy; un rango con fechas = esas fechas.\n  desde_prev y hasta_prev: la ventana inmediatamente anterior, de la misma duración (para \"este mes\", el mes pasado completo; para \"los últimos 7 días\", los 7 días previos).\n  periodo: cómo llamar ese período en la respuesta (\"hoy\", \"esta semana\", \"este mes\", \"2026\", \"los últimos 7 días\", \"del 1 al 15 de diciembre\").\n  Si no es una consulta, dejá desde, hasta, desde_prev y hasta_prev vacíos."
+          "aiSchema": "[{\"name\":\"intencion\",\"type\":\"string\"},{\"name\":\"monto\",\"type\":\"number\"},{\"name\":\"moneda\",\"type\":\"string\"},{\"name\":\"categoria\",\"type\":\"string\"},{\"name\":\"fecha\",\"type\":\"string\"},{\"name\":\"detalle\",\"type\":\"string\"},{\"name\":\"desde\",\"type\":\"string\"},{\"name\":\"hasta\",\"type\":\"string\"},{\"name\":\"desde_prev\",\"type\":\"string\"},{\"name\":\"hasta_prev\",\"type\":\"string\"},{\"name\":\"periodo\",\"type\":\"string\"},{\"name\":\"accion_cambio\",\"type\":\"string\"},{\"name\":\"objetivo\",\"type\":\"string\"},{\"name\":\"monto_nuevo\",\"type\":\"number\"}]",
+          "aiPrompt": "Sos el asistente de gastos de una persona. La fecha del mensaje es {{@trigger-1:Mensaje de Telegram.receivedAt}}.\nMensaje: \"{{@trigger-1:Mensaje de Telegram.text}}\"\n\nDevolvé:\n- intencion: \"gasto\" si cuenta algo que pagó; \"consulta\" si pregunta cuánto gastó; \"borrar\" si pide borrar o corregir un gasto ya anotado; \"presupuesto\" si pide que le avises cuando gaste más de un monto; \"otro\" para cualquier otra cosa.\n- monto: número sin puntos ni símbolos. \"12 lucas\" = 12000, \"un palo\" = 1000000, \"dos mil quinientos\" = 2500. En un presupuesto, el límite mensual. Si no aplica, 0.\n- moneda: ARS si no aclara, USD si dice dólares. En una consulta, la moneda por la que pregunta, o \"todas\" si no aclara. En un presupuesto, la moneda del límite.\n- categoria: una de supermercado, transporte, comida, servicios, salud, ocio, otros. En una consulta o un presupuesto, la categoría si la nombra, o \"todas\" si no.\n- fecha: el día del gasto en formato AAAA-MM-DD; si no dice cuándo, el día del mensaje.\n- detalle: qué fue, en pocas palabras.\n- accion_cambio: en un pedido de borrar o corregir, \"borrar\" si quiere que no cuente más, \"corregir\" si da un monto nuevo. Si no, \"\".\n- objetivo: en un pedido de borrar o corregir, \"ultimo\" si se refiere al último gasto, o una palabra clave del gasto (\"super\", \"taxi\"). Si no, \"\".\n- monto_nuevo: en una corrección, el monto correcto. Si el mensaje nombra el monto nuevo y el anterior (\"eran 15 no 12\"), usá la misma escala que el anterior: si 12 era 12000, el nuevo es 15000. Si no, 0.\n- Consultas, ventana de fechas en formato AAAA-MM-DD:\n  desde y hasta: el período que pregunta. \"hoy\" = hoy; \"ayer\" = ayer; \"esta semana\" = lunes a hoy; \"este mes\" = del 1 del mes a hoy; \"el año\" = 1 de enero a hoy; \"los últimos N días\" = hace N-1 días hasta hoy; un rango con fechas = esas fechas. Si no nombra un período, usá este mes (del 1 del mes a hoy).\n  desde_prev y hasta_prev: la ventana anterior de la misma duración (para \"este mes\", el mes pasado completo; para \"los últimos 7 días\", los 7 días previos).\n  periodo: cómo llamar ese período en la respuesta (\"hoy\", \"esta semana\", \"este mes\", \"2026\", \"los últimos 7 días\").\n  Si no es una consulta, dejá desde, hasta, desde_prev, hasta_prev y periodo vacíos."
         }
       }
     },
@@ -52,7 +55,7 @@
       "id": "cond-gasto",
       "type": "action",
       "position": {
-        "x": -260,
+        "x": -700,
         "y": 360
       },
       "data": {
@@ -69,7 +72,7 @@
       "id": "guardar-gasto",
       "type": "action",
       "position": {
-        "x": -260,
+        "x": -700,
         "y": 540
       },
       "data": {
@@ -86,11 +89,67 @@
       }
     },
     {
+      "id": "listar-gastos-gasto",
+      "type": "action",
+      "position": {
+        "x": -700,
+        "y": 720
+      },
+      "data": {
+        "type": "action",
+        "label": "Listar los gastos",
+        "status": "idle",
+        "config": {
+          "actionType": "Datos",
+          "operation": "list",
+          "collection": "gastos",
+          "limit": "200"
+        }
+      }
+    },
+    {
+      "id": "listar-presupuestos",
+      "type": "action",
+      "position": {
+        "x": -700,
+        "y": 900
+      },
+      "data": {
+        "type": "action",
+        "label": "Listar los presupuestos",
+        "status": "idle",
+        "config": {
+          "actionType": "Datos",
+          "operation": "list",
+          "collection": "presupuestos",
+          "limit": "200"
+        }
+      }
+    },
+    {
+      "id": "revisar-presupuesto",
+      "type": "action",
+      "position": {
+        "x": -700,
+        "y": 1080
+      },
+      "data": {
+        "type": "action",
+        "label": "Revisar el presupuesto",
+        "status": "idle",
+        "config": {
+          "actionType": "Fórmula",
+          "expression": "($mes := $substring(fecha, 0, 7);\n $v := $filter(lista, function($r){ $not($r.value.borrado = true) and $substring($r.value.fecha, 0, 7) = $mes });\n $tot := function($x){ $sum($x.value.monto) };\n $gen := $filter($v, function($r){ $r.value.moneda = moneda });\n $cat := $filter($gen, function($r){ $r.value.categoria = categoria });\n $bg := $filter(presupuestos, function($r){ $r.value.alcance = \"general\" and $r.value.moneda = moneda })[0];\n $bc := $filter(presupuestos, function($r){ $r.value.alcance = \"categoria\" and $r.value.categoria = categoria and $r.value.moneda = moneda })[0];\n $av := function($b, $t, $que){ $not($exists($b)) ? \"\" : ($t > $b.value.monto ? (($t - monto) > $b.value.monto ? \" Ojo: seguís por encima del presupuesto de \" & $que & \" (\" & moneda & \" \" & $string($b.value.monto) & \"): vas \" & $string($t) & \".\" : \" Ojo: pasaste el presupuesto de \" & $que & \" (\" & moneda & \" \" & $string($b.value.monto) & \"): vas \" & $string($t) & \".\") : \"\") };\n $av($bg, $tot($gen), \"gastos del mes\") & $av($bc, $tot($cat), categoria))",
+          "input": "{\"lista\": {{@listar-gastos-gasto:Listar los gastos.records}}, \"presupuestos\": {{@listar-presupuestos:Listar los presupuestos.records}}, \"monto\": {{@ia:Entender el mensaje.object.monto}}, \"moneda\": \"{{@ia:Entender el mensaje.object.moneda}}\", \"categoria\": \"{{@ia:Entender el mensaje.object.categoria}}\", \"fecha\": \"{{@ia:Entender el mensaje.object.fecha}}\"}"
+        }
+      }
+    },
+    {
       "id": "responder-gasto",
       "type": "action",
       "position": {
-        "x": -260,
-        "y": 1080
+        "x": -700,
+        "y": 1260
       },
       "data": {
         "type": "action",
@@ -99,7 +158,7 @@
         "config": {
           "actionType": "telegram/send-message",
           "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
-          "text": "Anotado: {{@ia:Entender el mensaje.object.detalle}} por {{@ia:Entender el mensaje.object.moneda}} {{@ia:Entender el mensaje.object.monto}} ({{@ia:Entender el mensaje.object.categoria}}, {{@ia:Entender el mensaje.object.fecha}})."
+          "text": "Anotado: {{@ia:Entender el mensaje.object.detalle}} por {{@ia:Entender el mensaje.object.moneda}} {{@ia:Entender el mensaje.object.monto}} ({{@ia:Entender el mensaje.object.categoria}}, {{@ia:Entender el mensaje.object.fecha}}).{{@revisar-presupuesto:Revisar el presupuesto.result}}"
         }
       }
     },
@@ -107,7 +166,7 @@
       "id": "cond-consulta",
       "type": "action",
       "position": {
-        "x": 260,
+        "x": -380,
         "y": 360
       },
       "data": {
@@ -124,7 +183,7 @@
       "id": "listar-gastos",
       "type": "action",
       "position": {
-        "x": 260,
+        "x": -380,
         "y": 540
       },
       "data": {
@@ -143,16 +202,16 @@
       "id": "calcular-total",
       "type": "action",
       "position": {
-        "x": 260,
+        "x": -380,
         "y": 720
       },
       "data": {
         "type": "action",
-        "label": "Calcular el mes",
+        "label": "Calcular el período",
         "status": "idle",
         "config": {
           "actionType": "Fórmula",
-          "expression": "($f := $filter(lista, function($r){ $r.value.fecha >= desde and $r.value.fecha <= hasta and (moneda = \"todas\" or $r.value.moneda = moneda) and (categoria = \"todas\" or $r.value.categoria = categoria) });\n $fp := $filter(lista, function($r){ $r.value.fecha >= desde_prev and $r.value.fecha <= hasta_prev and (moneda = \"todas\" or $r.value.moneda = moneda) and (categoria = \"todas\" or $r.value.categoria = categoria) });\n $n := $count($f); $np := $count($fp);\n $tot := function($l){ $join($map($distinct($l.value.moneda), function($m){ $m & \" \" & $string($sum($l[value.moneda = $m].value.monto)) }), \" + \") };\n $n = 0 ? \"No tengo gastos anotados \" & periodo & \".\" : \"Gastaste \" & $tot($f) & \" en \" & $string($n) & ($n = 1 ? \" gasto \" : \" gastos \") & periodo & \". \" & ($np = 0 ? \"No hay con qué comparar: no había gastos en el período anterior.\" : \"El período anterior fueron \" & $tot($fp) & \" en \" & $string($np) & ($np = 1 ? \" gasto.\" : \" gastos.\")))",
+          "expression": "($l := lista;\n $f := $filter($l, function($r){ $not($r.value.borrado = true) and $r.value.fecha >= desde and $r.value.fecha <= hasta and (moneda = \"todas\" or $r.value.moneda = moneda) and (categoria = \"todas\" or $r.value.categoria = categoria) });\n $fp := $filter($l, function($r){ $not($r.value.borrado = true) and $r.value.fecha >= desde_prev and $r.value.fecha <= hasta_prev and (moneda = \"todas\" or $r.value.moneda = moneda) and (categoria = \"todas\" or $r.value.categoria = categoria) });\n $c := $count($f); $cp := $count($fp);\n $tot := function($x){ $join($map($distinct($x.value.moneda), function($m){ $m & \" \" & $string($sum($x[value.moneda = $m].value.monto)) }), \" + \") };\n $c = 0 ? \"No tengo gastos anotados \" & periodo & \".\" : \"Gastaste \" & $tot($f) & \" en \" & $string($c) & ($c = 1 ? \" gasto \" : \" gastos \") & periodo & \". \" & ($cp = 0 ? \"No hay con qué comparar: no había gastos en el período anterior.\" : \"El período anterior fueron \" & $tot($fp) & \" en \" & $string($cp) & ($cp = 1 ? \" gasto.\" : \" gastos.\")))",
           "input": "{\"lista\": {{@listar-gastos:Listar los gastos.records}}, \"moneda\": \"{{@ia:Entender el mensaje.object.moneda}}\", \"categoria\": \"{{@ia:Entender el mensaje.object.categoria}}\", \"desde\": \"{{@ia:Entender el mensaje.object.desde}}\", \"hasta\": \"{{@ia:Entender el mensaje.object.hasta}}\", \"desde_prev\": \"{{@ia:Entender el mensaje.object.desde_prev}}\", \"hasta_prev\": \"{{@ia:Entender el mensaje.object.hasta_prev}}\", \"periodo\": \"{{@ia:Entender el mensaje.object.periodo}}\"}"
         }
       }
@@ -161,7 +220,7 @@
       "id": "responder-consulta",
       "type": "action",
       "position": {
-        "x": 260,
+        "x": -380,
         "y": 900
       },
       "data": {
@@ -171,15 +230,233 @@
         "config": {
           "actionType": "telegram/send-message",
           "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
-          "text": "{{@calcular-total:Calcular el mes.result}}"
+          "text": "{{@calcular-total:Calcular el período.result}}"
         }
       }
     },
     {
-      "id": "responder-otro",
+      "id": "cond-cambio",
       "type": "action",
       "position": {
-        "x": 640,
+        "x": -60,
+        "y": 360
+      },
+      "data": {
+        "type": "action",
+        "label": "¿Quiere borrar o corregir?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@ia:Entender el mensaje.object.intencion}} === 'borrar'"
+        }
+      }
+    },
+    {
+      "id": "listar-gastos-cambio",
+      "type": "action",
+      "position": {
+        "x": -60,
+        "y": 540
+      },
+      "data": {
+        "type": "action",
+        "label": "Listar los gastos",
+        "status": "idle",
+        "config": {
+          "actionType": "Datos",
+          "operation": "list",
+          "collection": "gastos",
+          "limit": "200"
+        }
+      }
+    },
+    {
+      "id": "elegir-objetivo",
+      "type": "action",
+      "position": {
+        "x": -60,
+        "y": 720
+      },
+      "data": {
+        "type": "action",
+        "label": "Buscar el gasto",
+        "status": "idle",
+        "config": {
+          "actionType": "Fórmula",
+          "expression": "($v := $filter(lista, function($r){ $not($r.value.borrado = true) });\n $c := objetivo = \"ultimo\" ? $v : $filter($v, function($r){ $contains($lowercase($r.value.detalle & \" \" & $r.value.categoria), $lowercase(objetivo)) });\n $p := $c[0];\n $n := ($exists($p) and monto_nuevo > 0 and monto_nuevo < 1000 and $p.value.monto >= 1000 and (monto_nuevo * 1000) / $p.value.monto >= 0.3 and (monto_nuevo * 1000) / $p.value.monto <= 3) ? monto_nuevo * 1000 : monto_nuevo;\n $not($exists($p)) ? {\"ok\": false, \"clave\": \"\", \"esperado\": \"\", \"nuevo\": \"\", \"texto\": \"No encontré ese gasto para \" & (accion = \"corregir\" ? \"corregir\" : \"borrar\") & \".\"} :\n (accion = \"corregir\" and $n <= 0 ? {\"ok\": false, \"clave\": \"\", \"esperado\": \"\", \"nuevo\": \"\", \"texto\": \"Decime el monto correcto: no entendí cuánto era.\"} :\n (accion = \"corregir\"\n  ? {\"ok\": true, \"clave\": $p.key, \"esperado\": $string($p.value), \"nuevo\": $string($merge([$p.value, {\"monto\": $n, \"monto_original\": $p.value.monto, \"corregido\": true}])), \"texto\": \"Corregido: \" & $p.value.detalle & \" pasa de \" & $p.value.moneda & \" \" & $string($p.value.monto) & \" a \" & $p.value.moneda & \" \" & $string($n) & \".\"}\n  : {\"ok\": true, \"clave\": $p.key, \"esperado\": $string($p.value), \"nuevo\": $string($merge([$p.value, {\"monto\": 0, \"monto_original\": $p.value.monto, \"fecha\": \"1900-01-01\", \"borrado\": true}])), \"texto\": \"Listo, borré \" & $p.value.detalle & \" de \" & $p.value.moneda & \" \" & $string($p.value.monto) & \". No cuenta más en ningún total.\"})))",
+          "input": "{\"lista\": {{@listar-gastos-cambio:Listar los gastos.records}}, \"objetivo\": \"{{@ia:Entender el mensaje.object.objetivo}}\", \"accion\": \"{{@ia:Entender el mensaje.object.accion_cambio}}\", \"monto_nuevo\": {{@ia:Entender el mensaje.object.monto_nuevo}}}"
+        }
+      }
+    },
+    {
+      "id": "cond-cambio-ok",
+      "type": "action",
+      "position": {
+        "x": -60,
+        "y": 900
+      },
+      "data": {
+        "type": "action",
+        "label": "¿Lo encontró?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@elegir-objetivo:Buscar el gasto.result.ok}} === true"
+        }
+      }
+    },
+    {
+      "id": "aplicar-cambio",
+      "type": "action",
+      "position": {
+        "x": -60,
+        "y": 1080
+      },
+      "data": {
+        "type": "action",
+        "label": "Borrar o corregir el gasto",
+        "status": "idle",
+        "config": {
+          "actionType": "Datos",
+          "operation": "updateIfMatches",
+          "collection": "gastos",
+          "key": "{{@elegir-objetivo:Buscar el gasto.result.clave}}",
+          "expected": "{{@elegir-objetivo:Buscar el gasto.result.esperado}}",
+          "value": "{{@elegir-objetivo:Buscar el gasto.result.nuevo}}"
+        }
+      }
+    },
+    {
+      "id": "responder-cambio",
+      "type": "action",
+      "position": {
+        "x": -60,
+        "y": 1260
+      },
+      "data": {
+        "type": "action",
+        "label": "Responder el cambio",
+        "status": "idle",
+        "config": {
+          "actionType": "telegram/send-message",
+          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
+          "text": "{{@elegir-objetivo:Buscar el gasto.result.texto}}"
+        }
+      }
+    },
+    {
+      "id": "cond-cambio-no",
+      "type": "action",
+      "position": {
+        "x": 280,
+        "y": 900
+      },
+      "data": {
+        "type": "action",
+        "label": "¿No lo encontró?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@elegir-objetivo:Buscar el gasto.result.ok}} === false"
+        }
+      }
+    },
+    {
+      "id": "responder-cambio-no",
+      "type": "action",
+      "position": {
+        "x": 280,
+        "y": 1080
+      },
+      "data": {
+        "type": "action",
+        "label": "Avisar que no lo encontró",
+        "status": "idle",
+        "config": {
+          "actionType": "telegram/send-message",
+          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
+          "text": "{{@elegir-objetivo:Buscar el gasto.result.texto}}"
+        }
+      }
+    },
+    {
+      "id": "cond-presupuesto",
+      "type": "action",
+      "position": {
+        "x": 600,
+        "y": 360
+      },
+      "data": {
+        "type": "action",
+        "label": "¿Pide un aviso de presupuesto?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@ia:Entender el mensaje.object.intencion}} === 'presupuesto'"
+        }
+      }
+    },
+    {
+      "id": "preparar-presupuesto",
+      "type": "action",
+      "position": {
+        "x": 600,
+        "y": 540
+      },
+      "data": {
+        "type": "action",
+        "label": "Preparar el presupuesto",
+        "status": "idle",
+        "config": {
+          "actionType": "Fórmula",
+          "expression": "($c := categoria = \"todas\" ? \"general\" : categoria;\n {\"clave\": \"presupuesto-\" & $lowercase($c) & \"-\" & $lowercase(moneda),\n  \"valor\": $string({\"alcance\": (categoria = \"todas\" ? \"general\" : \"categoria\"), \"categoria\": categoria, \"monto\": monto, \"moneda\": moneda, \"desde\": fecha}),\n  \"texto\": \"Listo: te aviso si en el mes gastás más de \" & moneda & \" \" & $string(monto) & \" en \" & (categoria = \"todas\" ? \"todas las categorías\" : categoria) & \". Si querés cambiarlo, decímelo.\"})",
+          "input": "{\"monto\": {{@ia:Entender el mensaje.object.monto}}, \"moneda\": \"{{@ia:Entender el mensaje.object.moneda}}\", \"categoria\": \"{{@ia:Entender el mensaje.object.categoria}}\", \"fecha\": \"{{@ia:Entender el mensaje.object.fecha}}\"}"
+        }
+      }
+    },
+    {
+      "id": "guardar-presupuesto",
+      "type": "action",
+      "position": {
+        "x": 600,
+        "y": 720
+      },
+      "data": {
+        "type": "action",
+        "label": "Guardar el presupuesto",
+        "status": "idle",
+        "config": {
+          "actionType": "Datos",
+          "operation": "save",
+          "collection": "presupuestos",
+          "key": "{{@preparar-presupuesto:Preparar el presupuesto.result.clave}}",
+          "value": "{{@preparar-presupuesto:Preparar el presupuesto.result.valor}}"
+        }
+      }
+    },
+    {
+      "id": "responder-presupuesto",
+      "type": "action",
+      "position": {
+        "x": 600,
+        "y": 900
+      },
+      "data": {
+        "type": "action",
+        "label": "Responder el presupuesto",
+        "status": "idle",
+        "config": {
+          "actionType": "telegram/send-message",
+          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
+          "text": "{{@preparar-presupuesto:Preparar el presupuesto.result.texto}}"
+        }
+      }
+    },
+    {
+      "id": "cond-otro",
+      "type": "action",
+      "position": {
+        "x": 900,
         "y": 360
       },
       "data": {
@@ -196,7 +473,7 @@
       "id": "respuesta-otro",
       "type": "action",
       "position": {
-        "x": 640,
+        "x": 900,
         "y": 540
       },
       "data": {
@@ -206,62 +483,186 @@
         "config": {
           "actionType": "telegram/send-message",
           "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
-          "text": "Contame un gasto («gasté 12 lucas en el super») o preguntame cuánto gastaste («cuánto gasté este mes»)."
+          "text": "Contame un gasto («gasté 12 lucas en el super»), preguntame cuánto gastaste («cuánto gasté este mes»), pedime que te avise si gastás de más («avisame si gasto más de 500 lucas») o decime que borre o corrija uno («borrá el último», «eran 15 no 12»)."
         }
       }
     }
   ],
   "edges": [
     {
-      "id": "e1",
+      "id": "edge-1",
       "source": "trigger-1",
-      "target": "ia"
+      "target": "ia",
+      "sourceHandle": null,
+      "targetHandle": null
     },
     {
-      "id": "e2",
+      "id": "edge-2",
       "source": "ia",
-      "target": "cond-gasto"
+      "target": "cond-gasto",
+      "sourceHandle": null,
+      "targetHandle": null
     },
     {
-      "id": "e3",
+      "id": "edge-3",
       "source": "ia",
-      "target": "cond-consulta"
+      "target": "cond-consulta",
+      "sourceHandle": null,
+      "targetHandle": null
     },
     {
-      "id": "e4",
+      "id": "edge-4",
       "source": "ia",
-      "target": "responder-otro"
+      "target": "cond-cambio",
+      "sourceHandle": null,
+      "targetHandle": null
     },
     {
-      "id": "e5",
+      "id": "edge-5",
+      "source": "ia",
+      "target": "cond-presupuesto",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-6",
+      "source": "ia",
+      "target": "cond-otro",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-7",
       "source": "cond-gasto",
-      "target": "guardar-gasto"
+      "target": "guardar-gasto",
+      "sourceHandle": null,
+      "targetHandle": null
     },
     {
-      "id": "e6",
+      "id": "edge-8",
       "source": "guardar-gasto",
-      "target": "responder-gasto"
+      "target": "listar-gastos-gasto",
+      "sourceHandle": null,
+      "targetHandle": null
     },
     {
-      "id": "e7",
+      "id": "edge-9",
+      "source": "listar-gastos-gasto",
+      "target": "listar-presupuestos",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-10",
+      "source": "listar-presupuestos",
+      "target": "revisar-presupuesto",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-11",
+      "source": "revisar-presupuesto",
+      "target": "responder-gasto",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-12",
       "source": "cond-consulta",
-      "target": "listar-gastos"
+      "target": "listar-gastos",
+      "sourceHandle": null,
+      "targetHandle": null
     },
     {
-      "id": "e8",
+      "id": "edge-13",
       "source": "listar-gastos",
-      "target": "calcular-total"
+      "target": "calcular-total",
+      "sourceHandle": null,
+      "targetHandle": null
     },
     {
-      "id": "e9",
+      "id": "edge-14",
       "source": "calcular-total",
-      "target": "responder-consulta"
+      "target": "responder-consulta",
+      "sourceHandle": null,
+      "targetHandle": null
     },
     {
-      "id": "e10",
-      "source": "responder-otro",
-      "target": "respuesta-otro"
+      "id": "edge-15",
+      "source": "cond-cambio",
+      "target": "listar-gastos-cambio",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-16",
+      "source": "listar-gastos-cambio",
+      "target": "elegir-objetivo",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-17",
+      "source": "elegir-objetivo",
+      "target": "cond-cambio-ok",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-18",
+      "source": "elegir-objetivo",
+      "target": "cond-cambio-no",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-19",
+      "source": "cond-cambio-ok",
+      "target": "aplicar-cambio",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-20",
+      "source": "aplicar-cambio",
+      "target": "responder-cambio",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-21",
+      "source": "cond-cambio-no",
+      "target": "responder-cambio-no",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-22",
+      "source": "cond-presupuesto",
+      "target": "preparar-presupuesto",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-23",
+      "source": "preparar-presupuesto",
+      "target": "guardar-presupuesto",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-24",
+      "source": "guardar-presupuesto",
+      "target": "responder-presupuesto",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-25",
+      "source": "cond-otro",
+      "target": "respuesta-otro",
+      "sourceHandle": null,
+      "targetHandle": null
     }
-  ],
-  "records": []
+  ]
 }
