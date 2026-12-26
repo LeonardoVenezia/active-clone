@@ -7,6 +7,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { getActionOutputFields, getActionOutputItemFields } from "@/plugins/registry";
 import { repairOutputContracts } from "@/lib/agent/contract-repair";
+import { siblingLoopError } from "@/lib/agent/loop-shape";
 import { type FlowEdge, type FlowNode, type SheetColumnsContract, channelConsistencyError, conditionalBranchError, conditionExpressionError, triggerDowngradeError, cyclicFlowError, formulaExpressionError, httpSchemaError, listCrossingError, perItemLoopError, planCoverageError, questionActionError, emptyResultGuardError, refOrderRaceError, requestActionCoverageError, requestCoverageError, sheetContractError, shipmentDetailError, unwiredReportStepError, userIntentText, validateFlow } from "@/lib/flow-validator";
 
 // Builder core shared by the /api/ai/generate route and the unified chat agent: operations, the validated in-memory graph, the builder rules prompt and valid type sets.
@@ -384,6 +385,9 @@ export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map
       if (actionCoverage) errs.push(actionCoverage);
       const shipment = shipmentDetailError(shadow.nodes, shadow.edges);
       if (shipment) errs.push(shipment);
+      // Estructural, no de intención: dos Loops hermanos sobre la misma lista rompen el "por cada" pedido.
+      const siblingLoops = siblingLoopError(shadow.nodes);
+      if (siblingLoops) errs.push(siblingLoops);
       const questions = questionActionError(userPrompt, shadow.nodes);
       if (questions) errs.push(questions);
       const crossing = listCrossingError(userPrompt, shadow.nodes);
@@ -530,4 +534,4 @@ export function missingMediaKinds(requestText: string, nodes: FlowNode[]): strin
     { const present = allActionTypes(nodes); if (![...ids].some(x => present.has(x))) out.push(kind); }
   }
   return out;
-                                        }
+}
