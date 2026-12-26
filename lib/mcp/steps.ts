@@ -20,6 +20,10 @@
 
 import { devolucionEnTexto, PASOS_PROYECTO } from "../steps/contrato";
 
+const RE_ES_NUMERO = /^-?\d+(\.\d+)?$/;
+const RE_REFERENCIA = /\{\{@[^}]+\}\}/;
+const RE_NUMERO_TEXTO = /^\s*-?\d+(\.\d+)?\s*$/;
+
 export type TipoParametro =
   | "texto"
   | "numero"
@@ -435,11 +439,22 @@ const esNumeroOTexto = (valor: unknown): boolean => {
   if (t === "") {
     return false;
   }
-  if (/^-?\d+(\.\d+)?$/.test(t)) {
+  if (RE_ES_NUMERO.test(t)) {
     return true;
   }
-  return /\{\{@[^}]+\}\}/.test(t);
+  return RE_REFERENCIA.test(t);
 };
+
+/** Un número venga como número o como texto; null si no es un número. */
+function numeroDeConfig(valor: unknown): number | null {
+  if (typeof valor === "number") {
+    return valor;
+  }
+  if (typeof valor === "string" && RE_NUMERO_TEXTO.test(valor)) {
+    return Number(valor);
+  }
+  return null;
+}
 
 const esListaOJson = (valor: unknown): boolean => {
   if (Array.isArray(valor)) {
@@ -452,7 +467,7 @@ const esListaOJson = (valor: unknown): boolean => {
     const v = JSON.parse(valor);
     return Array.isArray(v);
   } catch {
-    return /\{\{@[^}]+\}\}/.test(valor);
+    return RE_REFERENCIA.test(valor);
   }
 };
 
@@ -490,8 +505,19 @@ const etiquetaDe = (nodo: NodoEntrada, i: number): string => {
   if (etiqueta && id) {
     return `"${etiqueta}" (${id})`;
   }
-  return etiqueta ? `"${etiqueta}"` : id ? `"${id}"` : `paso ${i + 1}`;
+  return etiquetaConId(etiqueta, id, i);
 };
+
+/** Cómo nombrar un paso en un mensaje: con etiqueta, con id, o por posición. */
+function etiquetaConId(etiqueta: string, id: string, i: number): string {
+  if (etiqueta) {
+    return `"${etiqueta}"`;
+  }
+  if (id) {
+    return `"${id}"`;
+  }
+  return `paso ${i + 1}`;
+}
 
 const esTrigger = (nodo: NodoEntrada): boolean => {
   const tipo = texto(nodo.data?.type) || texto(nodo.type);
@@ -598,18 +624,8 @@ function validarDatos(
     }
     const min = config.min;
     const max = config.max;
-    const nMin =
-      typeof min === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(min)
-        ? Number(min)
-        : typeof min === "number"
-          ? min
-          : null;
-    const nMax =
-      typeof max === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(max)
-        ? Number(max)
-        : typeof max === "number"
-          ? max
-          : null;
+    const nMin = numeroDeConfig(min);
+    const nMax = numeroDeConfig(max);
     if (nMin !== null && nMax !== null && nMin > nMax) {
       errores.push(
         `paso ${etiqueta}: el mínimo (${nMin}) es mayor que el máximo (${nMax}), así que la suma nunca se va a aplicar.`
@@ -662,8 +678,8 @@ export function validarPasos(
     if (!def) {
       if (esIntegracion(actionType)) {
         const conocidas = opciones.integracionesConocidas;
-        const def = conocidas?.get(actionType);
-        if (conocidas && !def) {
+        const conocida = conocidas?.get(actionType);
+        if (conocidas && !conocida) {
           const servicio = actionType.split("/")[0];
           const delMismoServicio = [...conocidas.keys()].filter((id) =>
             id.startsWith(`${servicio}/`)
@@ -680,8 +696,8 @@ export function validarPasos(
           }
           return;
         }
-        if (def) {
-          const faltan = def.requeridos.filter((campo) => {
+        if (conocida) {
+          const faltan = conocida.requeridos.filter((campo) => {
             const v = config[campo];
             return (
               v === undefined ||
@@ -710,18 +726,16 @@ export function validarPasos(
       return;
     }
 
-    if (actionType === "Condition") {
-      // Un solo campo, el que lee el motor: config.condition. "expression" no
-      // se acepta como alias a propósito: tener dos nombres fue el problema.
-      if (!texto(config.condition)) {
-        errores.push(
-          `paso ${etiqueta}: a la condición le falta "condition", que es la expresión (por ejemplo "{{@d:Guardar.record.value.stock}} > 0"). ${
-            texto(config.expression)
-              ? 'Llegó en "expression": ese campo no lo lee el motor, mandala en "condition".'
-              : "Es el único campo que lee el motor."
-          }`
-        );
-      }
+    // Un solo campo, el que lee el motor: config.condition. "expression" no
+    // se acepta como alias a propósito: tener dos nombres fue el problema.
+    if (actionType === "Condition" && !texto(config.condition)) {
+      errores.push(
+        `paso ${etiqueta}: a la condición le falta "condition", que es la expresión (por ejemplo "{{@d:Guardar.record.value.stock}} > 0"). ${
+          texto(config.expression)
+            ? 'Llegó en "expression": ese campo no lo lee el motor, mandala en "condition".'
+            : "Es el único campo que lee el motor."
+        }`
+      );
     }
 
     // Parámetros cuya falta ya se explicó con el mensaje específico: la lista
