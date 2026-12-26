@@ -148,7 +148,7 @@ test("el Bucle toma la lista de source; items se rechaza con el nombre correcto"
 // los pagos de Mercado Pago y una condición adentro.
 import { memoryRepo } from "../../lib/datos/core";
 import { findTool, type McpContext } from "../../lib/mcp/tools";
-import { fakeWorkflows, WORKFLOW_ID } from "../render/fixture";
+import { fakeWorkflows } from "../render/fixture";
 
 const ctxMcp = (): McpContext => ({
   organizacionId: "org-1",
@@ -255,4 +255,3 @@ test("workflow_crear rechaza el Loop con items y dice que el campo es source", a
   assert.match(result.texto, /"source"/);
 });
 
-void WORKFLOW_ID;

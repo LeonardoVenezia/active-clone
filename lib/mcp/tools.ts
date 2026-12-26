@@ -50,6 +50,10 @@ import {
   validarPasos,
 } from "./steps";
 
+const RE_DESCRIPCION_LISTA = /^\s*(list of|array of|lista de)\b/i;
+const RE_PARENTESIS_CON_LETRAS = /\(([^)]*[a-zA-Z][^)]*)\)/;
+const RE_TERMINA_EN_S = /s$/i;
+
 export type WorkflowSummary = {
   id: string;
   nombre: string;
@@ -854,12 +858,7 @@ function resumenFlujo(
         config?: { actionType?: unknown; triggerType?: unknown };
       };
     };
-    const accion =
-      typeof nodo.data?.config?.actionType === "string"
-        ? nodo.data.config.actionType
-        : typeof nodo.data?.config?.triggerType === "string"
-          ? `Disparador: ${nodo.data.config.triggerType}`
-          : "";
+    const accion = accionDeNodo(nodo);
     return {
       id: typeof nodo.id === "string" ? nodo.id : `nodo-${i + 1}`,
       etiqueta:
@@ -1336,11 +1335,11 @@ export async function cargarIntegraciones(): Promise<IntegracionLite[]> {
         listas: (a.outputFields ?? [])
           .filter((o) => {
             const desc = o.description ?? "";
-            if (/^\s*(list of|array of|lista de)\b/i.test(desc)) {
+            if (RE_DESCRIPCION_LISTA.test(desc)) {
               return true;
             }
-            const items = /\(([^)]*[a-zA-Z][^)]*)\)/.exec(desc);
-            return Boolean(items) && /s$/i.test(o.field);
+            const items = RE_PARENTESIS_CON_LETRAS.exec(desc);
+            return Boolean(items) && RE_TERMINA_EN_S.test(o.field);
           })
           .map((o) => o.field),
       })),
@@ -1511,7 +1510,11 @@ const DATOS_COLECCIONES_TOOL: McpTool = {
       (c) =>
         c.collection !== SCHEMA_COLLECTION && c.collection !== OPS_COLLECTION
     );
-    const colecciones = [];
+    const colecciones: {
+      coleccion: string;
+      cantidad: number;
+      campos: { name: string }[];
+    }[] = [];
     for (const c of visibles) {
       const campos = await datosGetFields(
         ctx.repo,
@@ -1604,6 +1607,21 @@ export const MCP_TOOLS: McpTool[] = [
   PAGINA_PUBLICAR_TOOL,
   PAGINA_LEER_TOOL,
 ];
+
+/** Qué acción (o disparador) tiene un nodo, para mostrarlo en un mensaje. */
+function accionDeNodo(nodo: {
+  data?: { config?: { actionType?: unknown; triggerType?: unknown } };
+}): string {
+  const actionType = nodo.data?.config?.actionType;
+  if (typeof actionType === "string") {
+    return actionType;
+  }
+  const triggerType = nodo.data?.config?.triggerType;
+  if (typeof triggerType === "string") {
+    return `Disparador: ${triggerType}`;
+  }
+  return "";
+}
 
 export function findTool(name: string): McpTool | undefined {
   return MCP_TOOLS.find((t) => t.name === name);

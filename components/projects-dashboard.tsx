@@ -64,9 +64,8 @@ export default function ProjectsDashboard() {
               Cada proyecto tiene sus workflows, sus datos y su página.
             </p>
           </div>
-          {isPending ? (
-            <p role="status">Cargando sesión…</p>
-          ) : signedIn ? (
+          {isPending && <output className="block">Cargando sesión…</output>}
+          {!isPending && signedIn && (
             <>
               <form
                 className="flex flex-wrap items-end gap-3 rounded-xl border p-5"
@@ -88,8 +87,8 @@ export default function ProjectsDashboard() {
                     }
                     setName("");
                     await cargar();
-                  } catch (e) {
-                    setError((e as Error).message);
+                  } catch (fallo) {
+                    setError((fallo as Error).message);
                   } finally {
                     setBusy(false);
                   }
@@ -107,9 +106,10 @@ export default function ProjectsDashboard() {
                 <Button disabled={busy || !name.trim()}>Crear proyecto</Button>
               </form>
               {error && <p role="alert">{error}</p>}
-              {items === null ? (
-                <p role="status">Cargando proyectos…</p>
-              ) : items.length ? (
+              {items === null && (
+                <output className="block">Cargando proyectos…</output>
+              )}
+              {items !== null && items.length > 0 && (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {items.map((p) => (
                     <article className="rounded-xl border p-5" key={p.id}>
@@ -145,7 +145,8 @@ export default function ProjectsDashboard() {
                     </article>
                   ))}
                 </div>
-              ) : (
+              )}
+              {items !== null && items.length === 0 && (
                 <p>Todavía no tenés proyectos. Creá el primero para empezar.</p>
               )}
               <section className="rounded-xl border p-5">
@@ -158,7 +159,8 @@ export default function ProjectsDashboard() {
                 </Link>
               </section>
             </>
-          ) : (
+          )}
+          {!(isPending || signedIn) && (
             <div className="rounded-xl border p-6">
               <p className="mb-4">Ingresá para ver y crear proyectos.</p>
               <AuthDialog>

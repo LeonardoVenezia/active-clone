@@ -12,7 +12,7 @@ import {
 import { catalogoEnTexto, validarPasos } from "../../lib/mcp/steps";
 import { findTool, type McpContext } from "../../lib/mcp/tools";
 import { listasDePaso } from "../../lib/steps/contrato";
-import { fakeWorkflows, WORKFLOW_ID } from "../render/fixture";
+import { fakeWorkflows } from "../render/fixture";
 
 const nodo = (
   id: string,
@@ -36,10 +36,12 @@ const ctx = (overrides: Partial<McpContext> = {}): McpContext => ({
   ...overrides,
 });
 
-const call = async (name: string, args: Record<string, unknown>, c = ctx()) => {
+const call = (name: string, args: Record<string, unknown>, c = ctx()) => {
   const tool = findTool(name);
-  assert.ok(tool, `falta la herramienta ${name}`);
-  return await tool.handler(args, c);
+  if (!tool) {
+    throw new Error(`falta la herramienta ${name}`);
+  }
+  return tool.handler(args, c);
 };
 
 test("una referencia a un campo que Conciliar Pagos no devuelve se rechaza con la lista de los que sí", () => {
@@ -143,7 +145,7 @@ test("datos_obtener devuelve valor y tambien record.value", async () => {
   assert.deepEqual(record.value, { sku: "SKU-2", stock: 3 });
 });
 
-test("una referencia copiada de datos_listar se valida igual que la del paso Datos", async () => {
+test("una referencia copiada de datos_listar se valida igual que la del paso Datos", () => {
   // El agente copia el campo tal como lo devuelve la herramienta: la regla de
   // listas del validador tiene que reconocer "records" como lista también.
   const nodos = [
@@ -159,4 +161,3 @@ test("una referencia copiada de datos_listar se valida igual que la del paso Dat
   assert.equal(errores.filter((e) => e.includes("raw list field")).length, 1);
 });
 
-void WORKFLOW_ID;

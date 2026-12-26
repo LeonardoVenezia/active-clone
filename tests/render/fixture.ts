@@ -309,16 +309,16 @@ export function fakeWorkflows(
           error: "El workflow está activo.",
         });
       }
-      const corridas = id === WORKFLOW_ID ? ejecuciones.length : 0;
-      if (corridas > 0 && !confirmar) {
+      const corridasDelWorkflow = id === WORKFLOW_ID ? ejecuciones.length : 0;
+      if (corridasDelWorkflow > 0 && !confirmar) {
         return Promise.resolve({
           ok: false as const,
-          corridas,
+          corridas: corridasDelWorkflow,
           error: "El workflow tiene corridas guardadas.",
         });
       }
       store.delete(id);
-      return Promise.resolve({ ok: true as const, corridas });
+      return Promise.resolve({ ok: true as const, corridas: corridasDelWorkflow });
     },
     guardar: (
       id: string,

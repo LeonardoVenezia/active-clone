@@ -113,14 +113,12 @@ async function withLedgerTx<T extends { record: DatosRecord | null }>(
       ) {
         throw new SnapshotTooLarge();
       }
-      await tx
-        .insert(dataRecords)
-        .values({
-          organizationId: o,
-          collection: OPS_COLLECTION,
-          key: rowKey,
-          value: stored as never,
-        });
+      await tx.insert(dataRecords).values({
+        organizationId: o,
+        collection: OPS_COLLECTION,
+        key: rowKey,
+        value: stored as never,
+      });
     }
     return r;
   });

@@ -169,9 +169,7 @@ export async function runTogether(
     cas(
       o: Extract<TogetherOp, { kind: "updateIfMatches" }>
     ): Promise<{ updated: boolean; record: DatosRecord | null }>;
-    inc(
-      o: Extract<TogetherOp, { kind: "add" }>
-    ): Promise<{
+    inc(o: Extract<TogetherOp, { kind: "add" }>): Promise<{
       applied: boolean;
       reason?: string;
       record: DatosRecord | null;

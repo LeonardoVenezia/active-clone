@@ -123,13 +123,19 @@ function datosScopeFor(
   };
 }
 
-export function mcpContext(
-  userId: string,
-  organizationId: string,
-  memberRole: string,
-  scopes: string[] = [],
-  projectId: string = organizationId
-): McpContext {
+export function mcpContext({
+  userId,
+  organizationId,
+  memberRole,
+  scopes = [],
+  projectId = organizationId,
+}: {
+  userId: string;
+  organizationId: string;
+  memberRole: string;
+  scopes?: string[];
+  projectId?: string;
+}): McpContext {
   return {
     organizacionId: organizationId,
     proyectoId: projectId,
