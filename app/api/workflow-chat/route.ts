@@ -15,6 +15,8 @@ import { db } from "@/lib/db";
 import { workflowTemplates } from "@/lib/db/schema";
 import { getOrgContext } from "@/lib/org-utils";
 import { append, history, recentUserMessages, validWorkflowId } from "@/lib/workflow-chat";
+import { isBuildTurn } from "@/lib/agent/build-job-view";
+import { startBackgroundBuild } from "./background-build";
 export const maxDuration = 300;
 const ORIGINS = ["https://active-clone.vercel.app", "https://active-clone-leonardo-venezias-projects.vercel.app"];
 async function user(r: Request) { const s = await auth.api.getSession({ headers: r.headers }); return s?.user && !s.user.isAnonymous ? s.user.id : null; }
@@ -136,7 +138,12 @@ export async function POST(r: Request) {
   if (!(b.agent === "legacy" && legacyAllowed)) {
     const draft = /\b(maqueta|mockup|demo|borrador|sin\s+conectar|sin\s+ejecutar\s+nada\s+real)\b/i.test([...past.filter(m => m.role === "user").map(m => m.content), text].join("\n"));
     const canvas = b.canvas && typeof b.canvas === "object" ? { nodes: (Array.isArray((b.canvas as { nodes?: unknown }).nodes) ? (b.canvas as { nodes: unknown[] }).nodes : []).slice(0, 80), edges: (Array.isArray((b.canvas as { edges?: unknown }).edges) ? (b.canvas as { edges: unknown[] }).edges : []).slice(0, 160) } : null;
-    return unifiedResponse({ userId: id, workflowId: b.workflowId as string, text, canvas, past: (await history(id, b.workflowId as string, 40)).map(m => ({ role: m.role, content: m.content })).filter((m, k, arr) => !(event === null && k === arr.length - 1 && m.role === "user" && m.content === text)), snapshotText: describe(b.snapshot), templates: templatesVisible, selection, draftMode: draft });
+    const pastFull = (await history(id, b.workflowId as string, 40)).map(m => ({ role: m.role as "user" | "assistant", content: m.content })).filter((m, k, arr) => !(event === null && k === arr.length - 1 && m.role === "user" && m.content === text));
+    // Armado: el trabajo corre fuera del request y el chat sigue el estado. El turno conversacional se queda como está.
+    if (isBuildTurn({ text, canvasNodes: canvas?.nodes.length ?? 0, explicitBuildIntent, recentlyConfirmedPlan })) {
+      return startBackgroundBuild({ userId: id, workflowId: b.workflowId as string, instruction: text, past: pastFull, canvas, draftMode: draft });
+    }
+    return unifiedResponse({ userId: id, workflowId: b.workflowId as string, text, canvas, past: pastFull, snapshotText: describe(b.snapshot), templates: templatesVisible, selection, draftMode: draft });
   }
   return createUIMessageStreamResponse({
     stream: createUIMessageStream({
