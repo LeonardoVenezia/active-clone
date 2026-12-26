@@ -158,8 +158,9 @@ export async function receiveIntegrationWebhook(
   };
 
   const handler = await loadWebhookHandler(type);
+  const config = integration.config as Record<string, string | undefined>;
 
-  const rejection = handler.verify(webhookRequest, credentials);
+  const rejection = handler.verify(webhookRequest, credentials, config);
   if (rejection) {
     console.warn("[Integration Webhook] Rejected", type, rejection);
     return { status: 401, body: { error: "Invalid signature" } };
@@ -167,7 +168,7 @@ export async function receiveIntegrationWebhook(
 
   let events: ReturnType<typeof handler.parse>;
   try {
-    events = handler.parse(webhookRequest, credentials);
+    events = handler.parse(webhookRequest, credentials, config);
   } catch {
     return { status: 400, body: { error: "Invalid payload" } };
   }

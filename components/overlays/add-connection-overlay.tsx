@@ -273,7 +273,14 @@ export function ConfigureConnectionOverlay({
         type,
         config,
       });
-      toast.success("Connection created");
+      if (newIntegration.webhook && !newIntegration.webhook.registered) {
+        // La credencial quedó guardada; falta el aviso del proveedor.
+        toast.error(
+          `Connection saved, but its webhook could not be registered: ${newIntegration.webhook.error ?? "unknown error"}`
+        );
+      } else {
+        toast.success("Connection created");
+      }
       onSuccess?.(newIntegration.id);
       closeAll();
     } catch (error) {

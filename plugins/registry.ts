@@ -200,14 +200,18 @@ export type IntegrationWebhookRequest = {
  */
 export type IntegrationWebhookHandler = {
   // Return null when the request is authentic, or a short reason when not.
+  // `config` is the connection's stored config (decrypted), for values that
+  // are not credential form fields, such as a webhook secret.
   verify: (
     request: IntegrationWebhookRequest,
-    credentials: Record<string, string | undefined>
+    credentials: Record<string, string | undefined>,
+    config?: Record<string, string | undefined>
   ) => string | null;
   // Turn the provider payload into zero or more normalized events.
   parse: (
     request: IntegrationWebhookRequest,
-    credentials: Record<string, string | undefined>
+    credentials: Record<string, string | undefined>,
+    config?: Record<string, string | undefined>
   ) => IntegrationWebhookEvent[];
   // Optional GET handshake (Meta/WhatsApp style challenge). Return the
   // response to send, or null when the query is not a handshake.
