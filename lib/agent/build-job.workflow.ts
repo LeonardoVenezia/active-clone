@@ -1,5 +1,6 @@
 import type { BuildJob, BuildJobState } from "@/lib/agent/build-job";
 import {
+  type BuildJobStatus,
   isStructuralError,
   shouldRunAnotherRound,
 } from "@/lib/agent/build-job-view";
@@ -321,7 +322,7 @@ function finalStatus(
   state: BuildJobState,
   canceled: boolean,
   text: string
-): string {
+): BuildJobStatus {
   if (canceled) {
     return "canceled";
   }
