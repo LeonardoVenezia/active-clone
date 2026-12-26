@@ -31,7 +31,7 @@ export async function GET(r: Request) {
           edges: job.state.edges,
           name: job.state.name,
           text: job.text,
-          outline: job.state.outline,
+          outline: job.state.outline ?? "",
           missing: job.missing,
           rounds: job.state.rounds.length,
           createdAt: job.createdAt,
