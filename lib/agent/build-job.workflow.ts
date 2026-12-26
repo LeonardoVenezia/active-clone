@@ -34,6 +34,7 @@ function capMs(): number {
 export async function buildJobWorkflow(jobId: string) {
   "use workflow";
   try {
+    await buildJobSkeletonStep(jobId);
     let next = await buildJobFirstStep(jobId);
     let guard = 0;
     while (next === "corrective" && guard < MAX_ROUNDS) {
@@ -196,6 +197,34 @@ function shape(state: BuildJobState): string {
   ]);
 }
 
+/**
+ * Paso del esqueleto: su propia invocación, con su propio tope.
+ *
+ * Va separado del primer paso a propósito: compartir los 240 s con el armado
+ * dejaba al modelo sin tiempo para construir, y el trabajo cerraba vacío.
+ */
+export async function buildJobSkeletonStep(
+  jobId: string
+): Promise<{ accepted: boolean }> {
+  "use step";
+  const { getBuildJob, saveBuildState } = await import("@/lib/agent/build-job");
+  const job = await getBuildJob(jobId);
+  if (!job) {
+    return { accepted: false };
+  }
+  if (job.state.skipFirstPass || job.cancelRequested || job.state.outline) {
+    return { accepted: !!job.state.outline };
+  }
+  const deadline = new Date(job.createdAt).getTime() + capMs();
+  if (Date.now() > deadline) {
+    return { accepted: false };
+  }
+  const { ctx, engine } = await makeCtx(job, deadline);
+  const state = await engine.runSkeletonPass(ctx, job.state);
+  await saveBuildState(job.id, state);
+  return { accepted: !!state.outline };
+}
+
 export async function buildJobFirstStep(
   jobId: string
 ): Promise<"corrective" | "finish"> {
@@ -244,9 +273,6 @@ export async function buildJobFirstStep(
     state.errors = engine.computeErrors(ctx, state);
     await saveBuildState(job.id, state);
   } else {
-    // Primero la forma: si el esqueleto no queda aceptado, el armado sigue igual.
-    state = await engine.runSkeletonPass(ctx, state);
-    await saveBuildState(job.id, state);
     state = await engine.runFirstPass(ctx, state);
   }
   if (!state.touched) {
@@ -592,6 +618,7 @@ export async function buildJobFinishStep(
   return { status };
 }
 
+buildJobSkeletonStep.maxRetries = 0;
 buildJobFirstStep.maxRetries = 0;
 buildJobCorrectiveStep.maxRetries = 0;
 buildJobFinishStep.maxRetries = 0;
