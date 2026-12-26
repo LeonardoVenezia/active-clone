@@ -354,7 +354,7 @@ export function wireDanglingRefs(shadow: Shadow): number {
   return wired;
 }
 
-export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map<string, string[]>; sheetContracts: SheetColumnsContract[]; userPrompt: string; userRequest?: string; currentRequest?: string; skipDeliverables?: Set<string> }): string[] {
+export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map<string, string[]>; sheetContracts: SheetColumnsContract[]; userPrompt: string; userRequest?: string; currentRequest?: string; intentChecks?: boolean; skipDeliverables?: Set<string> }): string[] {
   const { composioCatalogMap, sheetContracts, userPrompt } = ctx;
   repairOutputContracts(shadow.nodes); // exact contract-path repairs only (see contract-repair.ts); never invents fields
   wireDanglingRefs(shadow); // exact edge repair only; ambiguous dangling steps stay flagged by validateFlow
@@ -367,9 +367,11 @@ export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map
       if (channel) errs.push(channel);
       // The model's plan can quietly drop a "para cada" the user did write; the current message is the user's own words, so
       // check it too (it cannot go stale the way earlier turns can).
-      const branch = conditionalBranchError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes);
+      // Intent checks ("the user asked for a Loop/Condition") are advisory: they tell the user what is missing at the end but do
+      // not drive corrective rounds, which would burn the build cap chasing them.
+      const branch = ctx.intentChecks === false ? null : conditionalBranchError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes);
       if (branch) errs.push(branch);
-      const perItem = perItemLoopError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes);
+      const perItem = ctx.intentChecks === false ? null : perItemLoopError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes);
       if (perItem) errs.push(perItem);
       const shipment = shipmentDetailError(shadow.nodes, shadow.edges);
       if (shipment) errs.push(shipment);
