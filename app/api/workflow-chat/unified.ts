@@ -3,7 +3,7 @@ import { createUIMessageStream, createUIMessageStreamResponse, stepCountIs, stre
 import type { LanguageModel, ModelMessage } from "ai";
 import { toModelMessages } from "@/lib/agent/model-messages";
 import { z } from "zod";
-import type { LlmRoute } from "@/lib/free-models";
+import { type LlmRoute, MIN_BUILD_MAX_TOKENS } from "@/lib/free-models";
 import { type Selection, ModelTrace, languageModel } from "@/lib/model-select";
 import { type ConnStatus, canonicalApp, catalogText, connectOutcome, connectionStatuses } from "@/lib/agent/capabilities";
 import { type Operation, type Shadow, computeFlowErrors, createBuildTools, lineageFacts, missingMediaKinds, fixFormulaRefsIn, getSystemPrompt } from "@/lib/agent/build-core";
@@ -174,7 +174,7 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
           return toModelMessages(response.messages);
         };
 
-        let usedRoute = false; let validationLeft: string[] = []; let interrupted = false;
+        let usedRoute = false; let usedRouteObj: LlmRoute | null = null; let validationLeft: string[] = []; let interrupted = false;
         const standing = new Map<string, Standing>(); const skipKinds = new Set<string>(); let unresolvedKinds: string[] = [];
         const userMsgs = [...i.past.filter(m => m.role === "user").map(m => m.content), i.text];
         const resolveObjective = async (route: LlmRoute) => {
@@ -192,7 +192,7 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
             let msgs = baseMessages;
             const produced = await runPass(route, msgs, true);
             msgs = [...msgs, ...produced];
-            trace.record("chat", route, true, tr); usedRoute = true;
+            trace.record("chat", route, true, tr); usedRoute = true; usedRouteObj = route;
             // Deterministic checks around the same agent: validators + up to 3 corrective rounds inside the cap.
             if (touched) {
               const request = planText || i.text; let errs: string[] = [];
@@ -250,6 +250,12 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
         }
         clearTimeout(timer);
         const s = trace.summary();
+        // A route whose output cap is below the build floor answers the first call and then truncates the build. Say it instead of
+        // handing over a half-built flow as if it were finished (the chain used to end in routes capped at 500 tokens).
+        if (usedRouteObj && touched && usedRouteObj.maxTokens < MIN_BUILD_MAX_TOKENS) {
+          emit(`\n\nAviso: este armado lo hizo un modelo de respaldo con un tope de salida bajo (${usedRouteObj.maxTokens} tokens), asi que puede haber quedado incompleto. Pedime que lo siga en un minuto.`);
+          closeReason = `${closeReason}+degraded-route`;
+        }
         if (!usedRoute && !s.used) {
           const f = trace.entries[trace.entries.length - 1];
           const msg = i.selection.strict ? `El modelo elegido (${f?.route}/${f?.model}) no respondió${f?.status ? ` (${f.status})` : ""}. No se usó ningún otro modelo. Tu mensaje quedó guardado; probá de nuevo.` : "The AI model didn't answer (it may be busy). Your message was kept; send it again in a moment.";

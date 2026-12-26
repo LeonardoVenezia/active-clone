@@ -1,8 +1,12 @@
 // Providers tried in order; the next one is used only when the previous one errors (429 etc.) or returns nothing.
+// Every route must be able to finish a build: MIN_BUILD_MAX_TOKENS is the floor, because a route capped at 500 output tokens answers
+// the first call and then truncates the build, which is worse than an error (2026-12-26: the OpenRouter fallbacks were capped at 500).
 // The builder chat runs on DeepSeek (Refuseless, deepseek-v4.1-flash-fast) since 2026-12-26 (Leo: "usá deepseek para el chat"): it goes
 // FIRST, and the free routes stay behind it as fallback so a DeepSeek outage or a 429 does not leave the user without an answer.
 // AI_CHAT_MODEL=free restores the old free-first order without a deploy. OpenRouter models are the verified-free ones from its live
 // catalog (price 0). Groq is used only when GROQ_API_KEY is set on the server.
+export const MIN_BUILD_MAX_TOKENS = 4096;
+
 export type LlmRoute = {
   name: "gemini" | "openrouter" | "groq" | "refuseless";
   baseURL: string;
@@ -49,7 +53,7 @@ export function llmRoutes(opts: { paid?: boolean } = {}): LlmRoute[] {
             baseURL: "https://openrouter.ai/api/v1",
             apiKey: or,
             model,
-            maxTokens: 500,
+            maxTokens: MIN_BUILD_MAX_TOKENS,
           },
         ]
       : [];
@@ -61,7 +65,7 @@ export function llmRoutes(opts: { paid?: boolean } = {}): LlmRoute[] {
             baseURL: "https://api.groq.com/openai/v1",
             apiKey: groq,
             model,
-            maxTokens: 1500,
+            maxTokens: MIN_BUILD_MAX_TOKENS,
           },
         ]
       : [];
