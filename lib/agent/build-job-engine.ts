@@ -13,7 +13,7 @@ import {
 } from "@/lib/agent/build-core";
 import type { BuildJobState } from "@/lib/agent/build-job";
 import type { BuildJobPhase, BuildJobStatus } from "@/lib/agent/build-job-view";
-import { connectionStatuses, connectOutcome, canonicalApp } from "@/lib/agent/capabilities";
+import { type ConnStatus, connectionStatuses, connectOutcome, canonicalApp } from "@/lib/agent/capabilities";
 import { languageModel } from "@/lib/model-select";
 import type { Selection } from "@/lib/model-select";
 import { discoverComposio } from "@/plugins/composio/steps/catalog";
@@ -310,7 +310,9 @@ export async function runGuidePass(ctx: BuildEngineCtx, state: BuildJobState): P
         .map((a) => canonicalApp(a as string))
     ),
   ];
-  const statuses = apps.length ? await connectionStatuses(ctx.userId, apps).catch(() => ({})) : {};
+  const statuses: Record<string, ConnStatus> = apps.length
+    ? await connectionStatuses(ctx.userId, apps).catch(() => ({}) as Record<string, ConnStatus>)
+    : {};
   const aiPrompts = fresh
     .map((n) => ({
       label: String(n.data?.label ?? "step"),
