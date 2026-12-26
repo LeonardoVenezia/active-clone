@@ -213,6 +213,21 @@ export async function authenticateMcp(request: Request): Promise<McpAuth> {
   }
 
   // Clave vieja: empresa en la clave o por membresía, y el proyecto por defecto.
+  return await accesoPorEmpresa({ key, user, scopes, request });
+}
+
+/** Camino de las claves viejas: la empresa sale de la clave o de la membresía. */
+async function accesoPorEmpresa({
+  key,
+  user,
+  scopes,
+  request,
+}: {
+  key: { id: string; organizationId: string | null };
+  user: { id: string };
+  scopes: string[];
+  request: Request;
+}): Promise<McpAuth> {
   let organizationId = key.organizationId;
   if (!organizationId) {
     const membresias = await db

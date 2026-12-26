@@ -567,54 +567,7 @@ function validarDatos(
     }
   }
   if (def.id === "applyTogether") {
-    const crudo = config.operations;
-    let ops: unknown = crudo;
-    if (typeof crudo === "string") {
-      try {
-        ops = JSON.parse(crudo);
-      } catch {
-        errores.push(
-          `paso ${etiqueta}: "operations" es texto pero no es una lista JSON válida. Mandala como lista o como texto JSON de una lista.`
-        );
-        return;
-      }
-    }
-    if (Array.isArray(ops)) {
-      if (ops.length === 0) {
-        errores.push(
-          `paso ${etiqueta}: "operations" está vacío; sin operaciones no hay nada que aplicar.`
-        );
-      }
-      ops.forEach((op, i) => {
-        if (!esObjeto(op)) {
-          errores.push(
-            `paso ${etiqueta}: la operación ${i + 1} de "operations" no es un objeto.`
-          );
-          return;
-        }
-        const nombre = texto(op.operation);
-        const anidada = OPERACIONES_DATOS.find((o) => o.id === nombre);
-        if (!(nombre && anidada)) {
-          errores.push(
-            `paso ${etiqueta}: la operación ${i + 1} de "operations" usa "${
-              nombre || "(sin operation)"
-            }", que no existe. Las que existen adentro de applyTogether: save, saveIfAbsent, updateIfMatches, add, read, list.`
-          );
-          return;
-        }
-        if (nombre === "applyTogether" || nombre === "fields") {
-          errores.push(
-            `paso ${etiqueta}: la operación ${i + 1} no puede ser "${nombre}" adentro de applyTogether.`
-          );
-          return;
-        }
-        if (!texto(op.collection)) {
-          errores.push(
-            `paso ${etiqueta}: la operación ${i + 1} (${nombre}) no dice "collection".`
-          );
-        }
-      });
-    }
+    validarApplyTogether(etiqueta, config, errores);
   }
   if (def.id === "add") {
     if (config.amount === undefined) {
@@ -844,4 +797,60 @@ export function catalogoEnTexto(): string {
   );
   lineas.push(REFERENCIAS);
   return lineas.join("\n");
+}
+
+/** applyTogether: la lista de operaciones puede llegar como lista o como texto JSON. */
+function validarApplyTogether(
+  etiqueta: string,
+  config: Record<string, unknown>,
+  errores: string[]
+): void {
+  const crudo = config.operations;
+  let ops: unknown = crudo;
+  if (typeof crudo === "string") {
+    try {
+      ops = JSON.parse(crudo);
+    } catch {
+      errores.push(
+        `paso ${etiqueta}: "operations" es texto pero no es una lista JSON válida. Mandala como lista o como texto JSON de una lista.`
+      );
+      return;
+    }
+  }
+  if (Array.isArray(ops)) {
+    if (ops.length === 0) {
+      errores.push(
+        `paso ${etiqueta}: "operations" está vacío; sin operaciones no hay nada que aplicar.`
+      );
+    }
+    ops.forEach((op, i) => {
+      if (!esObjeto(op)) {
+        errores.push(
+          `paso ${etiqueta}: la operación ${i + 1} de "operations" no es un objeto.`
+        );
+        return;
+      }
+      const nombre = texto(op.operation);
+      const anidada = OPERACIONES_DATOS.find((o) => o.id === nombre);
+      if (!(nombre && anidada)) {
+        errores.push(
+          `paso ${etiqueta}: la operación ${i + 1} de "operations" usa "${
+            nombre || "(sin operation)"
+          }", que no existe. Las que existen adentro de applyTogether: save, saveIfAbsent, updateIfMatches, add, read, list.`
+        );
+        return;
+      }
+      if (nombre === "applyTogether" || nombre === "fields") {
+        errores.push(
+          `paso ${etiqueta}: la operación ${i + 1} no puede ser "${nombre}" adentro de applyTogether.`
+        );
+        return;
+      }
+      if (!texto(op.collection)) {
+        errores.push(
+          `paso ${etiqueta}: la operación ${i + 1} (${nombre}) no dice "collection".`
+        );
+      }
+    });
+  }
 }
