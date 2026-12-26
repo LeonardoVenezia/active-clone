@@ -21,7 +21,11 @@ type Persona = {
 const rolLabel = (rol: string) =>
   rol === "owner" ? "dueño" : rol === "admin" ? "admin" : "worker";
 
-export function AccessPanel({ organizationId }: { organizationId: string | null }) {
+export function AccessPanel({
+  organizationId,
+}: {
+  organizationId: string | null;
+}) {
   const [proyectos, setProyectos] = useState<Proyecto[]>([]);
   const [gente, setGente] = useState<Persona[]>([]);
   const [cargando, setCargando] = useState(false);
@@ -55,7 +59,11 @@ export function AccessPanel({ organizationId }: { organizationId: string | null 
     void cargar();
   }, [cargar]);
 
-  const alternar = async (projectId: string, userId: string, permitir: boolean) => {
+  const alternar = async (
+    projectId: string,
+    userId: string,
+    permitir: boolean
+  ) => {
     setGuardando(`${projectId}:${userId}`);
     try {
       const r = await fetch("/api/org/access", {
@@ -94,20 +102,20 @@ export function AccessPanel({ organizationId }: { organizationId: string | null 
     <section className="space-y-3 rounded-xl border p-5">
       <div>
         <h2 className="font-semibold">Accesos por proyecto</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 text-muted-foreground text-sm">
           El rol es de la empresa. Acá se elige a qué proyectos entra cada
           persona. El dueño y los admin entran a todos.
         </p>
       </div>
       {cargando ? <p role="status">Cargando accesos…</p> : null}
       {error ? <p role="alert">{error}</p> : null}
-      {!cargando && !error && proyectos.length <= 1 ? (
-        <p className="text-sm text-muted-foreground">
+      {!(cargando || error) && proyectos.length <= 1 ? (
+        <p className="text-muted-foreground text-sm">
           Esta empresa tiene un solo proyecto: todos sus miembros entran, no hay
           nada que tildar.
         </p>
       ) : null}
-      {!cargando && !error && proyectos.length > 1 ? (
+      {!(cargando || error) && proyectos.length > 1 ? (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -137,9 +145,15 @@ export function AccessPanel({ organizationId }: { organizationId: string | null 
                         <input
                           aria-label={`${persona.nombre} en ${proyecto.nombre}`}
                           checked={persona.proyectos.includes(proyecto.id)}
-                          disabled={guardando === `${proyecto.id}:${persona.userId}`}
+                          disabled={
+                            guardando === `${proyecto.id}:${persona.userId}`
+                          }
                           onChange={(e) =>
-                            alternar(proyecto.id, persona.userId, e.target.checked)
+                            alternar(
+                              proyecto.id,
+                              persona.userId,
+                              e.target.checked
+                            )
                           }
                           type="checkbox"
                         />

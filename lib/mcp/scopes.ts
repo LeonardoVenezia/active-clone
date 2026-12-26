@@ -38,9 +38,12 @@ export const ALCANCE_NOMBRE: Record<Alcance, string> = {
 /** Ayuda corta debajo del nombre, la que se lee sin abrir nada. */
 export const ALCANCE_AYUDA: Record<Alcance, string> = {
   "workflows:leer": "Incluye el historial y los pasos de cada corrida.",
-  "workflows:escribir": "Lo que crea o edita queda como borrador hasta que una persona lo revisa.",
-  "workflows:borrar": "Sólo borradores o pausados. Uno activo se pausa primero, y sus corridas se van con él.",
-  "corridas:ejecutar": "Inicia una corrida con los datos de entrada del disparador.",
+  "workflows:escribir":
+    "Lo que crea o edita queda como borrador hasta que una persona lo revisa.",
+  "workflows:borrar":
+    "Sólo borradores o pausados. Uno activo se pausa primero, y sus corridas se van con él.",
+  "corridas:ejecutar":
+    "Inicia una corrida con los datos de entrada del disparador.",
   "datos:leer": "Consulta registros de las colecciones del proyecto.",
   "datos:escribir": "Guarda, actualiza y borra registros.",
   "pagina:escribir": "Publica la página del workflow en el nodo Frontend.",

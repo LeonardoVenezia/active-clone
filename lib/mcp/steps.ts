@@ -126,7 +126,7 @@ const OPERACIONES_DATOS: OperacionPaso[] = [
         nombre: "field",
         tipo: "texto",
         obligatorio: true,
-        detalle: "Nombre del campo numérico, por ejemplo \"stock\".",
+        detalle: 'Nombre del campo numérico, por ejemplo "stock".',
       },
       {
         nombre: "amount",
@@ -139,10 +139,19 @@ const OPERACIONES_DATOS: OperacionPaso[] = [
         tipo: "booleano",
         detalle: "Si el campo no existe, arranca en 0 en vez de fallar.",
       },
-      { nombre: "min", tipo: "numero", detalle: "Piso: si el resultado baja de acá, no aplica." },
-      { nombre: "max", tipo: "numero", detalle: "Techo: si el resultado pasa de acá, no aplica." },
+      {
+        nombre: "min",
+        tipo: "numero",
+        detalle: "Piso: si el resultado baja de acá, no aplica.",
+      },
+      {
+        nombre: "max",
+        tipo: "numero",
+        detalle: "Techo: si el resultado pasa de acá, no aplica.",
+      },
     ],
-    devuelve: "aplicado (booleano), valor resultante, motivo cuando no aplicó, y record.",
+    devuelve:
+      "aplicado (booleano), valor resultante, motivo cuando no aplicó, y record.",
   },
   {
     id: "applyTogether",
@@ -158,7 +167,8 @@ const OPERACIONES_DATOS: OperacionPaso[] = [
           'Lista de operaciones, cada una con "collection" y "operation" (save, saveIfAbsent, updateIfMatches, add, read, list), más los parámetros de esa operación.',
       },
     ],
-    devuelve: "estado (aplicado o rechazado), operacion que falló, motivo, y los registros tocados.",
+    devuelve:
+      "estado (aplicado o rechazado), operacion que falló, motivo, y los registros tocados.",
   },
   {
     id: "read",
@@ -170,10 +180,15 @@ const OPERACIONES_DATOS: OperacionPaso[] = [
   {
     id: "list",
     nombre: "Listar registros",
-    detalle: "Devuelve los registros de la colección, del más nuevo al más viejo.",
+    detalle:
+      "Devuelve los registros de la colección, del más nuevo al más viejo.",
     parametros: [
       COLECCION,
-      { nombre: "limit", tipo: "numero", detalle: "Cuántos traer como máximo." },
+      {
+        nombre: "limit",
+        tipo: "numero",
+        detalle: "Cuántos traer como máximo.",
+      },
     ],
     devuelve: "records y count.",
   },
@@ -215,12 +230,14 @@ export const PASOS_CATALOGO: PasoCatalogo[] = [
         nombre: "expression",
         tipo: "texto",
         obligatorio: true,
-        detalle: "Expresión JSONata, por ejemplo \"$sum(items.(precio * cantidad))\".",
+        detalle:
+          'Expresión JSONata, por ejemplo "$sum(items.(precio * cantidad))".',
       },
       {
         nombre: "input",
         tipo: "cualquiera",
-        detalle: "Datos de entrada de la expresión. Si falta, usa la salida del paso anterior.",
+        detalle:
+          "Datos de entrada de la expresión. Si falta, usa la salida del paso anterior.",
       },
     ],
     devuelve: "result: lo que devuelve la expresión.",
@@ -230,7 +247,8 @@ export const PASOS_CATALOGO: PasoCatalogo[] = [
   {
     actionType: "Condition",
     nombre: "Condición",
-    detalle: "Corta el flujo según una condición: sigue por el lado que se cumple.",
+    detalle:
+      "Corta el flujo según una condición: sigue por el lado que se cumple.",
     parametros: [
       {
         nombre: "condition",
@@ -252,12 +270,14 @@ export const PASOS_CATALOGO: PasoCatalogo[] = [
       {
         nombre: "durationMinutes",
         tipo: "cualquiera",
-        detalle: "Cuántos minutos esperar. Se usa uno de los dos: minutos o segundos.",
+        detalle:
+          "Cuántos minutos esperar. Se usa uno de los dos: minutos o segundos.",
       },
       {
         nombre: "durationSeconds",
         tipo: "cualquiera",
-        detalle: "Cuántos segundos esperar. Se usa uno de los dos: minutos o segundos.",
+        detalle:
+          "Cuántos segundos esperar. Se usa uno de los dos: minutos o segundos.",
       },
     ],
     devuelve: "Nada: sólo demora.",
@@ -294,7 +314,8 @@ export const PASOS_CATALOGO: PasoCatalogo[] = [
         nombre: "steps",
         tipo: "lista",
         obligatorio: true,
-        detalle: "Los pasos internos que se repiten, cada uno con su id y su actionType.",
+        detalle:
+          "Los pasos internos que se repiten, cada uno con su id y su actionType.",
       },
     ],
     devuelve:
@@ -319,7 +340,8 @@ export const PASOS_CATALOGO: PasoCatalogo[] = [
       {
         nombre: "pagina",
         tipo: "objeto",
-        detalle: "La página json-render. Se publica con pagina_publicar, no editando el nodo a mano.",
+        detalle:
+          "La página json-render. Se publica con pagina_publicar, no editando el nodo a mano.",
       },
     ],
     devuelve: "Nada: publica la página.",
@@ -368,15 +390,24 @@ export const PASOS_CATALOGO: PasoCatalogo[] = [
 
 /** Disparadores: el paso que arranca el workflow. */
 export const DISPARADORES_CATALOGO = [
-  { tipo: "Manual", detalle: "Lo dispara una persona desde la app o un agente con workflow_ejecutar." },
+  {
+    tipo: "Manual",
+    detalle:
+      "Lo dispara una persona desde la app o un agente con workflow_ejecutar.",
+  },
   { tipo: "Schedule", detalle: "Se dispara solo, con una frecuencia." },
   { tipo: "Webhook", detalle: "Lo llama un sistema externo por URL." },
-  { tipo: "Formulario", detalle: "Lo dispara una persona que completa un formulario." },
+  {
+    tipo: "Formulario",
+    detalle: "Lo dispara una persona que completa un formulario.",
+  },
 ];
 
 const POR_TIPO = new Map(PASOS_CATALOGO.map((p) => [p.actionType, p]));
 
-export const ACTION_TYPES_CONOCIDOS: ReadonlySet<string> = new Set(POR_TIPO.keys());
+export const ACTION_TYPES_CONOCIDOS: ReadonlySet<string> = new Set(
+  POR_TIPO.keys()
+);
 
 export function pasoPorTipo(actionType: string): PasoCatalogo | undefined {
   return POR_TIPO.get(actionType);
@@ -394,17 +425,29 @@ const esObjeto = (v: unknown): v is Record<string, unknown> =>
 
 /** Un texto que es un número ("0", "-5") o una referencia que se resuelve en la corrida. */
 const esNumeroOTexto = (valor: unknown): boolean => {
-  if (typeof valor === "number") return Number.isFinite(valor);
-  if (typeof valor !== "string") return false;
+  if (typeof valor === "number") {
+    return Number.isFinite(valor);
+  }
+  if (typeof valor !== "string") {
+    return false;
+  }
   const t = valor.trim();
-  if (t === "") return false;
-  if (/^-?\d+(\.\d+)?$/.test(t)) return true;
+  if (t === "") {
+    return false;
+  }
+  if (/^-?\d+(\.\d+)?$/.test(t)) {
+    return true;
+  }
   return /\{\{@[^}]+\}\}/.test(t);
 };
 
 const esListaOJson = (valor: unknown): boolean => {
-  if (Array.isArray(valor)) return true;
-  if (typeof valor !== "string") return false;
+  if (Array.isArray(valor)) {
+    return true;
+  }
+  if (typeof valor !== "string") {
+    return false;
+  }
   try {
     const v = JSON.parse(valor);
     return Array.isArray(v);
@@ -444,7 +487,9 @@ type NodoEntrada = {
 const etiquetaDe = (nodo: NodoEntrada, i: number): string => {
   const etiqueta = texto(nodo.data?.label);
   const id = texto(nodo.id);
-  if (etiqueta && id) return `"${etiqueta}" (${id})`;
+  if (etiqueta && id) {
+    return `"${etiqueta}" (${id})`;
+  }
   return etiqueta ? `"${etiqueta}"` : id ? `"${id}"` : `paso ${i + 1}`;
 };
 
@@ -510,16 +555,20 @@ function validarDatos(
     }
     if (Array.isArray(ops)) {
       if (ops.length === 0) {
-        errores.push(`paso ${etiqueta}: "operations" está vacío; sin operaciones no hay nada que aplicar.`);
+        errores.push(
+          `paso ${etiqueta}: "operations" está vacío; sin operaciones no hay nada que aplicar.`
+        );
       }
       ops.forEach((op, i) => {
         if (!esObjeto(op)) {
-          errores.push(`paso ${etiqueta}: la operación ${i + 1} de "operations" no es un objeto.`);
+          errores.push(
+            `paso ${etiqueta}: la operación ${i + 1} de "operations" no es un objeto.`
+          );
           return;
         }
         const nombre = texto(op.operation);
         const anidada = OPERACIONES_DATOS.find((o) => o.id === nombre);
-        if (!nombre || !anidada) {
+        if (!(nombre && anidada)) {
           errores.push(
             `paso ${etiqueta}: la operación ${i + 1} de "operations" usa "${
               nombre || "(sin operation)"
@@ -549,8 +598,18 @@ function validarDatos(
     }
     const min = config.min;
     const max = config.max;
-    const nMin = typeof min === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(min) ? Number(min) : typeof min === "number" ? min : null;
-    const nMax = typeof max === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(max) ? Number(max) : typeof max === "number" ? max : null;
+    const nMin =
+      typeof min === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(min)
+        ? Number(min)
+        : typeof min === "number"
+          ? min
+          : null;
+    const nMax =
+      typeof max === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(max)
+        ? Number(max)
+        : typeof max === "number"
+          ? max
+          : null;
     if (nMin !== null && nMax !== null && nMin > nMax) {
       errores.push(
         `paso ${etiqueta}: el mínimo (${nMin}) es mayor que el máximo (${nMax}), así que la suma nunca se va a aplicar.`
@@ -583,9 +642,13 @@ export function validarPasos(
   const advertencias: string[] = [];
 
   (nodos as NodoEntrada[]).forEach((nodo, i) => {
-    if (esTrigger(nodo)) return;
+    if (esTrigger(nodo)) {
+      return;
+    }
     const etiqueta = etiquetaDe(nodo, i);
-    const config = esObjeto(nodo.data?.config) ? (nodo.data?.config as Record<string, unknown>) : {};
+    const config = esObjeto(nodo.data?.config)
+      ? (nodo.data?.config as Record<string, unknown>)
+      : {};
     const actionType = texto(config.actionType);
 
     if (!actionType) {
@@ -602,7 +665,9 @@ export function validarPasos(
         const def = conocidas?.get(actionType);
         if (conocidas && !def) {
           const servicio = actionType.split("/")[0];
-          const delMismoServicio = [...conocidas.keys()].filter((id) => id.startsWith(`${servicio}/`));
+          const delMismoServicio = [...conocidas.keys()].filter((id) =>
+            id.startsWith(`${servicio}/`)
+          );
           const mensaje = `paso ${etiqueta}: "${actionType}" no es una acción de integración que exista.${
             delMismoServicio.length
               ? ` De ${servicio} hay: ${delMismoServicio.join(", ")}.`
@@ -618,13 +683,19 @@ export function validarPasos(
         if (def) {
           const faltan = def.requeridos.filter((campo) => {
             const v = config[campo];
-            return v === undefined || v === null || (typeof v === "string" && v.trim() === "");
+            return (
+              v === undefined ||
+              v === null ||
+              (typeof v === "string" && v.trim() === "")
+            );
           });
           if (faltan.length > 0) {
             errores.push(
               `paso ${etiqueta}: a ${actionType} le falta${faltan.length > 1 ? "n" : ""} ${faltan
                 .map((f) => `"${f}"`)
-                .join(", ")}. Son obligatorios para esa acción (mirá integraciones_catalogo para los nombres y tipos).`
+                .join(
+                  ", "
+                )}. Son obligatorios para esa acción (mirá integraciones_catalogo para los nombres y tipos).`
             );
           }
         }
@@ -676,7 +747,9 @@ export function validarPasos(
       // Ya se revisó arriba: no repetir el mismo error por la lista genérica.
     } else if (def.parametros) {
       for (const p of def.parametros) {
-        if (yaAvisados.has(p.nombre)) continue;
+        if (yaAvisados.has(p.nombre)) {
+          continue;
+        }
         const valor = config[p.nombre];
         if (valor === undefined || valor === null || valor === "") {
           if (p.obligatorio) {
@@ -718,17 +791,27 @@ export function catalogoEnTexto(): string {
   lineas.push("Pasos que existen, con sus operaciones y parámetros:");
   for (const paso of PASOS_CATALOGO) {
     lineas.push("");
-    lineas.push(`${paso.actionType}${paso.correAgente ? "" : " (no lo corre un agente)"}: ${paso.detalle}`);
+    lineas.push(
+      `${paso.actionType}${paso.correAgente ? "" : " (no lo corre un agente)"}: ${paso.detalle}`
+    );
     if (paso.operaciones) {
       for (const op of paso.operaciones) {
         const params = op.parametros
-          .map((p) => `${p.nombre}:${p.tipo}${p.obligatorio ? " (obligatorio)" : ""}`)
+          .map(
+            (p) =>
+              `${p.nombre}:${p.tipo}${p.obligatorio ? " (obligatorio)" : ""}`
+          )
           .join(", ");
-        lineas.push(`  - ${op.id}: ${op.detalle}${params ? ` Parámetros: ${params}.` : ""} Devuelve: ${op.devuelve}`);
+        lineas.push(
+          `  - ${op.id}: ${op.detalle}${params ? ` Parámetros: ${params}.` : ""} Devuelve: ${op.devuelve}`
+        );
       }
     } else if (paso.parametros && paso.parametros.length > 0) {
       const params = paso.parametros
-        .map((p) => `${p.nombre}:${p.tipo}${p.obligatorio ? " (obligatorio)" : ""} — ${p.detalle}`)
+        .map(
+          (p) =>
+            `${p.nombre}:${p.tipo}${p.obligatorio ? " (obligatorio)" : ""} — ${p.detalle}`
+        )
         .join("; ");
       lineas.push(`  Parámetros: ${params}. Devuelve: ${paso.devuelve}`);
     } else {
@@ -743,7 +826,7 @@ export function catalogoEnTexto(): string {
     `Disparadores (config.triggerType): ${DISPARADORES_CATALOGO.map((d) => `${d.tipo} — ${d.detalle}`).join("; ")}.`
   );
   lineas.push(
-    "Un paso de integración va como \"servicio/accion\" (por ejemplo \"slack/send-message\"): se puede armar y sus parámetros obligatorios se revisan, pero un agente no lo corre."
+    'Un paso de integración va como "servicio/accion" (por ejemplo "slack/send-message"): se puede armar y sus parámetros obligatorios se revisan, pero un agente no lo corre.'
   );
   lineas.push(REFERENCIAS);
   return lineas.join("\n");

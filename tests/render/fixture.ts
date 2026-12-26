@@ -238,6 +238,7 @@ export function fakeWorkflows(
           id: w.id,
           nombre: w.nombre,
           actualizado: w.actualizado,
+          activo: w.activo,
         }))
       ),
     obtener: (id: string) => {
@@ -308,10 +309,7 @@ export function fakeWorkflows(
           error: "El workflow está activo.",
         });
       }
-      const corridas =
-        id === WORKFLOW_ID
-          ? ejecuciones.length
-          : 0;
+      const corridas = id === WORKFLOW_ID ? ejecuciones.length : 0;
       if (corridas > 0 && !confirmar) {
         return Promise.resolve({
           ok: false as const,
@@ -333,7 +331,11 @@ export function fakeWorkflows(
           error: `No existe el workflow "${id}".`,
         });
       }
-      store.set(id, { ...found, nodos: request.nodos, aristas: request.aristas });
+      store.set(id, {
+        ...found,
+        nodos: request.nodos,
+        aristas: request.aristas,
+      });
       return Promise.resolve({ ok: true as const });
     },
   };

@@ -1,8 +1,8 @@
-import { managementWorkflowScopes } from "@/lib/console/schema";
 import { and, eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { managementWorkflowScopes } from "@/lib/console/schema";
 import { db } from "@/lib/db";
 import { validateWorkflowIntegrations } from "@/lib/db/integrations";
 import { members, projects, workflows } from "@/lib/db/schema";
@@ -39,36 +39,36 @@ export async function POST(request: Request) {
     if (!(body.name && body.nodes && body.edges)) {
       return NextResponse.json(
         { error: "Name, nodes, and edges are required" },
-        { status: 400 },
+        { status: 400 }
       );
     }
 
-    if (body.organizationId !== undefined) {
-      if (
-        typeof body.organizationId !== "string" ||
+    if (
+      body.organizationId !== undefined &&
+      (typeof body.organizationId !== "string" ||
         session.user.isAnonymous ||
         !(await db.query.members.findFirst({
           where: and(
             eq(members.userId, session.user.id),
-            eq(members.organizationId, body.organizationId),
+            eq(members.organizationId, body.organizationId)
           ),
-        }))
-      )
-        return NextResponse.json(
-          { error: "Sin acceso a esta empresa." },
-          { status: 403 },
-        );
+        })))
+    ) {
+      return NextResponse.json(
+        { error: "Sin acceso a esta empresa." },
+        { status: 403 }
+      );
     }
 
     // Validate that all integrationIds in nodes belong to the current user
     const validation = await validateWorkflowIntegrations(
       body.nodes,
-      session.user.id,
+      session.user.id
     );
     if (!validation.valid) {
       return NextResponse.json(
         { error: "Invalid integration references in workflow" },
-        { status: 403 },
+        { status: 403 }
       );
     }
 
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
     // Nodes from API/agent callers may lack data.type (the UI always sets
     // it); without it the executor silently skips the node. Normalize at
     // write time so every saved workflow is runnable.
-    const normalizedNodes = (nodes as Array<Record<string, unknown>>).map((n) => ({
+    const normalizedNodes = (nodes as Record<string, unknown>[]).map((n) => ({
       ...n,
       data: {
         ...(n.data as Record<string, unknown>),
@@ -120,7 +120,9 @@ export async function POST(request: Request) {
         )
         .where(eq(projects.id, pedidoProyecto))
         .limit(1);
-      if (fila) projectId = fila.id;
+      if (fila) {
+        projectId = fila.id;
+      }
     }
     if (!projectId && body.organizationId) {
       const [porDefecto] = await db
@@ -133,7 +135,9 @@ export async function POST(request: Request) {
           )
         )
         .limit(1);
-      if (porDefecto) projectId = porDefecto.id;
+      if (porDefecto) {
+        projectId = porDefecto.id;
+      }
     }
 
     const newWorkflow = await db.transaction(async (tx) => {
@@ -149,14 +153,13 @@ export async function POST(request: Request) {
           ...(projectId ? { projectId } : {}),
         })
         .returning();
-      if (body.organizationId)
-        await tx
-          .insert(managementWorkflowScopes)
-          .values({
-            workflowId,
-            organizationId: body.organizationId,
-            assignedBy: session.user.id,
-          });
+      if (body.organizationId) {
+        await tx.insert(managementWorkflowScopes).values({
+          workflowId,
+          organizationId: body.organizationId,
+          assignedBy: session.user.id,
+        });
+      }
       return created;
     });
 
@@ -172,7 +175,7 @@ export async function POST(request: Request) {
         error:
           error instanceof Error ? error.message : "Failed to create workflow",
       },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }

@@ -1,7 +1,7 @@
-import {companyVariableKeys} from "@/lib/company-variables";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { start } from "workflow/api";
+import { companyVariableKeys } from "@/lib/company-variables";
 import { db } from "@/lib/db";
 import { validateWorkflowIntegrations } from "@/lib/db/integrations";
 import { workflowExecutions, workflows } from "@/lib/db/schema";
@@ -147,7 +147,15 @@ export async function POST(
       );
     }
 
-    if(companyVariableKeys(workflow.nodes).length)return NextResponse.json({error:"Las variables de empresa todavía no están habilitadas para ejecutar. No se inició ningún servicio."},{status:409});
+    if (companyVariableKeys(workflow.nodes).length) {
+      return NextResponse.json(
+        {
+          error:
+            "Las variables de empresa todavía no están habilitadas para ejecutar. No se inició ningún servicio.",
+        },
+        { status: 409 }
+      );
+    }
     // Validate that all integrationIds in workflow nodes belong to the workflow owner
     const validation = await validateWorkflowIntegrations(
       workflow.nodes as WorkflowNode[],

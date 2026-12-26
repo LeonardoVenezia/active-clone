@@ -98,6 +98,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Slack**: Send Slack Message, List Channels, Get Channel History, List Users, Update Message, Delete Message
 - **Stripe**: Create Customer, Get Customer, Create Invoice, Search Customers, Get Payment, List Payments, Create Payment Link
 - **Superagent**: Guard, Redact
+- **Telegram**: Enviar mensaje
 - **Tiendanube**: Get Order, List Products, Search Orders, Get Product, Update Stock, Search Customers, Get Customer, Create Customer
 - **v0**: Create Chat, Send Message
 - **VTEX**: Setup Order Hook, Get Order, List Orders, Start Handling

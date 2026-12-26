@@ -35,7 +35,13 @@ const PASOS_SEGUROS = new Set([
 ]);
 
 /** Disparadores: no ejecutan nada por sí mismos. */
-const DISPARADORES = new Set(["Manual", "Schedule", "Webhook", "Formulario", "Form"]);
+const DISPARADORES = new Set([
+  "Manual",
+  "Schedule",
+  "Webhook",
+  "Formulario",
+  "Form",
+]);
 
 /**
  * Integraciones que mueven plata. Se comparan contra la clave de integración
@@ -52,7 +58,8 @@ const INTEGRACIONES_DE_PLATA = new Set([
 ]);
 
 /** Palabras que delatan una acción de plata, para lo que no está en la lista. */
-const ACCION_DE_PLATA = /(pago|cobro|charge|payment|refund|reembolso|transferencia|checkout)/i;
+const ACCION_DE_PLATA =
+  /(pago|cobro|charge|payment|refund|reembolso|transferencia|checkout)/i;
 
 type Nodo = {
   id?: unknown;

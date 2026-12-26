@@ -13,10 +13,10 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { managementWorkflowScopes } from "@/lib/console/schema";
-import { db } from "@/lib/db";
-import { members, organizations, users, workflows } from "@/lib/db/schema";
 import { DATOS_LIMITS, datosDefineFields, datosSave } from "@/lib/datos/core";
 import { pgDatosRepo } from "@/lib/datos/repo";
+import { db } from "@/lib/db";
+import { members, organizations, users, workflows } from "@/lib/db/schema";
 import { generateId } from "@/lib/utils/id";
 
 const args = process.argv.slice(2);
@@ -66,29 +66,67 @@ const conectar = (source: string, target: string) => ({
 
 /** Tres workflows que un agente puede correr: sólo disparador Manual y Datos. */
 function workflowsDeEjemplo() {
-  const alta = [disparador(), pasoDatos("Guardar producto", {
-    operation: "saveIfAbsent",
-    collection: "productos",
-    key: "{{@trigger.sku}}",
-    value: { sku: "{{@trigger.sku}}", nombre: "{{@trigger.nombre}}", stock: "{{@trigger.stock}}", estado: "ok" },
-  }, 160)];
-  const reposicion = [disparador(), pasoDatos("Sumar al stock", {
-    operation: "add",
-    collection: "productos",
-    key: "{{@trigger.sku}}",
-    field: "stock",
-    amount: "{{@trigger.cantidad}}",
-    startAtZero: true,
-  }, 160)];
-  const listado = [disparador(), pasoDatos("Listar productos", {
-    operation: "list",
-    collection: "productos",
-    limit: 50,
-  }, 160)];
+  const alta = [
+    disparador(),
+    pasoDatos(
+      "Guardar producto",
+      {
+        operation: "saveIfAbsent",
+        collection: "productos",
+        key: "{{@trigger.sku}}",
+        value: {
+          sku: "{{@trigger.sku}}",
+          nombre: "{{@trigger.nombre}}",
+          stock: "{{@trigger.stock}}",
+          estado: "ok",
+        },
+      },
+      160
+    ),
+  ];
+  const reposicion = [
+    disparador(),
+    pasoDatos(
+      "Sumar al stock",
+      {
+        operation: "add",
+        collection: "productos",
+        key: "{{@trigger.sku}}",
+        field: "stock",
+        amount: "{{@trigger.cantidad}}",
+        startAtZero: true,
+      },
+      160
+    ),
+  ];
+  const listado = [
+    disparador(),
+    pasoDatos(
+      "Listar productos",
+      {
+        operation: "list",
+        collection: "productos",
+        limit: 50,
+      },
+      160
+    ),
+  ];
   return [
-    { nombre: "Cargar producto", nodos: alta, aristas: [conectar(alta[0].id, alta[1].id)] },
-    { nombre: "Reponer stock", nodos: reposicion, aristas: [conectar(reposicion[0].id, reposicion[1].id)] },
-    { nombre: "Ver productos", nodos: listado, aristas: [conectar(listado[0].id, listado[1].id)] },
+    {
+      nombre: "Cargar producto",
+      nodos: alta,
+      aristas: [conectar(alta[0].id, alta[1].id)],
+    },
+    {
+      nombre: "Reponer stock",
+      nodos: reposicion,
+      aristas: [conectar(reposicion[0].id, reposicion[1].id)],
+    },
+    {
+      nombre: "Ver productos",
+      nodos: listado,
+      aristas: [conectar(listado[0].id, listado[1].id)],
+    },
   ];
 }
 
@@ -100,7 +138,9 @@ const PRODUCTOS = [
 
 async function main() {
   if (!emailDuenio) {
-    console.error("Falta --owner <email>. Es la persona que va a ver el proyecto de prueba.");
+    console.error(
+      "Falta --owner <email>. Es la persona que va a ver el proyecto de prueba."
+    );
     process.exit(1);
   }
   const [usuario] = await db
@@ -120,7 +160,9 @@ async function main() {
     .from(organizations)
     .where(eq(organizations.slug, slug))
     .limit(1);
-  if (!empresa) {
+  if (empresa) {
+    console.log(`Empresa existente: ${slug} (${empresa.id}).`);
+  } else {
     const id = generateId();
     await db.insert(organizations).values({
       id,
@@ -130,14 +172,17 @@ async function main() {
     });
     empresa = { id, nombre: "Prueba MCP" };
     console.log(`Empresa creada: ${slug} (${id}).`);
-  } else {
-    console.log(`Empresa existente: ${slug} (${empresa.id}).`);
   }
 
   const [miembro] = await db
     .select({ id: members.id })
     .from(members)
-    .where(and(eq(members.organizationId, empresa.id), eq(members.userId, usuario.id)))
+    .where(
+      and(
+        eq(members.organizationId, empresa.id),
+        eq(members.userId, usuario.id)
+      )
+    )
     .limit(1);
   if (!miembro) {
     await db.insert(members).values({
@@ -207,7 +252,9 @@ async function main() {
   console.log(
     `Datos: colección productos con ${PRODUCTOS.length} registros ficticios (máximo ${DATOS_LIMITS.maxRecordsPerCollection}).`
   );
-  console.log("Listo. Los tres workflows quedan como borradores: activalos desde la app si querés.");
+  console.log(
+    "Listo. Los tres workflows quedan como borradores: activalos desde la app si querés."
+  );
 }
 
 main()

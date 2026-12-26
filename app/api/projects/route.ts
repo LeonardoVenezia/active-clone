@@ -29,12 +29,14 @@ type Fila = {
 };
 
 const slug = (nombre: string) =>
-  `${nombre
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "") || "proyecto"}-${Math.random().toString(36).slice(2, 7)}`;
+  `${
+    nombre
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "proyecto"
+  }-${Math.random().toString(36).slice(2, 7)}`;
 
 /** Empresa personal de la persona, creada la primera vez que hace falta. */
 async function empresaPropia(userId: string, nombre: string) {
@@ -188,7 +190,10 @@ export async function DELETE(request: Request) {
     .where(eq(projects.id, projectId))
     .limit(1);
   if (!proyecto) {
-    return NextResponse.json({ error: "Ese proyecto no existe." }, { status: 404 });
+    return NextResponse.json(
+      { error: "Ese proyecto no existe." },
+      { status: 404 }
+    );
   }
   const [membresia] = await db
     .select({ role: members.role })

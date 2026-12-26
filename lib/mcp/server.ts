@@ -66,7 +66,9 @@ async function scopedWorkflow(workflowId: string, projectId: string) {
       active: workflows.active,
     })
     .from(workflows)
-    .where(and(eq(workflows.id, workflowId), eq(workflows.projectId, projectId)))
+    .where(
+      and(eq(workflows.id, workflowId), eq(workflows.projectId, projectId))
+    )
     .limit(1);
   return row ?? null;
 }
@@ -227,7 +229,11 @@ export function mcpContext(
           };
         }
         if (row.active) {
-          return { ok: false as const, activo: true, error: "El workflow está activo." };
+          return {
+            ok: false as const,
+            activo: true,
+            error: "El workflow está activo.",
+          };
         }
         const [total] = await db
           .select({ n: count() })
@@ -235,7 +241,11 @@ export function mcpContext(
           .where(eq(workflowExecutions.workflowId, workflowId));
         const corridas = Number(total?.n ?? 0);
         if (corridas > 0 && !confirmar) {
-          return { ok: false as const, corridas, error: "El workflow tiene corridas guardadas." };
+          return {
+            ok: false as const,
+            corridas,
+            error: "El workflow tiene corridas guardadas.",
+          };
         }
         await db.transaction(async (tx) => {
           const ejecuciones = await tx

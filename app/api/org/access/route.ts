@@ -34,17 +34,13 @@ export async function GET(request: Request) {
     .get("organizationId")
     ?.trim();
   if (!organizationId) {
-    return NextResponse.json(
-      { error: "Falta la empresa." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Falta la empresa." }, { status: 400 });
   }
   const rol = await soyAdmin(session.user.id, organizationId);
   if (!rol) {
     return NextResponse.json(
       {
-        error:
-          "Solo el dueño o un admin de la empresa pueden ver los accesos.",
+        error: "Solo el dueño o un admin de la empresa pueden ver los accesos.",
       },
       { status: 403 }
     );
@@ -105,7 +101,7 @@ export async function POST(request: Request) {
     typeof body.projectId === "string" ? body.projectId.trim() : "";
   const userId = typeof body.userId === "string" ? body.userId.trim() : "";
   const permitir = body.allow === true;
-  if (!projectId || !userId) {
+  if (!(projectId && userId)) {
     return NextResponse.json(
       { error: "Faltan el proyecto o la persona." },
       { status: 400 }
@@ -118,14 +114,16 @@ export async function POST(request: Request) {
     .where(eq(projects.id, projectId))
     .limit(1);
   if (!proyecto) {
-    return NextResponse.json({ error: "Ese proyecto no existe." }, { status: 404 });
+    return NextResponse.json(
+      { error: "Ese proyecto no existe." },
+      { status: 404 }
+    );
   }
   const rol = await soyAdmin(session.user.id, proyecto.organizationId);
   if (!rol) {
     return NextResponse.json(
       {
-        error:
-          "Solo el dueño o un admin de la empresa pueden cambiar accesos.",
+        error: "Solo el dueño o un admin de la empresa pueden cambiar accesos.",
       },
       { status: 403 }
     );

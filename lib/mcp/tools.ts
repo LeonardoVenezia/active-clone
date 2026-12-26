@@ -24,15 +24,18 @@ import {
   OPS_COLLECTION,
   SCHEMA_COLLECTION,
 } from "../datos/core";
-import { validateFlow } from "../flow-validator";
-import { catalogoEnTexto, PASOS_CATALOGO, REFERENCIAS, validarPasos } from "./steps";
 import type { FlowEdge, FlowNode } from "../flow-validator";
+import { validateFlow } from "../flow-validator";
 import { catalogForAgent, SPEC_LIMITS, SPEC_VERSION } from "../render/catalog";
+import { resolvePublishedPage } from "../render/data";
+import { applyPageSpecToNodes, pageSpecFromNodes } from "../render/published";
+import { outlinePage } from "../render/resolve";
+import { parsePageSpec } from "../render/spec";
 import {
   datosApagado,
   explicar,
-  flujoInvalido,
   faltaDato,
+  flujoInvalido,
   pasoBloqueado,
   workflowActivo,
   workflowAjeno,
@@ -40,10 +43,12 @@ import {
 } from "./errors";
 import { bloqueoPrincipal, bloqueosParaEjecutar } from "./guards";
 import { type Alcance, faltaAlcance, tieneAlcance } from "./scopes";
-import { resolvePublishedPage } from "../render/data";
-import { applyPageSpecToNodes, pageSpecFromNodes } from "../render/published";
-import { outlinePage } from "../render/resolve";
-import { parsePageSpec } from "../render/spec";
+import {
+  catalogoEnTexto,
+  PASOS_CATALOGO,
+  REFERENCIAS,
+  validarPasos,
+} from "./steps";
 
 export type WorkflowSummary = {
   id: string;
@@ -242,10 +247,7 @@ const datosOff = (ctx: McpContext): McpToolResult | null =>
   ctx.datosHabilitado ? null : datosApagado();
 
 /** null = la clave tiene el alcance; si no, el error que enseña cómo conseguirlo. */
-const sinAlcance = (
-  ctx: McpContext,
-  alcance: Alcance
-): McpToolResult | null =>
+const sinAlcance = (ctx: McpContext, alcance: Alcance): McpToolResult | null =>
   !ctx.permisos || tieneAlcance(ctx.permisos, alcance)
     ? null
     : faltaAlcance(alcance);
@@ -313,7 +315,10 @@ const DATOS_DEFINIR_TOOL: McpTool = {
     if (!result.success) {
       return fail(result.error);
     }
-    const existentes = await ctx.repo.count(ctx.organizacionId, result.collection);
+    const existentes = await ctx.repo.count(
+      ctx.organizacionId,
+      result.collection
+    );
     const advertencias =
       existentes > 0
         ? [
@@ -321,7 +326,12 @@ const DATOS_DEFINIR_TOOL: McpTool = {
           ]
         : [];
     return ok(
-      { coleccion: result.collection, campos: result.fields, registrosExistentes: existentes, advertencias },
+      {
+        coleccion: result.collection,
+        campos: result.fields,
+        registrosExistentes: existentes,
+        advertencias,
+      },
       `Colección "${result.collection}" con ${result.fields.length} campos: ${result.fields.map((f) => `${f.name}:${f.type}${f.required ? " (obligatorio)" : ""}`).join(", ")}.${avisoTexto(advertencias)}`
     );
   },
@@ -391,7 +401,7 @@ const DATOS_LISTAR_TOOL: McpTool = {
   name: "datos_listar",
   title: "Listar registros",
   description:
-    'Lista los registros de una colección, del más nuevo al más viejo (máximo 200 por llamada). Devuelve el listado dos veces con el mismo contenido: "registros" (clave/valor) y "records" (key/value), que es el nombre que usa el paso Datos del workflow; usá el que te sirva para copiar la referencia {{@...}} sin traducirla.', 
+    'Lista los registros de una colección, del más nuevo al más viejo (máximo 200 por llamada). Devuelve el listado dos veces con el mismo contenido: "registros" (clave/valor) y "records" (key/value), que es el nombre que usa el paso Datos del workflow; usá el que te sirva para copiar la referencia {{@...}} sin traducirla.',
   inputSchema: {
     type: "object",
     properties: {
@@ -455,7 +465,7 @@ const DATOS_OBTENER_TOOL: McpTool = {
   name: "datos_obtener",
   title: "Leer un registro",
   description:
-    'Devuelve un registro puntual de una colección: "valor" y también "record.value", el nombre que usa el paso Datos del workflow.', 
+    'Devuelve un registro puntual de una colección: "valor" y también "record.value", el nombre que usa el paso Datos del workflow.',
   inputSchema: {
     type: "object",
     properties: { coleccion: { type: "string" }, clave: { type: "string" } },
@@ -485,7 +495,8 @@ const DATOS_OBTENER_TOOL: McpTool = {
         error: `No existe el registro "${String(args.clave)}" en "${String(args.coleccion)}".`,
         comoSeguir:
           "Listá la colección con datos_listar para ver qué claves hay, o guardalo con datos_guardar.",
-        donde: "En la app, el workflow, el nodo Frontend o la colección de Datos.",
+        donde:
+          "En la app, el workflow, el nodo Frontend o la colección de Datos.",
       });
     }
     return ok(
@@ -548,7 +559,10 @@ const WORKFLOW_EJECUTAR_TOOL: McpTool = {
   handler: async (args, ctx) => {
     const id = requireString(args, "workflowId");
     if (!id.ok) {
-      return faltaDato("workflowId", 'workflow_ejecutar { "workflowId": "wf_..." }');
+      return faltaDato(
+        "workflowId",
+        'workflow_ejecutar { "workflowId": "wf_..." }'
+      );
     }
     if (args.input !== undefined && !isRecord(args.input)) {
       return explicar({
@@ -823,7 +837,10 @@ const WORKFLOW_HISTORIAL_TOOL: McpTool = {
 };
 
 /** Resumen legible de un workflow: qué pasos tiene y si un agente puede correrlo. */
-function resumenFlujo(nodos: unknown[], aristas: unknown[]): {
+function resumenFlujo(
+  nodos: unknown[],
+  aristas: unknown[]
+): {
   pasos: { id: string; etiqueta: string; tipo: string; accion: string }[];
   conexiones: number;
 } {
@@ -831,7 +848,11 @@ function resumenFlujo(nodos: unknown[], aristas: unknown[]): {
     const nodo = (crudo ?? {}) as {
       id?: unknown;
       type?: unknown;
-      data?: { label?: unknown; type?: unknown; config?: { actionType?: unknown; triggerType?: unknown } };
+      data?: {
+        label?: unknown;
+        type?: unknown;
+        config?: { actionType?: unknown; triggerType?: unknown };
+      };
     };
     const accion =
       typeof nodo.data?.config?.actionType === "string"
@@ -887,7 +908,10 @@ const WORKFLOW_OBTENER_TOOL: McpTool = {
   handler: async (args, ctx) => {
     const id = requireString(args, "workflowId");
     if (!id.ok) {
-      return faltaDato("workflowId", 'workflow_obtener { "workflowId": "wf_..." }');
+      return faltaDato(
+        "workflowId",
+        'workflow_obtener { "workflowId": "wf_..." }'
+      );
     }
     const workflow = await ctx.workflows.obtener(id.value);
     if (!workflow) {
@@ -953,18 +977,23 @@ const WORKFLOW_CREAR_TOOL: McpTool = {
     }
     const nombre = requireString(args, "nombre");
     if (!nombre.ok) {
-      return faltaDato("nombre", 'workflow_crear { "nombre": "Reponer stock" }');
+      return faltaDato(
+        "nombre",
+        'workflow_crear { "nombre": "Reponer stock" }'
+      );
     }
     if (args.nodos !== undefined && !Array.isArray(args.nodos)) {
       return explicar({
         error: '"nodos" tiene que ser una lista.',
-        comoSeguir: "Mandá una lista de nodos, o omitilo y arranco con un disparador Manual.",
+        comoSeguir:
+          "Mandá una lista de nodos, o omitilo y arranco con un disparador Manual.",
       });
     }
     if (args.aristas !== undefined && !Array.isArray(args.aristas)) {
       return explicar({
         error: '"aristas" tiene que ser una lista.',
-        comoSeguir: 'Mandá una lista de conexiones { "id", "source", "target" }, o omitila.',
+        comoSeguir:
+          'Mandá una lista de conexiones { "id", "source", "target" }, o omitila.',
       });
     }
     const nodos = normalizarNodos(
@@ -973,9 +1002,15 @@ const WORKFLOW_CREAR_TOOL: McpTool = {
         : [disparadorManual()]
     );
     const aristas = Array.isArray(args.aristas) ? args.aristas : [];
-    const errores = validateFlow(nodos as FlowNode[], aristas as FlowEdge[], {}, undefined, {
-      actionListFields: await camposListaDeIntegraciones(),
-    });
+    const errores = validateFlow(
+      nodos as FlowNode[],
+      aristas as FlowEdge[],
+      {},
+      undefined,
+      {
+        actionListFields: await camposListaDeIntegraciones(),
+      }
+    );
     const pasos = validarPasos(nodos, {
       integracionesConocidas: await accionesDeIntegracion(),
       permitirIntegracionesDesconocidas: args.confirmar === true,
@@ -1029,13 +1064,16 @@ const WORKFLOW_EDITAR_TOOL: McpTool = {
   handler: async (args, ctx) => {
     const id = requireString(args, "workflowId");
     if (!id.ok) {
-      return faltaDato("workflowId", 'workflow_editar { "workflowId": "wf_...", "nodos": [], "aristas": [] }');
+      return faltaDato(
+        "workflowId",
+        'workflow_editar { "workflowId": "wf_...", "nodos": [], "aristas": [] }'
+      );
     }
     const falta = sinAlcance(ctx, "workflows:escribir");
     if (falta) {
       return falta;
     }
-    if (!Array.isArray(args.nodos) || !Array.isArray(args.aristas)) {
+    if (!(Array.isArray(args.nodos) && Array.isArray(args.aristas))) {
       return explicar({
         error: '"nodos" y "aristas" tienen que ser listas.',
         comoSeguir:
@@ -1047,9 +1085,15 @@ const WORKFLOW_EDITAR_TOOL: McpTool = {
       return workflowAjeno(id.value);
     }
     const nodos = normalizarNodos(args.nodos);
-    const errores = validateFlow(nodos as FlowNode[], args.aristas as FlowEdge[], {}, undefined, {
-      actionListFields: await camposListaDeIntegraciones(),
-    });
+    const errores = validateFlow(
+      nodos as FlowNode[],
+      args.aristas as FlowEdge[],
+      {},
+      undefined,
+      {
+        actionListFields: await camposListaDeIntegraciones(),
+      }
+    );
     const pasos = validarPasos(nodos, {
       integracionesConocidas: await accionesDeIntegracion(),
       permitirIntegracionesDesconocidas: args.confirmar === true,
@@ -1124,11 +1168,16 @@ const DATOS_BORRAR_TOOL: McpTool = {
     if (!result.borrado) {
       return explicar({
         error: `No existía el registro "${String(args.clave)}" en "${String(args.coleccion)}".`,
-        comoSeguir: "Nada que borrar. Si querés confirmar, listá con datos_listar.",
+        comoSeguir:
+          "Nada que borrar. Si querés confirmar, listá con datos_listar.",
       });
     }
     return ok(
-      { coleccion: String(args.coleccion), clave: String(args.clave), borrado: true },
+      {
+        coleccion: String(args.coleccion),
+        clave: String(args.clave),
+        borrado: true,
+      },
       `Borrado ${String(args.coleccion)}/${String(args.clave)}.`
     );
   },
@@ -1145,7 +1194,8 @@ const WORKFLOW_BORRAR_TOOL: McpTool = {
       workflowId: { type: "string" },
       confirmar: {
         type: "boolean",
-        description: "Sólo hace falta cuando el workflow tiene corridas guardadas.",
+        description:
+          "Sólo hace falta cuando el workflow tiene corridas guardadas.",
       },
     },
     required: ["workflowId"],
@@ -1158,7 +1208,10 @@ const WORKFLOW_BORRAR_TOOL: McpTool = {
     }
     const id = requireString(args, "workflowId");
     if (!id.ok) {
-      return faltaDato("workflowId", 'workflow_borrar { "workflowId": "wf_..." }');
+      return faltaDato(
+        "workflowId",
+        'workflow_borrar { "workflowId": "wf_..." }'
+      );
     }
     const workflow = await ctx.workflows.obtener(id.value);
     if (!workflow) {
@@ -1167,7 +1220,10 @@ const WORKFLOW_BORRAR_TOOL: McpTool = {
     if (workflow.activo) {
       return workflowActivo(workflow.nombre, workflow.id);
     }
-    const borrado = await ctx.workflows.borrar(id.value, args.confirmar === true);
+    const borrado = await ctx.workflows.borrar(
+      id.value,
+      args.confirmar === true
+    );
     if (!borrado.ok) {
       if (borrado.activo) {
         return workflowActivo(workflow.nombre, workflow.id);
@@ -1180,7 +1236,9 @@ const WORKFLOW_BORRAR_TOOL: McpTool = {
     return ok(
       { workflowId: id.value, borrado: true, corridas: borrado.corridas },
       `Borrado "${workflow.nombre}" (${id.value})${
-        borrado.corridas ? ` y sus ${borrado.corridas} corrida(s)` : ", no tenía corridas"
+        borrado.corridas
+          ? ` y sus ${borrado.corridas} corrida(s)`
+          : ", no tenía corridas"
       }.`
     );
   },
@@ -1195,7 +1253,13 @@ export type IntegracionLite = {
     actionType: string;
     nombre: string;
     descripcion: string;
-    parametros: { nombre: string; etiqueta: string; tipo: string; obligatorio: boolean; detalle: string }[];
+    parametros: {
+      nombre: string;
+      etiqueta: string;
+      tipo: string;
+      obligatorio: boolean;
+      detalle: string;
+    }[];
     devuelve: string[];
     /** Campos de salida que el plugin declara como lista. */
     listas: string[];
@@ -1210,8 +1274,13 @@ let cacheIntegraciones: IntegracionLite[] | null = null;
  * repetimos: sería una trampa.
  */
 function sanearPlaceholder(texto: string): string {
-  if (!texto.includes("{{")) return texto;
-  return texto.replace(/\{\{(?!@)([^}]+)\}\}/g, (_m, dentro: string) => `{{@id:${dentro.trim()}}}`);
+  if (!texto.includes("{{")) {
+    return texto;
+  }
+  return texto.replace(
+    /\{\{(?!@)([^}]+)\}\}/g,
+    (_m, dentro: string) => `{{@id:${dentro.trim()}}}`
+  );
 }
 
 /**
@@ -1220,7 +1289,9 @@ function sanearPlaceholder(texto: string): string {
  * que entre al grafo del servidor MCP salvo cuando hace falta.
  */
 export async function cargarIntegraciones(): Promise<IntegracionLite[]> {
-  if (cacheIntegraciones) return cacheIntegraciones;
+  if (cacheIntegraciones) {
+    return cacheIntegraciones;
+  }
   try {
     const mod = await import("../../plugins");
     const plugins = mod.getAllIntegrations() as {
@@ -1231,7 +1302,14 @@ export async function cargarIntegraciones(): Promise<IntegracionLite[]> {
         slug: string;
         label: string;
         description?: string;
-        configFields?: { key: string; label: string; type: string; required?: boolean; helpText?: string; placeholder?: string }[];
+        configFields?: {
+          key: string;
+          label: string;
+          type: string;
+          required?: boolean;
+          helpText?: string;
+          placeholder?: string;
+        }[];
         outputFields?: { field: string; description: string }[];
       }[];
     }[];
@@ -1246,17 +1324,21 @@ export async function cargarIntegraciones(): Promise<IntegracionLite[]> {
         parametros: (a.configFields ?? [])
           .filter((f) => typeof f.key === "string" && f.key.length > 0)
           .map((f) => ({
-          nombre: f.key,
-          etiqueta: f.label,
-          tipo: f.type,
-              obligatorio: f.required === true,
+            nombre: f.key,
+            etiqueta: f.label,
+            tipo: f.type,
+            obligatorio: f.required === true,
             detalle: sanearPlaceholder(f.helpText ?? f.placeholder ?? ""),
           })),
-        devuelve: (a.outputFields ?? []).map((o) => `${o.field}: ${o.description}`),
+        devuelve: (a.outputFields ?? []).map(
+          (o) => `${o.field}: ${o.description}`
+        ),
         listas: (a.outputFields ?? [])
           .filter((o) => {
             const desc = o.description ?? "";
-            if (/^\s*(list of|array of|lista de)\b/i.test(desc)) return true;
+            if (/^\s*(list of|array of|lista de)\b/i.test(desc)) {
+              return true;
+            }
             const items = /\(([^)]*[a-zA-Z][^)]*)\)/.exec(desc);
             return Boolean(items) && /s$/i.test(o.field);
           })
@@ -1270,14 +1352,20 @@ export async function cargarIntegraciones(): Promise<IntegracionLite[]> {
 }
 
 /** Acciones de integración que existen, con sus parámetros obligatorios. */
-async function accionesDeIntegracion(): Promise<Map<string, { requeridos: string[] }> | undefined> {
+async function accionesDeIntegracion(): Promise<
+  Map<string, { requeridos: string[] }> | undefined
+> {
   const integraciones = await cargarIntegraciones();
-  if (integraciones.length === 0) return undefined;
+  if (integraciones.length === 0) {
+    return;
+  }
   const mapa = new Map<string, { requeridos: string[] }>();
   for (const i of integraciones) {
     for (const a of i.acciones) {
       mapa.set(a.actionType, {
-        requeridos: a.parametros.filter((p) => p.obligatorio).map((p) => p.nombre),
+        requeridos: a.parametros
+          .filter((p) => p.obligatorio)
+          .map((p) => p.nombre),
       });
     }
   }
@@ -1294,7 +1382,9 @@ async function camposListaDeIntegraciones(): Promise<Record<string, string[]>> {
   const mapa: Record<string, string[]> = {};
   for (const i of integraciones) {
     for (const a of i.acciones) {
-      if (a.listas.length > 0) mapa[a.actionType] = a.listas;
+      if (a.listas.length > 0) {
+        mapa[a.actionType] = a.listas;
+      }
     }
   }
   return mapa;
@@ -1307,7 +1397,9 @@ export function integracionesEnTexto(integraciones: IntegracionLite[]): string {
     lineas.push(`${i.integracion} (${i.nombre}): ${i.descripcion}`.trim());
     for (const a of i.acciones) {
       const params = a.parametros
-        .map((p) => `${p.nombre}:${p.tipo}${p.obligatorio ? " (obligatorio)" : ""}`)
+        .map(
+          (p) => `${p.nombre}:${p.tipo}${p.obligatorio ? " (obligatorio)" : ""}`
+        )
         .join(", ");
       lineas.push(
         `  - ${a.actionType}: ${a.descripcion || a.nombre}.${params ? ` Parámetros: ${params}.` : " Sin parámetros."}${
@@ -1334,17 +1426,24 @@ export function normalizarOperaciones(nodos: unknown[]): unknown[] {
   return (nodos as Record<string, unknown>[]).map((nodo) => {
     const data = nodo?.data as Record<string, unknown> | undefined;
     const config = data?.config as Record<string, unknown> | undefined;
-    if (!config || !Array.isArray(config.operations)) return nodo;
+    if (!(config && Array.isArray(config.operations))) {
+      return nodo;
+    }
     return {
       ...nodo,
-      data: { ...data, config: { ...config, operations: JSON.stringify(config.operations) } },
+      data: {
+        ...data,
+        config: { ...config, operations: JSON.stringify(config.operations) },
+      },
     };
   });
 }
 
 /** Cierre del texto cuando algo no se pudo validar: nunca decir que está listo. */
 function avisoTexto(advertencias: string[]): string {
-  if (advertencias.length === 0) return "";
+  if (advertencias.length === 0) {
+    return "";
+  }
   return ` Ojo: ${advertencias.join(" ")} Revisalo en el editor antes de activarlo.`;
 }
 
@@ -1366,7 +1465,9 @@ const PASOS_TOOL: McpTool = {
   handler: (args) => {
     const pedida = typeof args.accion === "string" ? args.accion.trim() : "";
     const pasos = pedida
-      ? PASOS_CATALOGO.filter((p) => p.actionType.toLowerCase() === pedida.toLowerCase())
+      ? PASOS_CATALOGO.filter(
+          (p) => p.actionType.toLowerCase() === pedida.toLowerCase()
+        )
       : PASOS_CATALOGO;
     if (pasos.length === 0) {
       return Promise.resolve(
@@ -1381,14 +1482,12 @@ const PASOS_TOOL: McpTool = {
         ? catalogoEnTexto()
         : catalogoEnTexto()
             .split("\n\n")
-            .filter((bloque, i) => i === 0 || pasos.some((p) => bloque.startsWith(p.actionType)))
+            .filter(
+              (bloque, i) =>
+                i === 0 || pasos.some((p) => bloque.startsWith(p.actionType))
+            )
             .join("\n\n");
-    return Promise.resolve(
-      ok(
-        { pasos, catalogo: texto },
-        texto
-      )
-    );
+    return Promise.resolve(ok({ pasos, catalogo: texto }, texto));
   },
 };
 
@@ -1409,11 +1508,16 @@ const DATOS_COLECCIONES_TOOL: McpTool = {
     }
     const todas = await ctx.repo.collections(ctx.organizacionId);
     const visibles = todas.filter(
-      (c) => c.collection !== SCHEMA_COLLECTION && c.collection !== OPS_COLLECTION
+      (c) =>
+        c.collection !== SCHEMA_COLLECTION && c.collection !== OPS_COLLECTION
     );
     const colecciones = [];
     for (const c of visibles) {
-      const campos = await datosGetFields(ctx.repo, ctx.organizacionId, c.collection);
+      const campos = await datosGetFields(
+        ctx.repo,
+        ctx.organizacionId,
+        c.collection
+      );
       colecciones.push({
         coleccion: c.collection,
         // "cantidad" y no "registros": en datos_listar "registros" es la lista,
@@ -1427,7 +1531,10 @@ const DATOS_COLECCIONES_TOOL: McpTool = {
       colecciones.length === 0
         ? "El proyecto no tiene colecciones con registros todavía. La primera se crea sola al guardar con datos_guardar."
         : `${colecciones.length} colección(es): ${colecciones
-            .map((c) => `${c.coleccion} (${c.cantidad} registro(s)${c.campos.length ? `, campos: ${c.campos.map((f) => f.name).join("/")}` : ", sin campos definidos"})`)
+            .map(
+              (c) =>
+                `${c.coleccion} (${c.cantidad} registro(s)${c.campos.length ? `, campos: ${c.campos.map((f) => f.name).join("/")}` : ", sin campos definidos"})`
+            )
             .join("; ")}.`
     );
   },
@@ -1437,23 +1544,28 @@ const INTEGRACIONES_TOOL: McpTool = {
   name: "integraciones_catalogo",
   title: "Catálogo de integraciones",
   description:
-    "Devuelve las integraciones conectables y las acciones de cada una, con sus parámetros y qué devuelve. El actionType de una acción es \"servicio/accion\" (por ejemplo resend/send-email). Un agente puede armar estos pasos pero no correrlos: la corrida la dispara una persona.",
+    'Devuelve las integraciones conectables y las acciones de cada una, con sus parámetros y qué devuelve. El actionType de una acción es "servicio/accion" (por ejemplo resend/send-email). Un agente puede armar estos pasos pero no correrlos: la corrida la dispara una persona.',
   inputSchema: {
     type: "object",
     properties: {
       integracion: {
         type: "string",
-        description: "Opcional: el servicio (resend, slack, mercadopago...) para ver sólo ese.",
+        description:
+          "Opcional: el servicio (resend, slack, mercadopago...) para ver sólo ese.",
       },
     },
     additionalProperties: false,
   },
   handler: async (args) => {
-    const pedida = typeof args.integracion === "string" ? args.integracion.trim().toLowerCase() : "";
+    const pedida =
+      typeof args.integracion === "string"
+        ? args.integracion.trim().toLowerCase()
+        : "";
     const todas = await cargarIntegraciones();
     if (todas.length === 0) {
       return explicar({
-        error: "El catálogo de integraciones no está disponible en esta instalación.",
+        error:
+          "El catálogo de integraciones no está disponible en esta instalación.",
         comoSeguir:
           "Se puede seguir armando el workflow con los pasos de pasos_catalogo; las integraciones se conectan en la app, Connections.",
         donde: "En la app, Connections.",

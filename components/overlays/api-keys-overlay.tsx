@@ -1,20 +1,20 @@
 "use client";
 
 import { Copy, Key, Trash2 } from "lucide-react";
-import {
-  ALCANCES,
-  ALCANCE_AYUDA,
-  ALCANCE_NOMBRE,
-  ALCANCE_NOTA,
-  ALCANCES_POR_DEFECTO,
-  type Alcance,
-} from "@/lib/mcp/scopes";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  ALCANCE_AYUDA,
+  ALCANCE_NOMBRE,
+  ALCANCE_NOTA,
+  ALCANCES,
+  ALCANCES_POR_DEFECTO,
+  type Alcance,
+} from "@/lib/mcp/scopes";
 import { ConfirmOverlay } from "./confirm-overlay";
 import { Overlay } from "./overlay";
 import { useOverlay } from "./overlay-provider";
@@ -66,7 +66,7 @@ function CreateApiKeyOverlay({
     fetch("/api/api-keys?con=proyectos")
       .then((r) => (r.ok ? r.json() : []))
       .then((lista: { id: string; nombre: string }[]) => {
-        if (!vivo || !Array.isArray(lista)) {
+        if (!(vivo && Array.isArray(lista))) {
           return;
         }
         setProyectos(lista);
@@ -74,7 +74,7 @@ function CreateApiKeyOverlay({
           setProyecto(lista[0].id);
         }
       })
-      .catch(() => undefined);
+      .catch(() => {});
     return () => {
       vivo = false;
     };
@@ -191,7 +191,9 @@ function CreateApiKeyOverlay({
                     {ALCANCE_AYUDA[alcance]}
                   </span>
                   {ALCANCE_NOTA[alcance] ? (
-                    <span className="mt-1 block text-xs">{ALCANCE_NOTA[alcance]}</span>
+                    <span className="mt-1 block text-xs">
+                      {ALCANCE_NOTA[alcance]}
+                    </span>
                   ) : null}
                 </span>
               </label>
@@ -220,8 +222,8 @@ function CreateApiKeyOverlay({
             <option value="nunca">No vence</option>
           </select>
           <p className="text-muted-foreground text-xs">
-            Cuando vence, la clave deja de entrar y el agente recibe el aviso con
-            la fecha. Se reemplaza creando otra y borrando la vieja.
+            Cuando vence, la clave deja de entrar y el agente recibe el aviso
+            con la fecha. Se reemplaza creando otra y borrando la vieja.
           </p>
         </div>
       </div>
@@ -278,7 +280,9 @@ export function ApiKeysOverlay({ overlayId }: ApiKeysOverlayProps) {
 
       setApiKeys((prev) => prev.filter((k) => k.id !== keyId));
       setNewlyCreatedKey(null);
-      toast.success("Clave borrada. La próxima llamada con esa clave ya no entra.");
+      toast.success(
+        "Clave borrada. La próxima llamada con esa clave ya no entra."
+      );
     } catch (error) {
       console.error("Failed to delete API key:", error);
       toast.error("No se pudo borrar la clave.");

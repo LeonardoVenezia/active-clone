@@ -23,10 +23,13 @@ export type Ayuda = {
 };
 
 const unir = (partes: (string | undefined)[]) =>
-  partes.filter((p): p is string => Boolean(p && p.trim())).join(" ");
+  partes.filter((p): p is string => Boolean(p?.trim())).join(" ");
 
 /** Error con las cuatro respuestas juntas: texto para el agente y campos para el programa. */
-export function explicar(ayuda: Ayuda, extra: Record<string, unknown> = {}): McpToolResult {
+export function explicar(
+  ayuda: Ayuda,
+  extra: Record<string, unknown> = {}
+): McpToolResult {
   return {
     contenido: {
       ok: false,
@@ -109,7 +112,10 @@ export function pasoBloqueado(bloqueo: {
 }
 
 /** El workflow está activo: primero se pausa, y eso lo hace una persona. */
-export function workflowActivo(nombre: string, workflowId: string): McpToolResult {
+export function workflowActivo(
+  nombre: string,
+  workflowId: string
+): McpToolResult {
   return explicar({
     error: `No borro "${nombre}" porque está activo: podría estar escuchando eventos y borrarlo dejaría corridas a medias.`,
     comoSeguir:
@@ -132,7 +138,8 @@ export function workflowConCorridas(
         'Si es lo que querés, repetí la llamada con { "confirmar": true }. Si no, dejalo como está.',
       quienPuede:
         "El historial de un workflow sólo lo puede conservar alguien que no lo borre: no hay forma de borrar el workflow y quedarse con las corridas.",
-      donde: "En la app, /workflows, el workflow, Historial, para revisarlas antes.",
+      donde:
+        "En la app, /workflows, el workflow, Historial, para revisarlas antes.",
     },
     { corridas, requiereConfirmacion: true }
   );

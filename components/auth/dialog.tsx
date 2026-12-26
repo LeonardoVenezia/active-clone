@@ -135,15 +135,22 @@ const getProviderLabel = (provider: Provider) => {
 // Map the most common better-auth server messages to Spanish; keep the
 // original text for anything we don't recognize.
 const authErrorEs = (message: string | undefined, fallback: string) => {
-  if (!message) return fallback;
+  if (!message) {
+    return fallback;
+  }
   const m = message.toLowerCase();
-  if (m.includes("invalid email or password"))
+  if (m.includes("invalid email or password")) {
     return "Email o contraseña incorrectos.";
-  if (m.includes("user already exists") || m.includes("email already"))
+  }
+  if (m.includes("user already exists") || m.includes("email already")) {
     return "Ya existe una cuenta con ese email.";
-  if (m.includes("password") && m.includes("short"))
+  }
+  if (m.includes("password") && m.includes("short")) {
     return "La contraseña tiene que tener al menos 8 caracteres.";
-  if (m.includes("invalid email")) return "Ese email no parece válido.";
+  }
+  if (m.includes("invalid email")) {
+    return "Ese email no parece válido.";
+  }
   return message;
 };
 
@@ -309,7 +316,7 @@ const SocialButtons = ({
 
 type UseAuthHandlers = {
   handleSocialSignIn: (
-    provider: "github" | "google" | "vercel",
+    provider: "github" | "google" | "vercel"
   ) => Promise<void>;
   handleEmailAuth: (e: React.FormEvent) => Promise<void>;
   toggleMode: () => void;
@@ -342,13 +349,15 @@ const useAuthHandlers = (options: AuthHandlersOptions): UseAuthHandlers => {
   } = options;
 
   const handleSocialSignIn = async (
-    provider: "github" | "google" | "vercel",
+    provider: "github" | "google" | "vercel"
   ) => {
     try {
       setLoadingProvider(provider);
       await signIn.social({ provider, callbackURL: window.location.pathname });
     } catch {
-      toast.error(`No se pudo iniciar sesión con ${getProviderLabel(provider)}`);
+      toast.error(
+        `No se pudo iniciar sesión con ${getProviderLabel(provider)}`
+      );
       setLoadingProvider(null);
     }
   };
@@ -365,7 +374,9 @@ const useAuthHandlers = (options: AuthHandlersOptions): UseAuthHandlers => {
       name,
     });
     if (signUpResponse.error) {
-      setError(authErrorEs(signUpResponse.error.message, "No se pudo crear la cuenta"));
+      setError(
+        authErrorEs(signUpResponse.error.message, "No se pudo crear la cuenta")
+      );
       return false;
     }
 
@@ -374,7 +385,9 @@ const useAuthHandlers = (options: AuthHandlersOptions): UseAuthHandlers => {
       password,
     });
     if (signInResponse.error) {
-      setError(authErrorEs(signInResponse.error.message, "No se pudo iniciar sesión"));
+      setError(
+        authErrorEs(signInResponse.error.message, "No se pudo iniciar sesión")
+      );
       return false;
     }
 
@@ -388,7 +401,9 @@ const useAuthHandlers = (options: AuthHandlersOptions): UseAuthHandlers => {
       password,
     });
     if (response.error) {
-      setError(authErrorEs(response.error.message, "No se pudo iniciar sesión"));
+      setError(
+        authErrorEs(response.error.message, "No se pudo iniciar sesión")
+      );
       return false;
     }
 
@@ -640,7 +655,10 @@ const MultiProviderDialog = ({
   );
 };
 
-export const AuthDialog = ({ children, defaultOpen = false }: AuthDialogProps & { defaultOpen?: boolean }) => {
+export const AuthDialog = ({
+  children,
+  defaultOpen = false,
+}: AuthDialogProps & { defaultOpen?: boolean }) => {
   const [open, setOpen] = useState(defaultOpen);
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [name, setName] = useState("");

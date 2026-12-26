@@ -36,16 +36,18 @@ export default function Proyecto({
     let activo = true;
     (async () => {
       try {
-        const r = await fetch(
-          `/api/projects/${encodeURIComponent(projectId)}`
-        );
+        const r = await fetch(`/api/projects/${encodeURIComponent(projectId)}`);
         const data = await r.json().catch(() => ({}));
         if (!r.ok) {
           throw new Error(data.error || "No pudimos abrir el proyecto.");
         }
-        if (activo) setDatos(data as Datos);
+        if (activo) {
+          setDatos(data as Datos);
+        }
       } catch (e) {
-        if (activo) setError((e as Error).message);
+        if (activo) {
+          setError((e as Error).message);
+        }
       }
     })();
     return () => {
@@ -66,29 +68,27 @@ export default function Proyecto({
               {error}
             </p>
           ) : null}
-          {!datos && !error ? (
+          {datos || error ? null : (
             <p className="mt-4" role="status">
               Cargando proyecto…
             </p>
-          ) : null}
+          )}
           {datos ? (
             <>
               <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <h1 className="text-2xl font-bold">
+                  <h1 className="font-bold text-2xl">
                     {datos.proyecto.nombre}
                   </h1>
-                  <p className="mt-1 text-sm text-muted-foreground">
+                  <p className="mt-1 text-muted-foreground text-sm">
                     {datos.proyecto.organizacion}
-                    {datos.proyecto.porDefecto
-                      ? " · proyecto por defecto"
-                      : ""}
+                    {datos.proyecto.porDefecto ? " · proyecto por defecto" : ""}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-3">
                   <Button asChild>
                     <Link
-                      href={"/new-workflow?proyecto=" + encodeURIComponent(projectId)}
+                      href={`/new-workflow?proyecto=${encodeURIComponent(projectId)}`}
                     >
                       Nuevo workflow
                     </Link>
@@ -108,12 +108,12 @@ export default function Proyecto({
 
               <section className="mt-8">
                 <h2 className="font-semibold">Workflows de este proyecto</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
+                <p className="mt-1 text-muted-foreground text-sm">
                   Lo que se crea acá queda en este proyecto. Los de otros
                   proyectos no aparecen.
                 </p>
                 {datos.workflows.length === 0 ? (
-                  <p className="mt-4 text-sm text-muted-foreground">
+                  <p className="mt-4 text-muted-foreground text-sm">
                     Todavía no tiene workflows. Creá el primero con “Nuevo
                     workflow”.
                   </p>
@@ -126,13 +126,13 @@ export default function Proyecto({
                       >
                         <div>
                           <p className="font-medium">{w.nombre}</p>
-                          <p className="text-sm text-muted-foreground">
+                          <p className="text-muted-foreground text-sm">
                             {w.activo ? "Activo" : "Pausado"}
                           </p>
                         </div>
                         <Link
                           className="underline"
-                          href={"/workflows/" + encodeURIComponent(w.id)}
+                          href={`/workflows/${encodeURIComponent(w.id)}`}
                         >
                           Abrir workflow
                         </Link>
@@ -144,11 +144,11 @@ export default function Proyecto({
 
               <section className="mt-8">
                 <h2 className="font-semibold">Datos del proyecto</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
+                <p className="mt-1 text-muted-foreground text-sm">
                   Colecciones que usan los pasos de Datos de este proyecto.
                 </p>
                 {datos.colecciones.length === 0 ? (
-                  <p className="mt-4 text-sm text-muted-foreground">
+                  <p className="mt-4 text-muted-foreground text-sm">
                     Todavía no hay colecciones. La primera se crea cuando un
                     paso de Datos guarda un registro.
                   </p>
@@ -157,7 +157,7 @@ export default function Proyecto({
                     {datos.colecciones.map((c) => (
                       <li className="rounded-xl border p-4" key={c.coleccion}>
                         <p className="font-medium">{c.coleccion}</p>
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-muted-foreground text-sm">
                           {c.registros} registro(s)
                         </p>
                       </li>
