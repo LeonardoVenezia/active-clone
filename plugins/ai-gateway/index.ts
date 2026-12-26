@@ -23,6 +23,16 @@ const aiGatewayPlugin: IntegrationPlugin = {
         url: "https://vercel.com/docs/ai-gateway/getting-started",
       },
     },
+    {
+      id: "geminiApiKey",
+      label: "Gemini API Key (optional)",
+      type: "password",
+      placeholder: "AIza...",
+      configKey: "geminiApiKey",
+      envVar: "GEMINI_API_KEY",
+      helpText:
+        "Only if you want this connection to use Gemini with its own key. Without it, Generate Text uses the project key.",
+    },
   ],
 
   testConfig: {
@@ -54,6 +64,16 @@ const aiGatewayPlugin: IntegrationPlugin = {
       ],
       configFields: [
         {
+          key: "aiProvider",
+          label: "Provider",
+          type: "select",
+          defaultValue: "gateway",
+          options: [
+            { value: "gateway", label: "AI Gateway" },
+            { value: "gemini", label: "Gemini (project key)" },
+          ],
+        },
+        {
           key: "aiFormat",
           label: "Output Format",
           type: "select",
@@ -68,6 +88,7 @@ const aiGatewayPlugin: IntegrationPlugin = {
           label: "Model",
           type: "select",
           defaultValue: "meta/llama-4-scout",
+          hint: 'With aiProvider "gemini" the model must be a Google one (google/gemini-3.5-flash-lite is used when it is not); with "gateway" use the full provider/model id.',
           options: [
             // Current models
             { value: "anthropic/claude-sonnet-4.5", label: "Claude Sonnet 4.5" },
@@ -77,6 +98,10 @@ const aiGatewayPlugin: IntegrationPlugin = {
             { value: "meta/llama-4-maverick", label: "Llama 4 Maverick" },
             { value: "openai/gpt-5.2", label: "GPT-5.2" },
             { value: "openai/gpt-5.2-pro", label: "GPT-5.2 Pro" },
+            {
+              value: "google/gemini-3.5-flash-lite",
+              label: "Gemini 3.5 Flash Lite",
+            },
             {
               value: "google/gemini-3-pro-preview",
               label: "Gemini 3 Pro Preview",

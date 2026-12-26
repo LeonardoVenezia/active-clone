@@ -3,6 +3,7 @@ import { SERVER_PLUGIN_TESTS } from "@/lib/server-plugin-tests";
 import postgres from "postgres";
 import { auth } from "@/lib/auth";
 import { getIntegration as getIntegrationFromDb } from "@/lib/db/integrations";
+import { runIntegrationSetup } from "@/lib/integration-setup";
 import {
   getCredentialMapping,
   getIntegration as getPluginFromRegistry,
@@ -74,12 +75,36 @@ export async function POST(
     const testFn = serverTest ? await serverTest() : await plugin.testConfig.getTestFunction();
     const testResult = await testFn(credentials);
 
-    const result: TestConnectionResult = {
-      status: testResult.success ? "success" : "error",
-      message: testResult.success
-        ? "Connection successful"
-        : testResult.error || "Connection failed",
-    };
+    if (!testResult.success) {
+      const result: TestConnectionResult = {
+        status: "error",
+        message: testResult.error || "Connection failed",
+      };
+      return NextResponse.json(result);
+    }
+
+    // Con la credencial validada se vuelve a registrar el webhook del
+    // proveedor: así la URL sigue a este dominio (preview, producción) y el
+    // secreto queda al día sin que nadie copie nada a mano.
+    const setup = await runIntegrationSetup(integration.type, {
+      integrationId: integration.id,
+      config: integration.config as Record<string, unknown>,
+      origin: new URL(request.url).origin,
+    });
+
+    const result: TestConnectionResult =
+      setup.registered === false
+        ? {
+            status: "error",
+            message: `La credencial funciona, pero no pudimos registrar el webhook: ${setup.error ?? "error desconocido"}`,
+          }
+        : {
+            status: "success",
+            message:
+              setup.registered === true
+                ? "Connection successful. Webhook registered"
+                : "Connection successful",
+          };
 
     return NextResponse.json(result);
   } catch (error) {

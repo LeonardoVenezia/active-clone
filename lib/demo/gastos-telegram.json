@@ -1,0 +1,266 @@
+{
+  "name": "gastos-telegram",
+  "title": "Gastos por Telegram (demo ficticia)",
+  "notes": [
+    "Caso de demo: la persona escribe un gasto al bot y el flujo lo guarda en Datos y lo devuelve cuando lo pide.",
+    "El disparador queda sin conexión hasta que se cargue el token del bot en Conexiones > Telegram (el webhook se registra solo al guardar).",
+    "No usa datos de ejemplo: el total del mes sale de los gastos que se anotan por el bot (colección gastos, campo mes).",
+    "Las dos ramas (gasto / consulta) salen del disparador, cada una con su propio nodo Condición: el motor sólo sigue la rama cuando la condición da verdadero."
+  ],
+  "nodes": [
+    {
+      "id": "trigger-1",
+      "type": "trigger",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "type": "trigger",
+        "label": "Mensaje de Telegram",
+        "status": "idle",
+        "config": {
+          "triggerType": "Integration",
+          "integrationTrigger": "telegram/incoming-message",
+          "integrationId": ""
+        }
+      }
+    },
+    {
+      "id": "ia",
+      "type": "action",
+      "position": {
+        "x": 0,
+        "y": 180
+      },
+      "data": {
+        "type": "action",
+        "label": "Entender el mensaje",
+        "status": "idle",
+        "config": {
+          "actionType": "ai-gateway/generate-text",
+          "aiProvider": "gemini",
+          "aiModel": "google/gemini-3.5-flash-lite",
+          "aiFormat": "object",
+          "aiSchema": "[{\"name\":\"tipo\",\"type\":\"string\"},{\"name\":\"monto\",\"type\":\"number\"},{\"name\":\"categoria\",\"type\":\"string\"},{\"name\":\"fecha\",\"type\":\"string\"},{\"name\":\"mes\",\"type\":\"string\"},{\"name\":\"detalle\",\"type\":\"string\"}]",
+          "aiPrompt": "Sos el asistente de gastos de una persona. La fecha del mensaje es {{@trigger-1:Mensaje de Telegram.receivedAt}}.\nMensaje: \"{{@trigger-1:Mensaje de Telegram.text}}\"\n\nDevolvé:\n- tipo: \"gasto\" si cuenta algo que pagó; \"consulta\" si pregunta cuánto gastó; \"otro\" para cualquier otra cosa (saludo, ayuda).\n- monto: número en pesos, sin puntos ni símbolos. \"12 lucas\" = 12000, \"un palo\" = 1000000, \"dos mil quinientos\" = 2500. Si no es un gasto, 0.\n- categoria: una de supermercado, transporte, comida, servicios, salud, ocio, otros.\n- fecha: el día del gasto en formato AAAA-MM-DD; si no dice cuándo, el día del mensaje.\n- mes: el mes del gasto, o el mes por el que pregunta, en formato AAAA-MM.\n- detalle: qué fue, en pocas palabras."
+        }
+      }
+    },
+    {
+      "id": "cond-gasto",
+      "type": "action",
+      "position": {
+        "x": -260,
+        "y": 360
+      },
+      "data": {
+        "type": "action",
+        "label": "¿Es un gasto?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@ia:Entender el mensaje.object.tipo}} === 'gasto'"
+        }
+      }
+    },
+    {
+      "id": "guardar-gasto",
+      "type": "action",
+      "position": {
+        "x": -260,
+        "y": 540
+      },
+      "data": {
+        "type": "action",
+        "label": "Guardar el gasto",
+        "status": "idle",
+        "config": {
+          "actionType": "Datos",
+          "operation": "save",
+          "collection": "gastos",
+          "key": "gasto-{{@trigger-1:Mensaje de Telegram.messageId}}",
+          "value": "{{@ia:Entender el mensaje.object}}"
+        }
+      }
+    },
+    {
+      "id": "responder-gasto",
+      "type": "action",
+      "position": {
+        "x": -260,
+        "y": 1080
+      },
+      "data": {
+        "type": "action",
+        "label": "Responder el gasto",
+        "status": "idle",
+        "config": {
+          "actionType": "telegram/send-message",
+          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
+          "text": "Anotado: {{@ia:Entender el mensaje.object.detalle}} por ${{@ia:Entender el mensaje.object.monto}} ({{@ia:Entender el mensaje.object.categoria}}, {{@ia:Entender el mensaje.object.fecha}})."
+        }
+      }
+    },
+    {
+      "id": "cond-consulta",
+      "type": "action",
+      "position": {
+        "x": 260,
+        "y": 360
+      },
+      "data": {
+        "type": "action",
+        "label": "¿Pregunta cuánto gastó?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@ia:Entender el mensaje.object.tipo}} === 'consulta'"
+        }
+      }
+    },
+    {
+      "id": "listar-gastos",
+      "type": "action",
+      "position": {
+        "x": 260,
+        "y": 540
+      },
+      "data": {
+        "type": "action",
+        "label": "Listar los gastos",
+        "status": "idle",
+        "config": {
+          "actionType": "Datos",
+          "operation": "list",
+          "collection": "gastos",
+          "limit": "200"
+        }
+      }
+    },
+    {
+      "id": "calcular-total",
+      "type": "action",
+      "position": {
+        "x": 260,
+        "y": 720
+      },
+      "data": {
+        "type": "action",
+        "label": "Calcular el mes",
+        "status": "idle",
+        "config": {
+          "actionType": "Fórmula",
+          "expression": "($m := mes; $l := lista[value.mes = $m]; $n := $count($l); $n = 0 ? \"Todavía no anotaste gastos este mes. Mandame algo como «gasté 12 lucas en el super».\" : \"Este mes gastaste $\" & $string($sum($l.value.monto)) & \" en \" & $string($n) & \" gastos.\")",
+          "input": "{\"lista\": {{@listar-gastos:Listar los gastos.records}}, \"mes\": \"{{@ia:Entender el mensaje.object.mes}}\"}"
+        }
+      }
+    },
+    {
+      "id": "responder-consulta",
+      "type": "action",
+      "position": {
+        "x": 260,
+        "y": 900
+      },
+      "data": {
+        "type": "action",
+        "label": "Responder el total",
+        "status": "idle",
+        "config": {
+          "actionType": "telegram/send-message",
+          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
+          "text": "{{@calcular-total:Calcular el mes.result}}"
+        }
+      }
+    },
+    {
+      "id": "responder-otro",
+      "type": "action",
+      "position": {
+        "x": 640,
+        "y": 360
+      },
+      "data": {
+        "type": "action",
+        "label": "¿Es otra cosa?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@ia:Entender el mensaje.object.tipo}} === 'otro'"
+        }
+      }
+    },
+    {
+      "id": "respuesta-otro",
+      "type": "action",
+      "position": {
+        "x": 640,
+        "y": 540
+      },
+      "data": {
+        "type": "action",
+        "label": "Pedir un gasto",
+        "status": "idle",
+        "config": {
+          "actionType": "telegram/send-message",
+          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
+          "text": "Contame un gasto («gasté 12 lucas en el super») o preguntame cuánto gastaste («cuánto gasté este mes»)."
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "trigger-1",
+      "target": "ia"
+    },
+    {
+      "id": "e2",
+      "source": "ia",
+      "target": "cond-gasto"
+    },
+    {
+      "id": "e3",
+      "source": "ia",
+      "target": "cond-consulta"
+    },
+    {
+      "id": "e4",
+      "source": "ia",
+      "target": "responder-otro"
+    },
+    {
+      "id": "e5",
+      "source": "cond-gasto",
+      "target": "guardar-gasto"
+    },
+    {
+      "id": "e6",
+      "source": "guardar-gasto",
+      "target": "responder-gasto"
+    },
+    {
+      "id": "e7",
+      "source": "cond-consulta",
+      "target": "listar-gastos"
+    },
+    {
+      "id": "e8",
+      "source": "listar-gastos",
+      "target": "calcular-total"
+    },
+    {
+      "id": "e9",
+      "source": "calcular-total",
+      "target": "responder-consulta"
+    },
+    {
+      "id": "e10",
+      "source": "responder-otro",
+      "target": "respuesta-otro"
+    }
+  ],
+  "records": []
+}
