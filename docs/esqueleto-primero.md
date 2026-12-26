@@ -2,6 +2,16 @@
 
 El armado se parte en dos pasadas con un artefacto chico y verificable en el medio: primero la forma, después el contenido. La forma es también la propuesta que el usuario aprueba antes de que se toque el lienzo, así que la robustez y la generalización no son una propuesta aparte: son parte de cómo se lee el pedido.
 
+> **La forma depende del lienzo (26/12).** El esqueleto de esta página describe la forma que el pedido pide, no la que el lienzo puede escribir hoy. Con el lienzo actual:
+>
+> - **Una Condition tiene una sola salida.** Cuando es falsa, todo lo que está conectado se saltea. Para if/else hacen falta DOS Conditions paralelas (X y NO X). No existe "una rama con dos caminos".
+> - **El cuerpo de un Loop son pasos adentro del nodo** (`config.steps`), no nodos conectados, y el validador exige **de 1 a 3 pasos**. Un Loop anidado no se puede escribir.
+> - **Una Condition como paso interno de un Loop no ramifica: filtra el elemento** y sigue.
+>
+> Por eso el ejemplo de reclamos de esta página **no se puede escribir tal cual** hoy: el Loop de pedidos necesitaría cinco o seis pasos y dos ramas. El patrón que el modelo arma (partir la lista con una Fórmula y hacer un Loop por caso, con el filtro adentro) **es la forma correcta con este lienzo**, no un error.
+>
+> Decidido el 26/12: se amplía el lienzo en dos fases, primero el Loop (sin tope de tres pasos y con Loops anidados) y después la Condition con dos salidas. Hasta que eso esté, el mapeo del esqueleto aceptado a nodos queda en pausa. El que retome esto no tiene que volver a descubrirlo.
+
 ## 1. Formato exacto del esqueleto
 
 El modelo devuelve sólo esto, sin parámetros ni fórmulas:
@@ -31,12 +41,12 @@ Son mecánicas: el código no elige la forma, sólo dice si la forma cumple.
 2. Todo bloque tiene `id` único, `kind` válido y `does` no vacío (máximo 120 caracteres).
 3. `over` referencia un dato producido antes en el esqueleto, o algo que trae el disparador.
 4. Si `over` es una lista de elementos (pedidos, mails, filas), el trabajo por elemento va adentro de ese Loop.
-5. Una rama que corta el flujo por un elemento va adentro del Loop de ese elemento, no afuera.
-6. No hay dos Loops sobre la misma lista.
+5. Una rama que corta el flujo por un elemento va adentro del Loop de ese elemento, no afuera. *(Condicional: escribible recién cuando el Loop admita más pasos y Conditions con dos salidas.)*
+6. No hay dos Loops sobre la misma lista. *(Condicional: con el lienzo actual esta regla está al revés de la realidad. Dos Loops sobre la misma lista, o la partición en baldes con un Loop por caso, es la forma correcta para ramificar por elemento con un Loop de 1 a 3 pasos. Se mantiene escrita para cuando el Loop se amplíe, que es cuando vuelve a tener sentido. No se borra.)*
 7. Toda `app` y toda acción mencionada existen en el catálogo vivo.
 8. Toda app que el pedido nombra aparece al menos una vez.
 9. Todo `stop` está dentro de una rama, y toda rama tiene un camino que sigue.
-10. Profundidad máxima 5, contada por anidamiento de bloques (Loop → Loop → rama → rama → paso), no por tipo de bloque. El ejemplo de reclamos llega justo a 5: es la profundidad real que pide ese pedido.
+10. Profundidad máxima 5, contada por anidamiento de bloques (Loop → Loop → rama → rama → paso), no por tipo de bloque. El ejemplo de reclamos llega justo a 5: es la profundidad real que pide ese pedido. *(Condicional: con el lienzo actual, sin Loops anidados, la profundidad escribible es menor. El número 5 queda como el techo del esqueleto, no del lienzo.)*
 11. Ningún bloque decorativo: cada paso produce un dato o hace una acción.
 12. Todo dato que el pedido fija (planilla, canal, umbral, formato de número) tiene un bloque que lo produce o un valor explícito en el esqueleto.
 
@@ -96,6 +106,8 @@ Contesta con una de tres: "Sí, dale" / "Cambiá algo" / "Armalo directo".
 ```
 
 Lo que este esqueleto cumple y el de hoy no: un solo Loop por pedido, la rama que corta adentro de ese Loop, y el trabajo de cada rama (mail, Slack, planilla) adentro del mismo Loop.
+
+**Ojo: hoy no se puede escribir.** Con el lienzo actual ese Loop de pedidos necesitaría cinco o seis pasos adentro (el tope es tres) y dos ramas por días (una Condition no tiene dos salidas). El esqueleto queda como la forma que el pedido pide, y se podrá escribir cuando el Loop y la Condition se amplíen.
 
 ## 6. Ejemplo corto: pedido simple
 
