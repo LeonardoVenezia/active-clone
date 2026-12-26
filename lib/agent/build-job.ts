@@ -37,6 +37,8 @@ export type BuildJobState = {
   errors: string[];
   rounds: BuildRoundLog[];
   timedOut: boolean;
+  /** Una pasada se cortó por su propio tope, no por el techo del trabajo. */
+  stepCapped: boolean;
   interrupted: boolean;
   closeReason: string;
   connect: unknown | null;
@@ -82,6 +84,7 @@ export const EMPTY_STATE: BuildJobState = {
   errors: [],
   rounds: [],
   timedOut: false,
+  stepCapped: false,
   interrupted: false,
   closeReason: "no-build",
   connect: null,
