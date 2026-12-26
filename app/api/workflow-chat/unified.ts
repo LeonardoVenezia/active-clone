@@ -252,7 +252,7 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
         const s = trace.summary();
         if (!usedRoute && !s.used) {
           const f = trace.entries[trace.entries.length - 1];
-          const msg = i.selection.strict ? `El modelo elegido (${f?.route}/${f?.model}) no respondió${f?.status ? ` (${f.status})` : ""}. No se usó ningún otro modelo. Tu mensaje quedó guardado; probá de nuevo.` : "The free AI model didn't answer (it may be busy). Your message was kept; send it again in a moment.";
+          const msg = i.selection.strict ? `El modelo elegido (${f?.route}/${f?.model}) no respondió${f?.status ? ` (${f.status})` : ""}. No se usó ningún otro modelo. Tu mensaje quedó guardado; probá de nuevo.` : "The AI model didn't answer (it may be busy). Your message was kept; send it again in a moment.";
           writer.write({ type: "data-chat-error", data: { error: msg } }); return;
         }
         if (!reply.trim()) emit(touched ? (interrupted || validationLeft.length || timedOut ? "Dejé una parte del flujo en el lienzo pero quedó incompleta: no pude terminar de armarlo ni de revisarlo. Podés deshacerlo desde el chat o decime cómo seguimos." : "Dejé el flujo en el lienzo. Pasó las revisiones estructurales, pero todavía no confirmé que haga todo lo pedido: revisalo conmigo.") : out.connect ? "Para seguir, conectá esta cuenta con la tarjeta de abajo." : out.undo ? "Deshago el último cambio." : out.templateImport ? "Importo la plantilla." : out.form ? out.form.title : "Listo.");

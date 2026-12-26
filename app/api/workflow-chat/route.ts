@@ -188,7 +188,7 @@ export async function POST(r: Request) {
               if (!reply) console.error("[workflow-chat] empty reply from", route.name, route.model);
             } catch (e) { console.error("[workflow-chat] model failed", route.name, route.model, (e as { status?: number })?.status); }
           }
-          if (!reply) { writer.write({ type: "data-chat-error", data: { error: "The free AI model didn't answer (it may be busy). Your message was kept; send it again in a moment." } }); return; }
+          if (!reply) { writer.write({ type: "data-chat-error", data: { error: "The AI model didn't answer (it may be busy). Your message was kept; send it again in a moment." } }); return; }
           if (!started) { writer.write({ type: "text-start", id: textId }); started = true; }
     if (/\[\[BUILD:\s*one plain sentence|Composio toolkit slug in lowercase|one extra final line/i.test(reply)) reply = "I got confused there. Could you say that again in one sentence?";
     reply = reply.replace(/<\|[^|>]{1,40}\|>(\s*\[\s*\])?/g, "").trim();
