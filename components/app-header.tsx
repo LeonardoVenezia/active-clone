@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 
 const NAV_ITEMS: { href: string; label: string; isActive: (p: string) => boolean }[] = [
   { href: "/", label: "Empresas", isActive: (p) => p === "/" || p.startsWith("/companies/") },
+  { href: "/projects", label: "Proyectos", isActive: (p) => p.startsWith("/projects") },
   { href: "/workflows", label: "Todos los workflows", isActive: (p) => p === "/workflows" },
   { href: "/history", label: "History", isActive: (p) => p.startsWith("/history") },
   { href: "/connections", label: "Connections", isActive: (p) => p.startsWith("/connections") },

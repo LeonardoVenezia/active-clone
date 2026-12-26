@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -327,6 +328,7 @@ type AuthHandlersOptions = {
 };
 
 const useAuthHandlers = (options: AuthHandlersOptions): UseAuthHandlers => {
+  const router = useRouter();
   const {
     mode,
     setMode,
@@ -404,6 +406,10 @@ const useAuthHandlers = (options: AuthHandlersOptions): UseAuthHandlers => {
         mode === "signup" ? await handleSignUp() : await handleSignIn();
       if (success) {
         setOpen(false);
+        // La home es un componente de servidor: decide landing o proyectos
+        // segun la sesion. Sin este refresh, quien se registra desde la landing
+        // se queda viendo la landing hasta navegar.
+        router.refresh();
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo autenticar");
