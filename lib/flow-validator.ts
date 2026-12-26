@@ -770,7 +770,7 @@ function mentionsOnlyToRemove(text: string, re: RegExp): boolean {
   return seen;
 }
 
-export function requestCoverageError(promptText: string, nodes: FlowNode[]): string | null {
+export function requestCoverageError(promptText: string, nodes: FlowNode[], currentRequest?: string): string | null {
   const missing: string[] = [];
   const stepLines = extractRequestSteps(promptText);
   const haystacks = nodes.map(nodeHaystack);
@@ -778,6 +778,9 @@ export function requestCoverageError(promptText: string, nodes: FlowNode[]): str
   // up as at least one node; the model otherwise drops it silently (e.g. a
   // manual trigger "simulating" Tiendanube with no Tiendanube step at all).
   for (const [stepRe, nodeRe, name] of APP_MENTIONS) {
+    // What the user asked for in THIS turn wins over a plan that still carries the app: "sacá el paso de Google Sheets" removes it
+    // even if the model wrote it again in the plan.
+    if (currentRequest && stepRe.test(currentRequest) && mentionsOnlyToRemove(currentRequest, stepRe)) continue;
     const hit = stepLines.find((l) => stepRe.test(l) && !mentionsOnlyToRemove(l, stepRe)) ?? (stepRe.test(promptText) && !mentionsOnlyToRemove(promptText, stepRe) ? promptText : undefined);
     if (hit === undefined) continue;
     if (!haystacks.some((h) => nodeRe.test(h))) {

@@ -10,5 +10,8 @@ res.push(["un plan que elimina Slack no lo reclama", requestCoverageError("Se el
 res.push(["en vez de Slack no lo reclama", requestCoverageError("En vez de Slack, mandar un mail por Gmail.", [node("Mail", "gmail")]) === null]);
 res.push(["eliminar WhatsApp no lo reclama, Slack si", requestCoverageError("Elimina el paso de WhatsApp y avisa por Slack.", [node("Aviso", "slack/send-message")]) === null]);
 res.push(["sin Slack no lo reclama", requestCoverageError("Un mail al cliente, sin Slack.", [node("Mail", "gmail")]) === null]);
+const live = [node("Venta", "tiendanube/order-paid"), node("Aviso", "whatsapp/send-message")];
+res.push(["pedido de sacar la app gana sobre un plan viejo", requestCoverageError("Plan: venta en Tiendanube, avisar por WhatsApp. Anotar en Google Sheets.", live, "Sacar el paso de Google Sheets del flujo") === null]);
+res.push(["pedido de agregar la app la sigue reclamando", !!requestCoverageError("Plan: venta en Tiendanube, avisar por WhatsApp. Anotar en Google Sheets.", live, "sumale una fila en Google Sheets")]);
 for (const [n, ok] of res) console.log(ok ? "PASS" : "FAIL", n);
 console.log(res.every(x => x[1]) ? "ALL PASS" : "SOME FAIL");

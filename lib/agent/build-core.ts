@@ -361,7 +361,7 @@ export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map
       const errs = validateFlow(shadow.nodes, shadow.edges, getActionOutputFields(), getValidActionTypes(), { validTriggerTypes: getValidTriggerTypes(), composioCatalog: composioCatalogMap, actionItemFields: getActionOutputItemFields(), userPrompt });
       const coverage = planCoverageError(userIntentText(userPrompt), shadow.nodes);
       if (coverage) errs.push(coverage);
-      const appCoverage = requestCoverageError(userIntentText(userPrompt), shadow.nodes);
+      const appCoverage = requestCoverageError(userIntentText(userPrompt), shadow.nodes, ctx.currentRequest);
       if (appCoverage) errs.push(appCoverage);
       const channel = channelConsistencyError(userIntentText(userPrompt), shadow.nodes);
       if (channel) errs.push(channel);
