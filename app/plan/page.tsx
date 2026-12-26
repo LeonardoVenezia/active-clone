@@ -8,6 +8,10 @@ import { AuthDialog } from "@/components/auth/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSession } from "@/lib/auth-client";
+import {
+  openPaddleCheckout,
+  paddleClientConfigured,
+} from "@/lib/paddle-js-client";
 
 type Limits = {
   maxActiveWorkflows: number | null;
@@ -387,6 +391,21 @@ export default function PlanPage() {
   }, [organizationId]);
 
   useEffect(() => {
+    const ptxn = new URLSearchParams(window.location.search).get("_ptxn");
+    if (ptxn && paddleClientConfigured()) {
+      openPaddleCheckout(ptxn, () => {
+        toast.success("Pago confirmado. Actualizando el plan...");
+        setTimeout(() => window.location.assign("/plan"), 2500);
+      }).catch((openError: Error) => {
+        console.error(
+          "[Plan] no se pudo abrir el checkout:",
+          openError.message
+        );
+      });
+    }
+  }, []);
+
+  useEffect(() => {
     document.title = "Plan y facturación | Active-clone";
     if (signedIn) {
       load().catch((loadError: Error) => {
@@ -408,13 +427,31 @@ export default function PlanPage() {
     return json;
   }
 
+  function afterPaid() {
+    toast.success("Pago confirmado. Actualizando el plan...");
+    setTimeout(() => {
+      load().catch((loadError: Error) => {
+        console.error("[Plan] no se pudo recargar:", loadError.message);
+      });
+    }, 2500);
+  }
+
   function pay(planCode: string) {
     if (!organizationId) {
       return;
     }
     setBusy(true);
     post("/api/billing/checkout", { organizationId, planCode, interval })
-      .then((json) => {
+      .then(async (json) => {
+        if (json.transactionId && paddleClientConfigured()) {
+          const opened = await openPaddleCheckout(
+            json.transactionId,
+            afterPaid
+          );
+          if (opened) {
+            return;
+          }
+        }
         if (json.checkoutUrl) {
           window.location.href = json.checkoutUrl;
         }
