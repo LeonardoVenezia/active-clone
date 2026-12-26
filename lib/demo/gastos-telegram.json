@@ -152,7 +152,7 @@
         "status": "idle",
         "config": {
           "actionType": "Fórmula",
-          "expression": "($m := mes; $l := lista[value.mes = $m]; $n := $count($l); $n = 0 ? \"Todavía no anotaste gastos este mes. Mandame algo como «gasté 12 lucas en el super».\" : \"Este mes gastaste $\" & $string($sum($l.value.monto)) & \" en \" & $string($n) & \" gastos.\")",
+          "expression": "($m := mes; $l := lista[value.mes = $m]; $n := $count($l); $n = 0 ? \"Todavía no anotaste gastos este mes. Mandame algo como «gasté 12 lucas en el super».\" : \"Este mes gastaste $\" & $string($sum($l.value.monto)) & ($n = 1 ? \" en 1 gasto.\" : \" en \" & $string($n) & \" gastos.\"))",
           "input": "{\"lista\": {{@listar-gastos:Listar los gastos.records}}, \"mes\": \"{{@ia:Entender el mensaje.object.mes}}\"}"
         }
       }
