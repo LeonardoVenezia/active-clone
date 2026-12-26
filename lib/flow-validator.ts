@@ -793,6 +793,62 @@ export function requestCoverageError(promptText: string, nodes: FlowNode[], curr
 }
 
 /**
+ * Action coverage: a request can name one CONCRETE action, not only an app. C-02 asked for "el detalle del envio
+ * en Zipnova" and shipped without zipnova/get-shipment while every check looked at apps. Only phrases that a
+ * single action of the named app satisfies are listed: naming just the app ("avisar por Slack") stays the app
+ * check's job, because guessing which of an app's actions the user meant is how false warnings start.
+ */
+const ACTION_INTENTS: Array<{ phrase: RegExp; app: RegExp; action: RegExp; name: string }> = [
+  // "el detalle del envío" is the shipment detail, not the list: list-shipments alone leaves the per-shipment fields (status,
+  // tracking) unavailable, which is exactly what C-02 was missing.
+  { phrase: /detalle\s+(?:del?\s+|de la\s+)?(?:env[ií]o|shipment)/i, app: /zipnova/i, action: /^zipnova\/get-shipment$/i, name: "el detalle del envío (zipnova/get-shipment)" },
+  { phrase: /estado\s+(?:del?\s+)?env[ií]o/i, app: /mercado\s*env[ií]os|mercado\s*libre|mercadolibre/i, action: /^mercadolibre\/get-shipment$/i, name: "el estado del envío (mercadolibre/get-shipment)" },
+];
+
+function usedActionTypes(nodes: FlowNode[]): Set<string> {
+  const used = new Set<string>();
+  for (const n of nodes) {
+    const t = actionTypeOf(n);
+    if (t) used.add(t);
+    // Loop inner steps are real actions too: C-02's zipnova/get-shipment lives inside the Loop.
+    const steps = Array.isArray(n.data?.config?.steps) ? (n.data?.config?.steps as Array<Record<string, unknown>>) : [];
+    for (const st of steps) { const a = st?.actionType; if (typeof a === "string" && a) used.add(a); }
+  }
+  return used;
+}
+
+export function requestActionCoverageError(promptText: string, nodes: FlowNode[], validActions?: Set<string>): string | null {
+  const used = usedActionTypes(nodes);
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const usedNorm = [...used].map(norm);
+  const removalBefore = (i: number) => REMOVAL_TAIL.test(promptText.slice(Math.max(0, i - 60), i));
+  const missing: string[] = [];
+
+  // 1) The request writes the action itself ("zipnova/get-shipment"). Only real action ids count, so an app/slug
+  //    the catalog does not have never turns into a warning.
+  for (const m of promptText.matchAll(/\b([a-z][a-z0-9-]{1,30})\/([a-z][a-z0-9-]{1,40})\b/g)) {
+    const slug = `${m[1]}/${m[2]}`;
+    if (validActions && !validActions.has(slug)) continue;
+    if (removalBefore(m.index ?? 0)) continue;
+    const n = norm(slug);
+    if (used.has(slug) || usedNorm.some((u) => u === n || u.endsWith(n) || n.endsWith(u))) continue;
+    missing.push(slug);
+  }
+
+  // 2) A phrase that only one action of a named app satisfies.
+  for (const it of ACTION_INTENTS) {
+    const at = promptText.search(it.phrase);
+    if (at < 0 || !it.app.test(promptText) || removalBefore(at)) continue;
+    if ([...used].some((a) => it.action.test(a))) continue;
+    missing.push(it.name);
+  }
+
+  if (!missing.length) return null;
+  const uniq = [...new Set(missing)];
+  return `consistencia: el pedido nombra ${uniq.join(", ")} y ningún paso del lienzo lo hace; agregá esa acción (con el plugin o la acción de Composio que corresponda) y cableala en el lugar que corresponde, o decile al usuario por qué no va`;
+}
+
+/**
  * Channel consistency: when the conversation starts on a messaging-capable app
  * (the trigger's plugin has its own send action), a reply to that conversation
  * must use the SAME app's send action unless the request explicitly names the
