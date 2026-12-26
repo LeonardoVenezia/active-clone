@@ -4,6 +4,7 @@
  * misma cosa que se ve en la página pública se puede importar.
  */
 import gastosTelegram from "@/lib/demo/gastos-telegram.json";
+import listaCompras from "@/lib/demo/lista-compras-telegram.json";
 
 import { contarPasos, exportarPlantilla, type Plantilla } from "./formato";
 
@@ -34,7 +35,32 @@ const GASTOS = exportarPlantilla(
   }
 );
 
-export const CATALOGO: Plantilla[] = [GASTOS];
+const COMPRAS = exportarPlantilla(
+  {
+    nombre: "Lista de compras por Telegram",
+    descripcion:
+      "Bot de Telegram que anota lo que falta comprar, saca lo que ya compraste y te contesta la lista cuando la pedís. Cada producto es una fila: si lo agregás dos veces, se actualiza la cantidad.",
+    nodos: listaCompras.nodes,
+    edges: listaCompras.edges,
+  },
+  {
+    id: "lista-de-compras",
+    categoria: "Compras",
+    requisitos: [
+      "Telegram: el token del bot (se carga como conexión, el webhook se registra solo).",
+      "DeepSeek: la clave del proveedor configurada en el proyecto, para entender el mensaje.",
+      "Una empresa en la app: la lista se guarda en una colección propia del proyecto.",
+    ],
+    queHace: [
+      "Agrega productos escribiéndole al bot: «agregá leche», «dos panes», «detergente líquido».",
+      "Saca lo que ya compraste: «ya compré el pan», «sacá la leche».",
+      "Contesta la lista completa cuando la pedís: «qué tengo que comprar».",
+      "El mismo producto no se duplica: si lo agregás otra vez, actualiza la cantidad.",
+    ],
+  }
+);
+
+export const CATALOGO: Plantilla[] = [GASTOS, COMPRAS];
 
 export function getPlantilla(id: string): Plantilla | undefined {
   return CATALOGO.find((p) => p.id === id);

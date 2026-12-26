@@ -1,0 +1,439 @@
+{
+  "name": "lista-compras-telegram",
+  "title": "Lista de compras por Telegram",
+  "notes": [
+    "Caso de demo: la persona agrega, saca y consulta productos de una lista escribiéndole al bot.",
+    "El disparador y los pasos de envío necesitan la conexión de Telegram (el webhook se registra al guardar la conexión).",
+    "La clave del producto es un slug que devuelve la IA ('leche', 'detergente-liquido'): agregar dos veces el mismo producto actualiza la cantidad en la misma fila.",
+    "Sacar un producto no borra la fila (Datos no borra): la marca con 'borrado': true y las respuestas la excluyen.",
+    "Cada rama sale del disparador con su propio nodo Condición: el motor sólo sigue la rama cuando la condición da verdadero."
+  ],
+  "records": [],
+  "nodes": [
+    {
+      "id": "trigger-1",
+      "type": "trigger",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "type": "trigger",
+        "label": "Mensaje de Telegram",
+        "status": "idle",
+        "config": {
+          "triggerType": "Integration",
+          "integrationTrigger": "telegram/incoming-message",
+          "integrationId": ""
+        }
+      }
+    },
+    {
+      "id": "fecha-local",
+      "type": "action",
+      "position": {
+        "x": 0,
+        "y": 180
+      },
+      "data": {
+        "type": "action",
+        "label": "Ubicar el mensaje",
+        "status": "idle",
+        "config": {
+          "actionType": "Fórmula",
+          "expression": "($ms := $toMillis(receivedAt) - 10800000;\n {\"fecha\": $fromMillis($ms, \"[Y0001]-[M01]-[D01]\"), \"texto\": $fromMillis($ms, \"[D01]/[M01]/[Y0001] [H01]:[m01]\")})",
+          "input": "{\"receivedAt\": \"{{@trigger-1:Mensaje de Telegram.receivedAt}}\"}"
+        }
+      }
+    },
+    {
+      "id": "ia",
+      "type": "action",
+      "position": {
+        "x": 0,
+        "y": 360
+      },
+      "data": {
+        "type": "action",
+        "label": "Entender el mensaje",
+        "status": "idle",
+        "config": {
+          "actionType": "ai-gateway/generate-text",
+          "aiProvider": "deepseek",
+          "aiModel": "deepseek-v4.1-flash-fast",
+          "aiFormat": "object",
+          "aiSchema": "[{\"name\":\"intencion\",\"type\":\"string\"},{\"name\":\"item\",\"type\":\"string\"},{\"name\":\"clave\",\"type\":\"string\"},{\"name\":\"cantidad\",\"type\":\"number\"},{\"name\":\"detalle\",\"type\":\"string\"}]",
+          "aiPrompt": "Sos el asistente de compras de una persona. Fecha del mensaje: {{@fecha-local:Ubicar el mensaje.result.texto}}.\nMensaje: \"{{@trigger-1:Mensaje de Telegram.text}}\"\n\nDevolvé:\n- intencion: \"agregar\" si suma algo a la lista; \"quitar\" si dice que ya lo compró, que lo saque o que no hace falta; \"consultar\" si pregunta qué falta o qué hay en la lista; \"otro\" para cualquier otra cosa.\n- item: el producto en singular y en minúsculas (\"leche\", \"pan\", \"detergente\"). Si no aplica, \"\".\n- clave: el mismo producto como clave corta, sin acentos ni espacios, con guiones (\"leche\", \"pan\", \"detergente-liquido\"). Si no aplica, \"\".\n- cantidad: cuántas unidades pide; si no dice, 1.\n- detalle: lo que pidió, en pocas palabras."
+        }
+      }
+    },
+    {
+      "id": "cond-agregar",
+      "type": "action",
+      "position": {
+        "x": -420,
+        "y": 540
+      },
+      "data": {
+        "type": "action",
+        "label": "¿Agrega algo?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@ia:Entender el mensaje.object.intencion}} === 'agregar'"
+        }
+      }
+    },
+    {
+      "id": "guardar-item",
+      "type": "action",
+      "position": {
+        "x": -420,
+        "y": 720
+      },
+      "data": {
+        "type": "action",
+        "label": "Anotar el producto",
+        "status": "idle",
+        "config": {
+          "actionType": "Datos",
+          "operation": "save",
+          "collection": "compras",
+          "key": "item-{{@ia:Entender el mensaje.object.clave}}",
+          "value": "{\"item\": \"{{@ia:Entender el mensaje.object.item}}\", \"cantidad\": {{@ia:Entender el mensaje.object.cantidad}}, \"creado_en\": \"{{@trigger-1:Mensaje de Telegram.receivedAt}}\"}"
+        }
+      }
+    },
+    {
+      "id": "listar-agregar",
+      "type": "action",
+      "position": {
+        "x": -420,
+        "y": 900
+      },
+      "data": {
+        "type": "action",
+        "label": "Listar la lista",
+        "status": "idle",
+        "config": {
+          "actionType": "Datos",
+          "operation": "list",
+          "collection": "compras",
+          "limit": "200"
+        }
+      }
+    },
+    {
+      "id": "armar-agregar",
+      "type": "action",
+      "position": {
+        "x": -420,
+        "y": 1080
+      },
+      "data": {
+        "type": "action",
+        "label": "Armar la respuesta",
+        "status": "idle",
+        "config": {
+          "actionType": "Fórmula",
+          "expression": "($v := $filter(lista, function($r){ $not($r.value.borrado = true) });\n $items := $map($v, function($r){ $r.value.item & ($r.value.cantidad > 1 ? \" (\" & $string($r.value.cantidad) & \")\" : \"\") });\n $count($v) = 0 ? \"La lista está vacía.\" : \"En la lista: \" & $join($items, \", \") & \".\")",
+          "input": "{\"lista\": {{@listar-agregar:Listar la lista.records}}}"
+        }
+      }
+    },
+    {
+      "id": "responder-agregar",
+      "type": "action",
+      "position": {
+        "x": -420,
+        "y": 1260
+      },
+      "data": {
+        "type": "action",
+        "label": "Responder el producto",
+        "status": "idle",
+        "config": {
+          "actionType": "telegram/send-message",
+          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
+          "text": "Anotado: {{@ia:Entender el mensaje.object.item}}. {{@armar-agregar:Armar la respuesta.result}}"
+        }
+      }
+    },
+    {
+      "id": "cond-quitar",
+      "type": "action",
+      "position": {
+        "x": -80,
+        "y": 540
+      },
+      "data": {
+        "type": "action",
+        "label": "¿Ya lo compró?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@ia:Entender el mensaje.object.intencion}} === 'quitar'"
+        }
+      }
+    },
+    {
+      "id": "guardar-quitado",
+      "type": "action",
+      "position": {
+        "x": -80,
+        "y": 720
+      },
+      "data": {
+        "type": "action",
+        "label": "Sacar el producto",
+        "status": "idle",
+        "config": {
+          "actionType": "Datos",
+          "operation": "save",
+          "collection": "compras",
+          "key": "item-{{@ia:Entender el mensaje.object.clave}}",
+          "value": "{\"item\": \"{{@ia:Entender el mensaje.object.item}}\", \"borrado\": true, \"creado_en\": \"{{@trigger-1:Mensaje de Telegram.receivedAt}}\"}"
+        }
+      }
+    },
+    {
+      "id": "responder-quitar",
+      "type": "action",
+      "position": {
+        "x": -80,
+        "y": 900
+      },
+      "data": {
+        "type": "action",
+        "label": "Responder el quitado",
+        "status": "idle",
+        "config": {
+          "actionType": "telegram/send-message",
+          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
+          "text": "Listo, saqué {{@ia:Entender el mensaje.object.item}} de la lista."
+        }
+      }
+    },
+    {
+      "id": "cond-consultar",
+      "type": "action",
+      "position": {
+        "x": 260,
+        "y": 540
+      },
+      "data": {
+        "type": "action",
+        "label": "¿Pregunta qué falta?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@ia:Entender el mensaje.object.intencion}} === 'consultar'"
+        }
+      }
+    },
+    {
+      "id": "listar-consulta",
+      "type": "action",
+      "position": {
+        "x": 260,
+        "y": 720
+      },
+      "data": {
+        "type": "action",
+        "label": "Listar la lista",
+        "status": "idle",
+        "config": {
+          "actionType": "Datos",
+          "operation": "list",
+          "collection": "compras",
+          "limit": "200"
+        }
+      }
+    },
+    {
+      "id": "armar-consulta",
+      "type": "action",
+      "position": {
+        "x": 260,
+        "y": 900
+      },
+      "data": {
+        "type": "action",
+        "label": "Armar la respuesta",
+        "status": "idle",
+        "config": {
+          "actionType": "Fórmula",
+          "expression": "($v := $filter(lista, function($r){ $not($r.value.borrado = true) });\n $items := $map($v, function($r){ $r.value.item & ($r.value.cantidad > 1 ? \" (\" & $string($r.value.cantidad) & \")\" : \"\") });\n $count($v) = 0 ? \"La lista está vacía.\" : \"En la lista: \" & $join($items, \", \") & \".\")",
+          "input": "{\"lista\": {{@listar-consulta:Listar la lista.records}}}"
+        }
+      }
+    },
+    {
+      "id": "responder-consulta",
+      "type": "action",
+      "position": {
+        "x": 260,
+        "y": 1080
+      },
+      "data": {
+        "type": "action",
+        "label": "Responder la lista",
+        "status": "idle",
+        "config": {
+          "actionType": "telegram/send-message",
+          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
+          "text": "{{@armar-consulta:Armar la respuesta.result}}"
+        }
+      }
+    },
+    {
+      "id": "cond-otro",
+      "type": "action",
+      "position": {
+        "x": 620,
+        "y": 540
+      },
+      "data": {
+        "type": "action",
+        "label": "¿Es otra cosa?",
+        "status": "idle",
+        "config": {
+          "actionType": "Condition",
+          "condition": "{{@ia:Entender el mensaje.object.intencion}} === 'otro'"
+        }
+      }
+    },
+    {
+      "id": "respuesta-otro",
+      "type": "action",
+      "position": {
+        "x": 620,
+        "y": 720
+      },
+      "data": {
+        "type": "action",
+        "label": "Pedir algo",
+        "status": "idle",
+        "config": {
+          "actionType": "telegram/send-message",
+          "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
+          "text": "Decime qué agregar («agregá leche»), qué sacar («ya compré el pan») o preguntame qué falta («qué tengo que comprar»)."
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "source": "trigger-1",
+      "target": "fecha-local",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-2",
+      "source": "fecha-local",
+      "target": "ia",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-3",
+      "source": "ia",
+      "target": "cond-agregar",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-4",
+      "source": "ia",
+      "target": "cond-quitar",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-5",
+      "source": "ia",
+      "target": "cond-consultar",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-6",
+      "source": "ia",
+      "target": "cond-otro",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-7",
+      "source": "cond-agregar",
+      "target": "guardar-item",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-8",
+      "source": "guardar-item",
+      "target": "listar-agregar",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-9",
+      "source": "listar-agregar",
+      "target": "armar-agregar",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-10",
+      "source": "armar-agregar",
+      "target": "responder-agregar",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-11",
+      "source": "cond-quitar",
+      "target": "guardar-quitado",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-12",
+      "source": "guardar-quitado",
+      "target": "responder-quitar",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-13",
+      "source": "cond-consultar",
+      "target": "listar-consulta",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-14",
+      "source": "listar-consulta",
+      "target": "armar-consulta",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-15",
+      "source": "armar-consulta",
+      "target": "responder-consulta",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "edge-16",
+      "source": "cond-otro",
+      "target": "respuesta-otro",
+      "sourceHandle": null,
+      "targetHandle": null
+    }
+  ]
+}
