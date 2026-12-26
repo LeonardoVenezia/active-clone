@@ -802,6 +802,20 @@ const MESSAGING_SEND: Record<string, { action: string; aliases: string[]; name: 
   slack: { action: "slack/send-message", aliases: ["slack"], name: "Slack" },
 };
 
+/**
+ * Extending a flow must not quietly trade an event trigger for a periodic one: "lo mismo pero para Mercado Libre" keeps the
+ * "cuando entra la venta" guarantee. Flags a canvas that went from an event trigger to Schedule/Manual without the user asking.
+ */
+export function triggerDowngradeError(previousTriggers: string[] | undefined, nodes: FlowNode[], currentRequest: string): string | null {
+  if (!previousTriggers?.length) return null;
+  const isEvent = (t: string) => !!t && !/^(?:schedule|webhook|manual)$/i.test(t) && /[-/]/.test(t);
+  if (!previousTriggers.some(isEvent)) return null;
+  const current = nodes.filter((n) => (n.data as { type?: string })?.type === "trigger").map((n) => { const c = (n.data?.config ?? {}) as { actionType?: string; triggerType?: string }; return String(c.actionType ?? c.triggerType ?? ""); });
+  if (current.some(isEvent)) return null;
+  if (/cada\s+(?:\d+|hora|dia|d[ií]a|semana|mes)|todos los (?:d[ií]as|lunes|martes|miercoles|mi[eé]rcoles|jueves|viernes)|programad|peri[oó]dic|schedule/i.test(currentRequest)) return null;
+  return `consistencia: el flujo arrancaba con un disparador por evento (${previousTriggers.join(", ")}) y ahora solo revisa cada cierto tiempo; si la fuente nueva tiene un trigger por evento, agregalo en vez de degradar el disparador, y si no lo tiene decíselo al usuario antes de cambiarlo`;
+}
+
 /** An explicit "si ... entonces ... / si no ..." in the request needs a Condition node on the canvas. */
 export function conditionalBranchError(promptText: string, nodes: FlowNode[]): string | null {
   const pair = /si\b[^;]{3,140}(?:y si no|si no[,\s]|de lo contrario|en caso contrario)/i.test(promptText);

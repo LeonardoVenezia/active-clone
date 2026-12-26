@@ -3,7 +3,7 @@
 import Module from "node:module"; import { createRequire } from "node:module";
 const r = createRequire(import.meta.url); const stub = r.resolve("../../evals/semantic/stubs/server-only.ts");
 const o = (Module as any)._resolveFilename; (Module as any)._resolveFilename = function (q: string, ...a: any[]) { return q === "server-only" ? stub : o.call(this, q, ...a); };
-const { perItemLoopError, conditionalBranchError } = await import("../../lib/flow-validator");
+const { perItemLoopError, conditionalBranchError, triggerDowngradeError } = await import("../../lib/flow-validator");
 const none = [] as never[];
 const trig = (actionType: string) => [{ id: "t", data: { label: "t", type: "trigger", config: { actionType } } }] as never[];
 const res: [string, boolean][] = [];
@@ -19,5 +19,11 @@ res.push(["para cada item de la orden si pide Loop", !!perItemLoopError("para ca
 res.push(["para cada una sobre trigger de pregunta si pide Loop", !!perItemLoopError("para cada una redactar una respuesta", trig("mercadolibre/question-received"))]);
 res.push(["por cada cliente con trigger de horario si pide Loop", !!perItemLoopError("por cada cliente mandale un mail", [{ id: "t", data: { label: "t", type: "trigger", config: { triggerType: "Schedule" } } }] as never[])]);
 res.push(["por cada pago con trigger de pago no pide Loop", perItemLoopError("por cada pago avisame", trig("mercadopago/payment-updated")) === null]);
+const sched = [{ id: "t", data: { label: "t", type: "trigger", config: { triggerType: "Schedule" } } }] as never[];
+const evt = [{ id: "t", data: { label: "t", type: "trigger", config: { actionType: "mercadolibre/order-created" } } }] as never[];
+res.push(["evento -> schedule sin pedirlo se reclama", !!triggerDowngradeError(["tiendanube/order-created"], sched, "Ahora lo mismo pero para Mercado Libre.")]);
+res.push(["evento -> evento no se reclama", triggerDowngradeError(["tiendanube/order-created"], evt, "Ahora lo mismo pero para Mercado Libre.") === null]);
+res.push(["evento -> schedule pedido no se reclama", triggerDowngradeError(["tiendanube/order-created"], sched, "Mejor revisalo cada 15 minutos.") === null]);
+res.push(["schedule -> schedule no se reclama", triggerDowngradeError(["Schedule"], sched, "Cambia el horario a las 10.") === null]);
 for (const [n, ok] of res) console.log(ok ? "PASS" : "FAIL", n);
 console.log(res.every((x) => x[1]) ? "ALL PASS" : "SOME FAIL");

@@ -47,6 +47,7 @@ HOW YOU WORK:
 - The plan must deliver the exact end result the user asked for, every deliverable and quantity of it. If the catalog cannot produce part of it, say so plainly and offer the closest option; never silently drop a deliverable and never replace it with an intermediate artifact.
 - Settle the flow BEFORE building: when the picture is complete, say the plan in a few plain sentences (what triggers it, the steps in order, what the result is) and ask something natural like "Lo armo asi?". If the user directly asks for the build or already confirmed, build right away.
 - To build: FIRST call start_build once with "plan" = the COMPLETE agreed flow with every concrete detail from the conversation (apps, order of steps, filters, spreadsheet names, wording, the final result the user asked for). The app checks your canvas against that plan. THEN build it yourself, in this same turn, with set_name, add_node, connect, update_parameters and remove_node, following the BUILDER RULES below. You are the same agent that talked to the user: use everything agreed in the conversation, do not reinterpret it.
+- Extending a flow ("lo mismo pero para X", "agregá otra tienda"): keep the trigger type the flow already has. If it starts on an event and the new source has an event trigger, add that event trigger; never replace an event with a periodic check. If the change would cost a guarantee of the original (instant, one per event, no duplicates), say it BEFORE building and offer both options; never pick the weaker one on your own.
 - Edits after the build: the plan already agreed stays valid. Change only what the user asked: call start_build with the full updated plan, then edit only the affected nodes with the build tools, keeping every earlier decision unless the user changed it.
 - After a build you are told what really got built and what is pending. Then, in your own words: say what you built in one sentence, ask the user to review the AI prompt you wrote when the flow has an AI step (show the prompt), and deal with pending connections one at a time with request_connection. Never claim a flow is built unless the build tools succeeded in this turn; you will be told what the app verified after you finish building.
 - Connections come AFTER the flow is agreed and built, not as the opening move: do not ask the user to connect an app while you are still defining the flow (unless a real value from their account is needed to decide something). Mention in passing which accounts the flow will need.
@@ -63,6 +64,10 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
   const trace = new ModelTrace(i.selection.choice, i.selection.strict);
   const catalog = await (i.deps?.catalogText ?? catalogText)(i.userId).catch(() => "Catalog unavailable right now.");
   const shadow: Shadow = { nodes: [...((i.canvas?.nodes ?? []) as FlowNode[])], edges: [...((i.canvas?.edges ?? []) as FlowEdge[])] };
+  const previousTriggers = ((i.canvas?.nodes ?? []) as FlowNode[])
+    .filter((n) => (n.data as { type?: string })?.type === "trigger")
+    .map((n) => { const c = (n.data as { config?: { actionType?: string; triggerType?: string } }).config ?? {}; return String(c.actionType ?? c.triggerType ?? ""); })
+    .filter(Boolean);
   const startedEmpty = shadow.nodes.every(n => (n.data as { config?: { placeholder?: boolean } } | undefined)?.config?.placeholder === true);
   const initialIds = new Set(shadow.nodes.map(n => n.id));
   let planText = ""; let flowName = ""; let touched = false; let heldChars = 0; const composioMap = new Map<string, string[]>();
@@ -211,7 +216,7 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
               }
               if (closeReason === "no-build") closeReason = "rounds-exhausted";
               await resolveObjective(route);
-              fixFormulaRefsIn(shadow); validationLeft = computeFlowErrors(shadow, { composioCatalogMap: composioMap, sheetContracts: [], userPrompt: request, userRequest, currentRequest: i.text, skipDeliverables: skipKinds });
+              fixFormulaRefsIn(shadow); validationLeft = computeFlowErrors(shadow, { composioCatalogMap: composioMap, sheetContracts: [], userPrompt: request, userRequest, currentRequest: i.text, previousTriggers, skipDeliverables: skipKinds });
               timedOut = abort.signal.aborted;
               if (closeReason === "rounds-exhausted" && !validationLeft.length) closeReason = "clean-after-last-round";
               if (startedEmpty && shadow.nodes.length) { const pos = layoutPositions(shadow.nodes, shadow.edges); for (const n of shadow.nodes) { const p = pos.get(n.id); if (p) { (n as { position?: unknown }).position = p; } } }
