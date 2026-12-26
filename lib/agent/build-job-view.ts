@@ -6,6 +6,17 @@ import type { FlowEdge, FlowNode } from "@/lib/flow-validator";
  * probarlas sin levantar la app.
  */
 
+// Regex de intención: a nivel de módulo para no recompilarlas en cada turno.
+const QUESTION_END = /\?\s*$/;
+// Sin \b al final: en "sacá" el acento no es caracter de palabra y el límite no cierra.
+const EDITS_RE =
+  /(agreg[aá]|sum[aá]|a[nñ]ad|sac[aá]|quit[aá]|borr[aá]|cambi[aá]|modific[aá]|renombr[aá]|reemplaz[aá]|mov[eé])/i;
+const FLOW_RE = /\b(flujo|workflow|automatiz\w*|lienzo|canvas|bucle|loop)\b/i;
+const SHAPE_RE =
+  /\b(quiero|necesito|cuando|despu[eé]s|luego|si\s|por cada|todos los)\b/i;
+const STRUCTURAL = /^(grafo|contrato):/;
+const SEMANTIC = /^semántica:/;
+
 export type BuildJobStatus =
   | "queued"
   | "running"
@@ -60,12 +71,15 @@ export function phaseDetail(input: {
       return `Repasando el resultado · ${pasos}`;
     case "saving":
       return `Guardando ${pasos}`;
-    case "finished":
-      return input.status === "canceled"
-        ? "Lo dejé como estaba cuando lo cancelaste"
-        : input.status === "partial"
-          ? "Quedó incompleto: abajo te digo qué falta"
-          : "Listo";
+    case "finished": {
+      if (input.status === "canceled") {
+        return "Lo dejé como estaba cuando lo cancelaste";
+      }
+      if (input.status === "partial") {
+        return "Quedó incompleto: abajo te digo qué falta";
+      }
+      return "Listo";
+    }
     default:
       return pasos;
   }
@@ -114,25 +128,26 @@ export function isBuildTurn(input: {
   recentlyConfirmedPlan: boolean;
 }): boolean {
   const t = input.text.trim();
-  if (!t) return false;
-  if (input.explicitBuildIntent || input.recentlyConfirmedPlan) return true;
-  const isQuestion = t.startsWith("¿") || /\?\s*$/.test(t);
-  if (isQuestion) return false;
-  // Sin \b al final: en "sacá" el acento no es caracter de palabra y el límite no cierra.
-  const EDITS =
-    /(agreg[aá]|sum[aá]|a[nñ]ad|sac[aá]|quit[aá]|borr[aá]|cambi[aá]|modific[aá]|renombr[aá]|reemplaz[aá]|mov[eé])/i;
-  if (input.canvasNodes > 0 && EDITS.test(t)) return true;
+  if (!t) {
+    return false;
+  }
+  if (input.explicitBuildIntent || input.recentlyConfirmedPlan) {
+    return true;
+  }
+  const isQuestion = t.startsWith("¿") || QUESTION_END.test(t);
+  if (isQuestion) {
+    return false;
+  }
+  if (input.canvasNodes > 0 && EDITS_RE.test(t)) {
+    return true;
+  }
   // Un pedido largo que describe un flujo entero: el usuario no dice "armá",
   // cuenta lo que quiere que pase.
-  const FLOW = /\b(flujo|workflow|automatiz\w*|lienzo|canvas|bucle|loop)\b/i;
-  const SHAPE = /\b(quiero|necesito|cuando|despu[eé]s|luego|si\s|por cada|todos los)\b/i;
-  return t.length >= 220 && FLOW.test(t) && SHAPE.test(t);
+  return t.length >= 220 && FLOW_RE.test(t) && SHAPE_RE.test(t);
 }
 
-const STRUCTURAL = /^(grafo|contrato):/;
-
 export function isStructuralError(error: string): boolean {
-  return STRUCTURAL.test(error) || /^semántica:/.test(error);
+  return STRUCTURAL.test(error) || SEMANTIC.test(error);
 }
 
 /**
@@ -153,13 +168,27 @@ export function shouldRunAnotherRound(input: {
   graphChanged: boolean;
   outOfTime: boolean;
 }): { run: boolean; reason: string } {
-  if (input.outOfTime) return { run: false, reason: "sin-tiempo" };
-  if (!input.errorsAfter) return { run: false, reason: "limpio" };
-  if (input.roundsDone >= input.maxRounds) return { run: false, reason: "tope-de-rondas" };
-  if (input.roundsDone === 0) return { run: true, reason: "primera-ronda" };
-  if (input.errorsAfter >= input.errorsBefore) return { run: false, reason: "no-arreglo-nada" };
-  if (!input.graphChanged) return { run: false, reason: "no-cambio-el-lienzo" };
-  if (!input.remaining.some(isStructuralError)) return { run: false, reason: "solo-huecos-de-contenido" };
+  if (input.outOfTime) {
+    return { run: false, reason: "sin-tiempo" };
+  }
+  if (!input.errorsAfter) {
+    return { run: false, reason: "limpio" };
+  }
+  if (input.roundsDone >= input.maxRounds) {
+    return { run: false, reason: "tope-de-rondas" };
+  }
+  if (input.roundsDone === 0) {
+    return { run: true, reason: "primera-ronda" };
+  }
+  if (input.errorsAfter >= input.errorsBefore) {
+    return { run: false, reason: "no-arreglo-nada" };
+  }
+  if (!input.graphChanged) {
+    return { run: false, reason: "no-cambio-el-lienzo" };
+  }
+  if (!input.remaining.some(isStructuralError)) {
+    return { run: false, reason: "solo-huecos-de-contenido" };
+  }
   return { run: true, reason: "quedan-errores-de-estructura" };
 }
 
