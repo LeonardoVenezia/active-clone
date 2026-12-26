@@ -1,3 +1,4 @@
+import type { Skeleton } from "@/lib/agent/skeleton";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
@@ -41,6 +42,10 @@ export type BuildJobState = {
   stepCapped: boolean;
   interrupted: boolean;
   closeReason: string;
+  /** La forma del flujo en palabras, antes de llenarlo. */
+  outline?: string;
+  /** La forma verificada, para llenarla después. */
+  skeleton?: Skeleton;
   /** Colapso determinista de Loops hermanos, si se aplicó. */
   collapsed?: { removed: string[]; into: string; movedSteps: number } | null;
   /** Por qué no se aplicó el colapso (o por qué se descartó). */
