@@ -84,12 +84,16 @@ const SETUPS: Record<string, IntegrationSetup> = {
   },
 };
 
-export function prepareIntegrationConfig(
+/** Devuelve el mismo tipo de config que recibe: sólo agrega valores generados. */
+export function prepareIntegrationConfig<T extends Record<string, unknown>>(
   type: string,
-  config: Record<string, unknown>
-): Record<string, unknown> {
+  config: T
+): T {
   const setup = SETUPS[type];
-  return setup?.prepareConfig ? setup.prepareConfig(config) : config;
+  if (!setup?.prepareConfig) {
+    return config;
+  }
+  return setup.prepareConfig(config) as T;
 }
 
 export async function runIntegrationSetup(
