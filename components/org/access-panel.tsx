@@ -18,8 +18,15 @@ type Persona = {
   proyectos: string[];
 };
 
-const rolLabel = (rol: string) =>
-  rol === "owner" ? "dueño" : rol === "admin" ? "admin" : "worker";
+function rolLabel(rol: string): string {
+  if (rol === "owner") {
+    return "dueño";
+  }
+  if (rol === "admin") {
+    return "admin";
+  }
+  return "worker";
+}
 
 export function AccessPanel({
   organizationId,
@@ -56,7 +63,9 @@ export function AccessPanel({
   }, [organizationId]);
 
   useEffect(() => {
-    void cargar();
+    cargar().catch(() => {
+      // El error ya se muestra en pantalla; acá sólo se evita el unhandled.
+    });
   }, [cargar]);
 
   const alternar = async (
@@ -107,7 +116,7 @@ export function AccessPanel({
           persona. El dueño y los admin entran a todos.
         </p>
       </div>
-      {cargando ? <p role="status">Cargando accesos…</p> : null}
+      {cargando ? <output className="block">Cargando accesos…</output> : null}
       {error ? <p role="alert">{error}</p> : null}
       {!(cargando || error) && proyectos.length <= 1 ? (
         <p className="text-muted-foreground text-sm">

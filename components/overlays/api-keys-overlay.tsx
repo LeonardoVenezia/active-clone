@@ -74,7 +74,9 @@ function CreateApiKeyOverlay({
           setProyecto(lista[0].id);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        // Si falla la carga de proyectos, el overlay sigue mostrando el resto.
+      });
     return () => {
       vivo = false;
     };
