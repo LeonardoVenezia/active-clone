@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { canRunWorkflow } from "@/lib/billing/entitlements";
+import { withRunSlot } from "@/lib/billing/entitlements";
 import { db } from "@/lib/db";
 import { workflowExecutions } from "@/lib/db/schema";
 import {
@@ -29,9 +29,9 @@ export async function reserveAndLaunch(
   raw: unknown,
   launch: Launch
 ) {
-  const allowance = await canRunWorkflow(flow.id);
-  if (!allowance.ok) {
-    return { status: 409, body: { error: allowance.error } };
+  const slot = await withRunSlot(flow.id, async () => null);
+  if (!slot.ok) {
+    return { status: 409, body: { error: slot.error } };
   }
   if (typeof key !== "string" || !IDEMPOTENCY_KEY.test(key)) {
     return {

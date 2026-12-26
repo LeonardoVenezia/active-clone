@@ -25,6 +25,16 @@ export type PlanDefinition = {
 
 export const DEFAULT_PLANS: PlanDefinition[] = [
   {
+    code: "gratis",
+    name: "Gratis",
+    tagline: "Para probar",
+    monthlyCents: 0,
+    yearlyCents: 0,
+    limits: { maxActiveWorkflows: 1, maxUsers: 1, maxExecutionsPerMonth: 100 },
+    custom: false,
+    sortOrder: 0,
+  },
+  {
     code: "base",
     name: "Base",
     tagline: "Para empezar a automatizar",

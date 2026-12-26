@@ -17,8 +17,16 @@ import {
   verifyPaddleSignature,
 } from "../../lib/billing/signature";
 
-const base = DEFAULT_PLANS[0].limits; // 5 workflows / 3 usuarios / 3000 corridas
-const operacion = DEFAULT_PLANS[1].limits; // 15 / 8 / 15000
+const byCode = (code: string) => {
+  const plan = DEFAULT_PLANS.find((entry) => entry.code === code);
+  if (!plan) {
+    throw new Error(`falta el plan ${code}`);
+  }
+  return plan;
+};
+const _gratis = byCode("gratis").limits; // 1 workflow / 1 usuario / 100 corridas
+const base = byCode("base").limits; // 5 / 3 / 3000
+const operacion = byCode("operacion").limits; // 15 / 8 / 15000
 
 test("billing: planes, limites y firma de Paddle", () => {
   // Planes sembrados: los números de la propuesta que Leo ya vio.
@@ -32,7 +40,7 @@ test("billing: planes, limites y firma de Paddle", () => {
     maxUsers: 8,
     maxExecutionsPerMonth: 15_000,
   });
-  assert.equal(DEFAULT_PLANS[2].monthlyCents, 24_900);
+  assert.equal(byCode("a-medida").monthlyCents, 24_900);
 
   // Ejecuciones: una corrida por debajo del tope pasa, la que llega al tope no.
   const run = (used: number, status = "active", limits = base) =>
@@ -194,13 +202,22 @@ test("billing: planes, limites y firma de Paddle", () => {
     eventEffect("subscription.activated", subscription() as never),
     mapPrice
   );
-  assert.deepEqual(state, {
-    planCode: "base",
-    status: "active",
-    interval: "month",
-    cancelAtPeriodEnd: false,
-    paddleSubscriptionId: "sub_01abc",
-  });
+  assert.deepEqual(
+    {
+      planCode: state.planCode,
+      status: state.status,
+      interval: state.interval,
+      cancelAtPeriodEnd: state.cancelAtPeriodEnd,
+      paddleSubscriptionId: state.paddleSubscriptionId,
+    },
+    {
+      planCode: "base",
+      status: "active",
+      interval: "month",
+      cancelAtPeriodEnd: false,
+      paddleSubscriptionId: "sub_01abc",
+    }
+  );
 
   // Cobro: transaction.completed confirma activo.
   state = nextState(state, eventEffect("transaction.completed", {}), mapPrice);
@@ -278,6 +295,70 @@ test("billing: planes, limites y firma de Paddle", () => {
     mapPrice
   );
   assert.deepEqual(refund, state);
+
+  // Un evento más viejo que el último aplicado se descarta.
+  const activo = {
+    ...EMPTY_BILLING_STATE,
+    planCode: "base",
+    status: "active",
+    lastEventAt: "2026-12-10T00:00:00Z",
+  };
+  const viejo = nextState(
+    activo,
+    eventEffect(
+      "subscription.updated",
+      subscription({ status: "canceled" }) as never,
+      "2026-12-01T00:00:00Z"
+    ),
+    mapPrice
+  );
+  assert.equal(viejo.status, "active");
+  assert.equal(viejo.lastEventAt, "2026-12-10T00:00:00Z");
+
+  // Un cobro no resucita una cancelada ni una pausada.
+  const cancelada = {
+    ...EMPTY_BILLING_STATE,
+    planCode: "base",
+    status: "canceled",
+    lastEventAt: "2026-12-10T00:00:00Z",
+  };
+  assert.equal(
+    nextState(
+      cancelada,
+      eventEffect("transaction.completed", {}, "2026-12-11T00:00:00Z"),
+      mapPrice
+    ).status,
+    "canceled"
+  );
+  const pausada = {
+    ...EMPTY_BILLING_STATE,
+    planCode: "base",
+    status: "paused",
+    lastEventAt: "2026-12-10T00:00:00Z",
+  };
+  assert.equal(
+    nextState(
+      pausada,
+      eventEffect("transaction.completed", {}, "2026-12-11T00:00:00Z"),
+      mapPrice
+    ).status,
+    "paused"
+  );
+  // Y sí recupera una past_due.
+  const morosa = {
+    ...EMPTY_BILLING_STATE,
+    planCode: "base",
+    status: "past_due",
+    lastEventAt: "2026-12-10T00:00:00Z",
+  };
+  assert.equal(
+    nextState(
+      morosa,
+      eventEffect("transaction.completed", {}, "2026-12-11T00:00:00Z"),
+      mapPrice
+    ).status,
+    "active"
+  );
 
   // Precio desconocido: conserva el plan anterior en vez de degradar.
   const unknown = nextState(

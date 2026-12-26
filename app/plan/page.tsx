@@ -35,8 +35,6 @@ type Subscription = {
   source: string;
   cancelAtPeriodEnd: boolean;
   currentPeriodEnd: string | null;
-  hasPaddleCustomer: boolean;
-  note: string | null;
 };
 type Usage = {
   activeWorkflows: number;
@@ -56,8 +54,7 @@ type Data = {
   };
   role: string;
   canManage: boolean;
-  billingEnabled: boolean;
-  canSetByHand: boolean;
+  canSetByHand?: boolean;
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -247,7 +244,7 @@ function CurrentPlanSection({
             </p>
           )}
         </div>
-        {current?.hasPaddleCustomer && (
+        {current?.source === "paddle" && (
           <Button disabled={busy} onClick={onOpenPortal} variant="outline">
             Medio de pago y facturas
           </Button>
@@ -387,7 +384,7 @@ export default function PlanPage() {
     setData(payload);
     setManualPlan(payload.subscription?.planCode || "base");
     setManualStatus(payload.subscription?.status || "active");
-    setManualNote(payload.subscription?.note || "");
+    setManualNote("");
   }, [organizationId]);
 
   useEffect(() => {
@@ -562,7 +559,7 @@ export default function PlanPage() {
           <div className="grid gap-4 sm:grid-cols-3">
             {data.plans.map((plan) => (
               <PlanCard
-                disabled={busy || !data.canManage || !data.billingEnabled}
+                disabled={busy || !data.canManage}
                 interval={interval}
                 isCurrent={data.subscription?.planCode === plan.code}
                 key={plan.code}
@@ -571,12 +568,6 @@ export default function PlanPage() {
               />
             ))}
           </div>
-          {!data.billingEnabled && (
-            <p className="text-amber-700 text-sm">
-              El cobro todavía no está conectado en este entorno: se puede
-              elegir plan, pero no cobrar.
-            </p>
-          )}
           {!data.canManage && (
             <p className="text-muted-foreground text-sm">
               Solo el dueño o un admin de la empresa pueden contratar.
