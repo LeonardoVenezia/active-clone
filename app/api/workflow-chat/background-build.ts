@@ -45,6 +45,7 @@ export async function startBackgroundBuild(input: {
     initialIds: nodes.map((n) => n.id),
     skipFirstPass: false,
     touched: false,
+    stepCapped: false,
     errors: [],
     rounds: [],
     timedOut: false,

@@ -9,6 +9,9 @@ import type { FlowEdge, FlowNode } from "@/lib/flow-validator";
 // Regex de intención: a nivel de módulo para no recompilarlas en cada turno.
 const QUESTION_END = /\?\s*$/;
 // Sin \b al final: en "sacá" el acento no es caracter de palabra y el límite no cierra.
+// Sólo verbos que crean: quitar o cambiar algo necesita un lienzo con pasos (EDITS_RE).
+const BUILD_VERB_RE =
+  /(arm[aá]|cre[aá]|constru[ií]|hac[eé]|agreg[aá]|sum[aá])/i;
 const EDITS_RE =
   /(agreg[aá]|sum[aá]|a[nñ]ad|sac[aá]|quit[aá]|borr[aá]|cambi[aá]|modific[aá]|renombr[aá]|reemplaz[aá]|mov[eé])/i;
 const FLOW_RE = /\b(flujo|workflow|automatiz\w*|lienzo|canvas|bucle|loop)\b/i;
@@ -139,6 +142,12 @@ export function isBuildTurn(input: {
     return false;
   }
   if (input.canvasNodes > 0 && EDITS_RE.test(t)) {
+    return true;
+  }
+  // "Sí, dale: Gmail, Slack… Armá el flujo así": el verbo puede estar en el
+  // medio de una respuesta a las preguntas del chat, que es como contesta casi
+  // todo el mundo. Un pedido corto con verbo de armado va al proceso.
+  if (t.length <= 600 && BUILD_VERB_RE.test(t)) {
     return true;
   }
   // Un pedido largo que describe un flujo entero: el usuario no dice "armá",

@@ -43,6 +43,7 @@ export async function handoffToBackground(input: {
     errors: [],
     rounds: [],
     timedOut: false,
+    stepCapped: false,
     interrupted: false,
     closeReason: "handoff",
     connect: null,

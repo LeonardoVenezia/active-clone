@@ -90,6 +90,7 @@ async function makeCtx(job: BuildJob, deadline: number) {
   );
   let text = job.text;
   let lastWrite = 0;
+  let lastShapeWrite = 0;
   const ctx = {
     jobId: job.id,
     userId: job.userId,
@@ -116,6 +117,14 @@ async function makeCtx(job: BuildJob, deadline: number) {
       status: Parameters<typeof setBuildPhase>[1]
     ) => {
       await setBuildPhase(job.id, status, phase);
+    },
+    onOp: () => {
+      const now = Date.now();
+      if (now - lastShapeWrite < 2500) {
+        return;
+      }
+      lastShapeWrite = now;
+      saveBuildState(job.id, job.state).catch(() => null);
     },
     shouldCancel: () => isBuildCancelRequested(job.id),
   };
@@ -308,6 +317,8 @@ function partialNotice(state: BuildJobState, missingLines: string): string {
     why = " (se cortó una llamada al modelo)";
   } else if (state.timedOut) {
     why = " (llegó al tiempo límite)";
+  } else if (state.stepCapped) {
+    why = " (se cortó una pasada antes de terminar)";
   }
   let unresolved = "";
   if (state.errors.length) {
@@ -364,6 +375,8 @@ export async function buildJobFinishStep(
   const deadline = new Date(job.createdAt).getTime() + capMs();
   const state = job.state;
   const canceled = job.cancelRequested;
+  // El techo es del trabajo, no de una pasada: sólo es "tiempo límite" si se agotó el presupuesto total.
+  state.timedOut = state.timedOut || Date.now() > deadline;
 
   prepareCanvas(state, layoutPositions);
 
