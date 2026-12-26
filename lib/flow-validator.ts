@@ -802,9 +802,22 @@ const MESSAGING_SEND: Record<string, { action: string; aliases: string[]; name: 
   slack: { action: "slack/send-message", aliases: ["slack"], name: "Slack" },
 };
 
+/** An explicit "si ... entonces ... / si no ..." in the request needs a Condition node on the canvas. */
+export function conditionalBranchError(promptText: string, nodes: FlowNode[]): string | null {
+  const pair = /si\b[^;]{3,140}(?:y si no|si no[,\s]|de lo contrario|en caso contrario)/i.test(promptText);
+  const threshold = /si\b[^;]{0,70}(?:mayor|menor|supera|m[aá]s de|menos de)\b[^;]{0,70}(?:arm|mand|avis|envi|cre|gener|hac)/i.test(promptText);
+  if (!pair && !threshold) return null;
+  if (nodes.some((n) => actionTypeOf(n) === "Condition")) return null;
+  return "consistencia: el pedido pide una decisión (\"si ... entonces ... si no ...\") y el lienzo no tiene un nodo Condition; agregá la Condition con las dos ramas y cablealas en el lugar que corresponde";
+}
+
 /** Per-item intent in the request ("para cada ...", "por cada ...") needs a Loop node. */
 export function perItemLoopError(promptText: string, nodes: FlowNode[]): string | null {
-  if (!/para cada|por cada/i.test(promptText)) return null;
+  // Sentence by sentence: "para cada" inside a sentence that takes it away ("no hace falta para cada", "un solo mensaje, nada
+  // de por cada") is not a per-item request.
+  const negatedRightBefore = (s: string, i: number) => /(?:no hace falta|nada de|sin|dej[aá] de|olvid\w*|un solo|una sola)\s*$/i.test(s.slice(Math.max(0, i - 30), i));
+  const perItem = promptText.split(/[.\n;]/).some((s) => { const m = /para cada|por cada/i.exec(s); return !!m && !negatedRightBefore(s, m.index); });
+  if (!perItem) return null;
   if (nodes.some((n) => actionTypeOf(n) === "Loop")) return null;
   return `consistencia: the request processes items one by one ("para cada ...") but the canvas has no Loop node; add a Loop over the list output and put the per-item steps (compare/filter/notify per item) INSIDE it`;
 }

@@ -7,7 +7,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { getActionOutputFields, getActionOutputItemFields } from "@/plugins/registry";
 import { repairOutputContracts } from "@/lib/agent/contract-repair";
-import { type FlowEdge, type FlowNode, type SheetColumnsContract, channelConsistencyError, conditionExpressionError, cyclicFlowError, formulaExpressionError, httpSchemaError, listCrossingError, perItemLoopError, planCoverageError, questionActionError, emptyResultGuardError, refOrderRaceError, requestCoverageError, sheetContractError, shipmentDetailError, unwiredReportStepError, userIntentText, validateFlow } from "@/lib/flow-validator";
+import { type FlowEdge, type FlowNode, type SheetColumnsContract, channelConsistencyError, conditionalBranchError, conditionExpressionError, cyclicFlowError, formulaExpressionError, httpSchemaError, listCrossingError, perItemLoopError, planCoverageError, questionActionError, emptyResultGuardError, refOrderRaceError, requestCoverageError, sheetContractError, shipmentDetailError, unwiredReportStepError, userIntentText, validateFlow } from "@/lib/flow-validator";
 
 // Builder core shared by the /api/ai/generate route and the unified chat agent: operations, the validated in-memory graph, the builder rules prompt and valid type sets.
 export type Operation = {
@@ -354,7 +354,7 @@ export function wireDanglingRefs(shadow: Shadow): number {
   return wired;
 }
 
-export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map<string, string[]>; sheetContracts: SheetColumnsContract[]; userPrompt: string; userRequest?: string; skipDeliverables?: Set<string> }): string[] {
+export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map<string, string[]>; sheetContracts: SheetColumnsContract[]; userPrompt: string; userRequest?: string; currentRequest?: string; skipDeliverables?: Set<string> }): string[] {
   const { composioCatalogMap, sheetContracts, userPrompt } = ctx;
   repairOutputContracts(shadow.nodes); // exact contract-path repairs only (see contract-repair.ts); never invents fields
   wireDanglingRefs(shadow); // exact edge repair only; ambiguous dangling steps stay flagged by validateFlow
@@ -365,7 +365,11 @@ export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map
       if (appCoverage) errs.push(appCoverage);
       const channel = channelConsistencyError(userIntentText(userPrompt), shadow.nodes);
       if (channel) errs.push(channel);
-      const perItem = perItemLoopError(userIntentText(userPrompt), shadow.nodes);
+      // The model's plan can quietly drop a "para cada" the user did write; the current message is the user's own words, so
+      // check it too (it cannot go stale the way earlier turns can).
+      const branch = conditionalBranchError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes);
+      if (branch) errs.push(branch);
+      const perItem = perItemLoopError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes);
       if (perItem) errs.push(perItem);
       const shipment = shipmentDetailError(shadow.nodes, shadow.edges);
       if (shipment) errs.push(shipment);
