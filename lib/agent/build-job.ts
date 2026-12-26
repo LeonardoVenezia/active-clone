@@ -1,9 +1,9 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
+import type { BuildJobPhase, BuildJobStatus } from "@/lib/agent/build-job-view";
 import { db } from "@/lib/db";
 import type { FlowEdge, FlowNode } from "@/lib/flow-validator";
-import type { BuildJobPhase, BuildJobStatus } from "@/lib/agent/build-job-view";
 
 /**
  * Estado del armado en segundo plano.
@@ -140,7 +140,10 @@ type Row = {
 };
 
 function toJob(row: Row): BuildJob {
-  const state = { ...EMPTY_STATE, ...((row.state ?? {}) as Partial<BuildJobState>) };
+  const state = {
+    ...EMPTY_STATE,
+    ...((row.state ?? {}) as Partial<BuildJobState>),
+  };
   return {
     id: String(row.id),
     workflowId: String(row.workflow_id),
@@ -155,7 +158,9 @@ function toJob(row: Row): BuildJob {
     cancelRequested: row.cancel_requested === true,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
-    finishedAt: row.finished_at ? new Date(row.finished_at).toISOString() : null,
+    finishedAt: row.finished_at
+      ? new Date(row.finished_at).toISOString()
+      : null,
   };
 }
 
@@ -176,11 +181,16 @@ export async function createBuildJob(input: {
 
 export async function getBuildJob(id: string): Promise<BuildJob | null> {
   await ensure();
-  const rows = await db.execute(sql`SELECT * FROM workflow_build_jobs WHERE id = ${id} LIMIT 1`);
+  const rows = await db.execute(
+    sql`SELECT * FROM workflow_build_jobs WHERE id = ${id} LIMIT 1`
+  );
   return rows[0] ? toJob(rows[0] as Row) : null;
 }
 
-export async function activeBuildJob(workflowId: string, userId: string): Promise<BuildJob | null> {
+export async function activeBuildJob(
+  workflowId: string,
+  userId: string
+): Promise<BuildJob | null> {
   await ensure();
   const rows = await db.execute(sql`SELECT * FROM workflow_build_jobs
     WHERE workflow_id = ${workflowId} AND user_id = ${userId} AND status IN ('queued','running')
@@ -188,7 +198,10 @@ export async function activeBuildJob(workflowId: string, userId: string): Promis
   return rows[0] ? toJob(rows[0] as Row) : null;
 }
 
-export async function latestBuildJob(workflowId: string, userId: string): Promise<BuildJob | null> {
+export async function latestBuildJob(
+  workflowId: string,
+  userId: string
+): Promise<BuildJob | null> {
   await ensure();
   const rows = await db.execute(sql`SELECT * FROM workflow_build_jobs
     WHERE workflow_id = ${workflowId} AND user_id = ${userId}
@@ -197,7 +210,10 @@ export async function latestBuildJob(workflowId: string, userId: string): Promis
   return rows[0] ? toJob(rows[0] as Row) : null;
 }
 
-export async function saveBuildState(id: string, state: BuildJobState): Promise<void> {
+export async function saveBuildState(
+  id: string,
+  state: BuildJobState
+): Promise<void> {
   await ensure();
   await db.execute(
     sql`UPDATE workflow_build_jobs SET state = ${JSON.stringify(state)}::jsonb, updated_at = now() WHERE id = ${id}`
@@ -233,21 +249,32 @@ export async function finishBuildJob(
     WHERE id = ${id}`);
 }
 
-export async function requestBuildCancel(id: string, userId: string): Promise<boolean> {
+export async function requestBuildCancel(
+  id: string,
+  userId: string
+): Promise<boolean> {
   await ensure();
-  const rows = await db.execute(sql`UPDATE workflow_build_jobs SET cancel_requested = true, updated_at = now()
+  const rows =
+    await db.execute(sql`UPDATE workflow_build_jobs SET cancel_requested = true, updated_at = now()
     WHERE id = ${id} AND user_id = ${userId} AND status IN ('queued','running') RETURNING id`);
   return rows.length > 0;
 }
 
 export async function isBuildCancelRequested(id: string): Promise<boolean> {
   await ensure();
-  const rows = await db.execute(sql`SELECT cancel_requested FROM workflow_build_jobs WHERE id = ${id} LIMIT 1`);
-  return rows[0] ? (rows[0] as { cancel_requested: boolean }).cancel_requested === true : true;
+  const rows = await db.execute(
+    sql`SELECT cancel_requested FROM workflow_build_jobs WHERE id = ${id} LIMIT 1`
+  );
+  return rows[0]
+    ? (rows[0] as { cancel_requested: boolean }).cancel_requested === true
+    : true;
 }
 
 /** Cierra trabajos que quedaron colgados (proceso caído, tope duro pasado). */
-export async function sweepStaleBuildJobs(workflowId: string, userId: string): Promise<void> {
+export async function sweepStaleBuildJobs(
+  workflowId: string,
+  userId: string
+): Promise<void> {
   await ensure();
   await db.execute(sql`UPDATE workflow_build_jobs
     SET status = 'failed', phase = 'finished', finished_at = now(), updated_at = now(),
