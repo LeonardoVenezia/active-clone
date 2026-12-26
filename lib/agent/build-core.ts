@@ -7,7 +7,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { getActionOutputFields, getActionOutputItemFields } from "@/plugins/registry";
 import { repairOutputContracts } from "@/lib/agent/contract-repair";
-import { type FlowEdge, type FlowNode, type SheetColumnsContract, channelConsistencyError, conditionalBranchError, conditionExpressionError, triggerDowngradeError, cyclicFlowError, formulaExpressionError, httpSchemaError, listCrossingError, perItemLoopError, planCoverageError, questionActionError, emptyResultGuardError, refOrderRaceError, requestActionCoverageError, requestCoverageError, sheetContractError, shipmentDetailError, unwiredReportStepError, userIntentText, validateFlow } from "@/lib/flow-validator";
+import { type BuildRequirement, requirementErrors, deriveBuildRequirements, type FlowEdge, type FlowNode, type SheetColumnsContract, channelConsistencyError, conditionalBranchError, conditionExpressionError, triggerDowngradeError, cyclicFlowError, formulaExpressionError, httpSchemaError, listCrossingError, perItemLoopError, planCoverageError, questionActionError, emptyResultGuardError, refOrderRaceError, requestActionCoverageError, requestCoverageError, sheetContractError, shipmentDetailError, unwiredReportStepError, userIntentText, validateFlow } from "@/lib/flow-validator";
 
 // Builder core shared by the /api/ai/generate route and the unified chat agent: operations, the validated in-memory graph, the builder rules prompt and valid type sets.
 export type Operation = {
@@ -354,7 +354,7 @@ export function wireDanglingRefs(shadow: Shadow): number {
   return wired;
 }
 
-export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map<string, string[]>; sheetContracts: SheetColumnsContract[]; userPrompt: string; userRequest?: string; currentRequest?: string; previousTriggers?: string[]; intentChecks?: boolean; skipDeliverables?: Set<string> }): string[] {
+export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map<string, string[]>; sheetContracts: SheetColumnsContract[]; userPrompt: string; userRequest?: string; currentRequest?: string; previousTriggers?: string[]; intentChecks?: boolean; skipDeliverables?: Set<string>; requirements?: BuildRequirement[] }): string[] {
   const { composioCatalogMap, sheetContracts, userPrompt } = ctx;
   repairOutputContracts(shadow.nodes); // exact contract-path repairs only (see contract-repair.ts); never invents fields
   wireDanglingRefs(shadow); // exact edge repair only; ambiguous dangling steps stay flagged by validateFlow
@@ -374,13 +374,18 @@ export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map
       // not drive corrective rounds, which would burn the build cap chasing them.
       const drift = triggerDowngradeError(ctx.previousTriggers, shadow.nodes, ctx.currentRequest ?? "");
       if (drift) errs.push(drift);
-      const branch = ctx.intentChecks === false ? null : conditionalBranchError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes);
+      // Los requisitos derivados del pedido son OBLIGATORIOS: entran también en las rondas correctivas, y el
+      // aviso al usuario sólo queda para cuando la corrección no alcanzó. Cuando hay lista, los chequeos
+      // genéricos de intención no se repiten.
+      const reqErrs = ctx.requirements?.length ? requirementErrors(ctx.requirements, `${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes, getValidActionTypes()) : [];
+      for (const e of reqErrs) errs.push(e);
+      const branch = ctx.requirements?.length || ctx.intentChecks === false ? null : conditionalBranchError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes);
       if (branch) errs.push(branch);
-      const perItem = ctx.intentChecks === false ? null : perItemLoopError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes);
+      const perItem = ctx.requirements?.length || ctx.intentChecks === false ? null : perItemLoopError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes);
       if (perItem) errs.push(perItem);
       // A concrete action the request names ("el detalle del envio en Zipnova") must be on the canvas. Advisory like the
       // Loop/Condition checks: it tells the user what is missing at the end without spending corrective rounds on it.
-      const actionCoverage = ctx.intentChecks === false ? null : requestActionCoverageError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes, getValidActionTypes());
+      const actionCoverage = ctx.requirements?.length || ctx.intentChecks === false ? null : requestActionCoverageError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes, getValidActionTypes());
       if (actionCoverage) errs.push(actionCoverage);
       const shipment = shipmentDetailError(shadow.nodes, shadow.edges);
       if (shipment) errs.push(shipment);

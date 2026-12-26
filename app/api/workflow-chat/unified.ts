@@ -6,11 +6,11 @@ import { z } from "zod";
 import { type LlmRoute, MIN_BUILD_MAX_TOKENS } from "@/lib/free-models";
 import { type Selection, ModelTrace, languageModel } from "@/lib/model-select";
 import { type ConnStatus, canonicalApp, catalogText, connectOutcome, connectionStatuses } from "@/lib/agent/capabilities";
-import { type Operation, type Shadow, computeFlowErrors, createBuildTools, lineageFacts, missingMediaKinds, fixFormulaRefsIn, getSystemPrompt } from "@/lib/agent/build-core";
+import { type Operation, type Shadow, computeFlowErrors, createBuildTools, getValidActionTypes, lineageFacts, missingMediaKinds, fixFormulaRefsIn, getSystemPrompt } from "@/lib/agent/build-core";
 import { findPlaceholders } from "@/lib/agent/review";
 import { pendingForUser } from "@/lib/agent/pending-summary";
 import { layoutPositions } from "@/lib/auto-layout";
-import type { FlowEdge, FlowNode } from "@/lib/flow-validator";
+import { deriveBuildRequirements, type FlowEdge, type FlowNode } from "@/lib/flow-validator";
 import { append } from "@/lib/workflow-chat";
 import { errCode } from "@/lib/agent/err-code";
 import { judgeStanding, type Standing } from "@/lib/agent/objective";
@@ -182,6 +182,9 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
         let usedRoute = false; let usedRouteObj: LlmRoute | null = null; let validationLeft: string[] = []; let interrupted = false;
         const standing = new Map<string, Standing>(); const skipKinds = new Set<string>(); let unresolvedKinds: string[] = [];
         const userMsgs = [...i.past.filter(m => m.role === "user").map(m => m.content), i.text];
+        // Requisitos obligatorios derivados del pedido ANTES de armar, del texto del usuario (nunca del plan del modelo).
+        // Cada uno tiene su chequeo obligatorio en las rondas correctivas; el aviso al usuario queda como último recurso.
+        const buildRequirements = deriveBuildRequirements(userRequest, getValidActionTypes());
         const resolveObjective = async (route: LlmRoute) => {
           // Experiment, QA selector only: a second reasoning call that can only RELAX the check for a clearly withdrawn deliverable.
           skipKinds.clear(); unresolvedKinds = [];
@@ -203,7 +206,7 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
               const request = planText || i.text; let errs: string[] = [];
               for (let round = 0; round < 3; round++) {
                 fixFormulaRefsIn(shadow); await resolveObjective(route);
-                errs = computeFlowErrors(shadow, { composioCatalogMap: composioMap, sheetContracts: [], userPrompt: request, userRequest, currentRequest: i.text, intentChecks: false, skipDeliverables: skipKinds });
+                errs = computeFlowErrors(shadow, { composioCatalogMap: composioMap, sheetContracts: [], userPrompt: request, userRequest, currentRequest: i.text, intentChecks: false, skipDeliverables: skipKinds, requirements: buildRequirements });
                 { const cur = new Set(errs); const cat = catCounts(errs); const pv = prevErrs; rounds.push({ round, errors: errs.length, cat, ...(pv ? { resolved: [...pv].filter(e => !cur.has(e)).length, persistent: [...pv].filter(e => cur.has(e)).length, fresh: [...cur].filter(e => !pv.has(e)).length } : {}) }); prevErrs = cur; }
                 if (!errs.length) { closeReason = "clean"; break; }
                 if (abort.signal.aborted) { closeReason = "cap-reached"; break; }
@@ -216,7 +219,7 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
               }
               if (closeReason === "no-build") closeReason = "rounds-exhausted";
               await resolveObjective(route);
-              fixFormulaRefsIn(shadow); validationLeft = computeFlowErrors(shadow, { composioCatalogMap: composioMap, sheetContracts: [], userPrompt: request, userRequest, currentRequest: i.text, previousTriggers, skipDeliverables: skipKinds });
+              fixFormulaRefsIn(shadow); validationLeft = computeFlowErrors(shadow, { composioCatalogMap: composioMap, sheetContracts: [], userPrompt: request, userRequest, currentRequest: i.text, previousTriggers, skipDeliverables: skipKinds, requirements: buildRequirements });
               timedOut = abort.signal.aborted;
               if (closeReason === "rounds-exhausted" && !validationLeft.length) closeReason = "clean-after-last-round";
               if (startedEmpty && shadow.nodes.length) { const pos = layoutPositions(shadow.nodes, shadow.edges); for (const n of shadow.nodes) { const p = pos.get(n.id); if (p) { (n as { position?: unknown }).position = p; } } }

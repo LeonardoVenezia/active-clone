@@ -824,6 +824,58 @@ function usedActionTypes(nodes: FlowNode[]): Set<string> {
   return used;
 }
 
+/**
+ * Requisitos obligatorios del pedido, derivados ANTES de armar y del texto del usuario (no del plan del
+ * modelo, que es justo donde se pierden). Es una lista corta: repite sobre una lista, hay una decisión,
+ * nombra una acción puntual. Cada uno tiene su chequeo obligatorio en las rondas correctivas.
+ */
+export type BuildRequirement = { id: "perItem" | "decision" | "action"; label: string };
+
+export function deriveBuildRequirements(userText: string, validActions?: Set<string>): BuildRequirement[] {
+  const reqs: BuildRequirement[] = [];
+  const text = String(userText ?? "");
+  // "para cada X" / "por cada X", ignorando los negados ("no hace falta para cada").
+  const negated = (s: string, i: number) => /(?:no hace falta|nada de|sin|dej[aá] de|olvid\w*|un solo|una sola)\s*$/i.test(s.slice(Math.max(0, i - 30), i));
+  const nouns: string[] = [];
+  for (const sentence of text.split(/[.\n;]/)) {
+    const m = /(?:para|por) cada\s+([a-záéíóúñ]{2,20})/i.exec(sentence);
+    if (m && !negated(sentence, m.index)) nouns.push(m[1].toLowerCase());
+  }
+  if (nouns.length) reqs.push({ id: "perItem", label: `repite sobre una lista ("por cada ${[...new Set(nouns)].join(", ")}")` });
+  // Una decisión explícita.
+  const pair = /si\b[^;]{3,140}(?:y si no|si no[,\s]|de lo contrario|en caso contrario)/i.test(text);
+  const threshold = /si\b[^;]{0,70}(?:mayor|menor|supera|m[aá]s de|menos de)\b[^;]{0,70}(?:arm|mand|avis|envi|cre|gener|hac)/i.test(text);
+  if (pair || threshold) reqs.push({ id: "decision", label: "hay una decisión (\"si ... entonces ... si no ...\")" });
+  // Una acción puntual nombrada: slug real del catálogo o una frase que sólo una acción satisface.
+  const slugs: string[] = [];
+  for (const m of text.matchAll(/\b([a-z][a-z0-9-]{1,30})\/([a-z][a-z0-9-]{1,40})\b/g)) {
+    const slug = `${m[1]}/${m[2]}`;
+    if (validActions && !validActions.has(slug)) continue;
+    const before = text.slice(Math.max(0, (m.index ?? 0) - 60), m.index ?? 0);
+    if (REMOVAL_TAIL.test(before)) continue;
+    slugs.push(slug);
+  }
+  for (const it of ACTION_INTENTS) {
+    const at = text.search(it.phrase);
+    if (at < 0 || !it.app.test(text)) continue;
+    if (REMOVAL_TAIL.test(text.slice(Math.max(0, at - 60), at))) continue;
+    slugs.push(it.name);
+  }
+  if (slugs.length) reqs.push({ id: "action", label: `nombra una acción puntual: ${[...new Set(slugs)].join(", ")}` });
+  return reqs;
+}
+
+/** Los requisitos que el lienzo todavía no cumple, con el chequeo obligatorio de cada uno. */
+export function requirementErrors(reqs: BuildRequirement[], promptText: string, nodes: FlowNode[], validActions?: Set<string>): string[] {
+  const out: string[] = [];
+  for (const r of reqs) {
+    if (r.id === "perItem") { const e = perItemLoopError(promptText, nodes); if (e) out.push(`requisito obligatorio del pedido (${r.label}): ${e}`); }
+    else if (r.id === "decision") { const e = conditionalBranchError(promptText, nodes); if (e) out.push(`requisito obligatorio del pedido (${r.label}): ${e}`); }
+    else { const e = requestActionCoverageError(promptText, nodes, validActions); if (e) out.push(`requisito obligatorio del pedido (${r.label}): ${e}`); }
+  }
+  return out;
+}
+
 export function requestActionCoverageError(promptText: string, nodes: FlowNode[], validActions?: Set<string>): string | null {
   const used = usedActionTypes(nodes);
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
