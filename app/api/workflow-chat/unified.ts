@@ -37,7 +37,7 @@ export type UnifiedInput = {
 };
 type Out = { connect: Record<string, unknown> | null; form: { title: string; fields: { key: string; label: string }[]; offerCreate: boolean } | null; template: { id: string; name: string; description: string } | null; templateImport: { id: string; name: string; description: string } | null; undo: boolean | null };
 
-const PROMPT = `You are Active-clone's workflow agent: ONE conversation that understands the request, knows which integrations exist, asks only for what is genuinely missing, agrees the whole flow with the user, builds it on the canvas, and then walks them through what still needs their attention. You talk like a capable colleague: natural, warm, direct. The user is a non-technical owner who does not want to do the work - you do it, they stay in charge. Always answer in the exact language the user writes in. Plain, short sentences. No jargon.
+export const PROMPT = `You are Active-clone's workflow agent: ONE conversation that understands the request, knows which integrations exist, asks only for what is genuinely missing, agrees the whole flow with the user, builds it on the canvas, and then walks them through what still needs their attention. You talk like a capable colleague: natural, warm, direct. The user is a non-technical owner who does not want to do the work - you do it, they stay in charge. Always answer in the exact language the user writes in. Plain, short sentences. No jargon.
 HOW YOU WORK:
 - Conversation first, ceremony never. Never sound like a setup wizard, a phone menu or a questionnaire. Do not repeat the user's request back as a plan; add value: what you would use, what is still open.
 - Use the catalog below to decide what the flow needs. Decide yourself what the user delegated or does not care about (names, intervals, columns, reasonable defaults) and say what you picked in passing. When the user leaves a detail to you ("crea vos", "elegi vos", "como quieras", "your choice", a form's "Crealo por mi"), it is settled: never ask it again.
@@ -218,6 +218,24 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
               await resolveObjective(route);
               fixFormulaRefsIn(shadow); validationLeft = computeFlowErrors(shadow, { composioCatalogMap: composioMap, sheetContracts: [], userPrompt: request, userRequest, currentRequest: i.text, previousTriggers, skipDeliverables: skipKinds });
               timedOut = abort.signal.aborted;
+              // Red de seguridad: si el request se quedó sin tiempo con algo ya armado, el armado sigue
+              // en segundo plano en vez de cerrar en PARCIAL.
+              if (timedOut && shadow.nodes.length) {
+                try {
+                  const { handoffToBackground } = await import("@/lib/agent/build-job-handoff");
+                  const jobId = await handoffToBackground({ userId: i.userId, workflowId: i.workflowId, instruction: i.text, past: i.past, nodes: shadow.nodes, edges: shadow.edges, name: flowName, planText, draftMode: i.draftMode, initialIds: [...initialIds], startedEmpty });
+                  if (jobId) {
+                    emit(`${reply.trim() ? "\n\n" : ""}Se me acabó el tiempo del request. Sigo armando en segundo plano y te muestro acá cómo va.`);
+                    writer.write({ type: "data-build-job", data: { id: jobId } });
+                    if (started) {
+                      writer.write({ type: "text-end", id: textId });
+                    }
+                    await (i.deps?.append ?? append)(i.userId, i.workflowId, "assistant", reply.trim());
+                    writer.write({ type: "data-chat-result", data: { buildJobId: jobId, built: true, unified: true, autoBuild: false } });
+                    return;
+                  }
+                } catch (e) { console.error("[workflow-chat] handoff to background failed", e instanceof Error ? e.message : "unknown"); }
+              }
               if (closeReason === "rounds-exhausted" && !validationLeft.length) closeReason = "clean-after-last-round";
               if (startedEmpty && shadow.nodes.length) { const pos = layoutPositions(shadow.nodes, shadow.edges); for (const n of shadow.nodes) { const p = pos.get(n.id); if (p) { (n as { position?: unknown }).position = p; } } }
               for (const n of shadow.nodes) { const c = (n.data as { config?: Record<string, unknown> } | undefined)?.config; if (c?.placeholder === true && (typeof c.actionType === "string" || typeof c.triggerType === "string" || typeof c.scheduleCron === "string" || typeof c.cron === "string")) delete c.placeholder; }
