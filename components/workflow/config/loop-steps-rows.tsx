@@ -30,7 +30,9 @@ export type LoopStepStatus = "idle" | "running" | "success" | "error";
  * Pide una acción para agregar un paso: el padre abre su selector de acciones y
  * llama a `insert` con la elegida. Así este componente no sabe de plugins.
  */
-export type AddStepRequest = (insert: (actionType: string) => void) => void;
+export type AddStepRequest = (
+  insert: (actionType: string, stepConfig?: Record<string, unknown>) => void
+) => void;
 
 export type LoopStepsRowsProps = {
   /** Config del Loop (o de un Loop anidado): acá viven `steps`, `as` y `source`. */
@@ -118,8 +120,8 @@ export function LoopStepsRows({
 
   const requestAdd = () => {
     if (!onRequestAddStep || disabled) return;
-    onRequestAddStep((actionType) => {
-      onChange(addStep(config, actionType).config);
+    onRequestAddStep((actionType, stepConfig) => {
+      onChange(addStep(config, actionType, stepConfig ?? {}).config);
     });
   };
 

@@ -2,12 +2,13 @@
 
 import { useAtomValue, useSetAtom } from "jotai";
 import { HelpCircle, Plus, Settings } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ConfigureConnectionOverlay } from "@/components/overlays/add-connection-overlay";
 import { AiGatewayConsentOverlay } from "@/components/overlays/ai-gateway-consent-overlay";
 import { useOverlay } from "@/components/overlays/overlay-provider";
 import { Button } from "@/components/ui/button";
 import { CodeEditor } from "@/components/ui/code-editor";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { IntegrationIcon } from "@/components/ui/integration-icon";
 import { IntegrationSelector } from "@/components/ui/integration-selector";
@@ -50,6 +51,7 @@ import {
   getAllIntegrations,
 } from "@/plugins";
 import { ActionConfigRenderer } from "./action-config-renderer";
+import { ActionGrid } from "./action-grid";
 import { LoopFieldsEditor } from "./loop-fields-editor";
 import { SchemaBuilder, type SchemaField } from "./schema-builder";
 
@@ -1527,12 +1529,39 @@ function LoopFields({
     }
   };
 
+  // Agregar un paso usa el mismo grid de acciones que el lienzo.
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const insertRef = useRef<
+    ((actionType: string, stepConfig?: Record<string, unknown>) => void) | null
+  >(null);
+
   return (
-    <LoopFieldsEditor
-      config={config}
-      disabled={disabled}
-      onChange={apply}
-    />
+    <>
+      <LoopFieldsEditor
+        config={config}
+        disabled={disabled}
+        onChange={apply}
+        onRequestAddStep={(insert) => {
+          insertRef.current = insert;
+          setPickerOpen(true);
+        }}
+      />
+      <Dialog onOpenChange={setPickerOpen} open={pickerOpen}>
+        <DialogContent className="max-h-[80vh] overflow-y-auto">
+          <DialogTitle>Agregar un paso al Loop</DialogTitle>
+          <ActionGrid
+            disabled={disabled}
+            onSelectAction={(actionType, extraConfig) => {
+              insertRef.current?.(
+                actionType,
+                (extraConfig ?? {}) as Record<string, unknown>
+              );
+              setPickerOpen(false);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
