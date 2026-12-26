@@ -5,7 +5,7 @@
     "Caso de demo: la persona escribe un gasto al bot y el flujo lo guarda en Datos y lo devuelve cuando lo pide.",
     "El disparador queda sin conexión hasta que se cargue el token del bot en Conexiones > Telegram (el webhook se registra solo al guardar).",
     "Cada paso 'Enviar mensaje' necesita elegir la conexión de Telegram en su campo Conexión: sin eso el paso no tiene token y falla con 'Falta el token del bot'.",
-    "No usa datos de ejemplo: el total del mes sale de los gastos que se anotan por el bot (colección gastos, campo mes).",
+    "Consultas: la IA traduce el pedido a una ventana de fechas (día, semana, mes, año, últimos N días, rango) y el filtro por moneda y categoría; el nodo Fórmula suma esa ventana y la anterior para comparar.",
     "Las dos ramas (gasto / consulta) salen del disparador, cada una con su propio nodo Condición: el motor sólo sigue la rama cuando la condición da verdadero."
   ],
   "nodes": [
@@ -43,8 +43,8 @@
           "aiProvider": "gemini",
           "aiModel": "google/gemini-3.5-flash-lite",
           "aiFormat": "object",
-          "aiSchema": "[{\"name\":\"tipo\",\"type\":\"string\"},{\"name\":\"monto\",\"type\":\"number\"},{\"name\":\"categoria\",\"type\":\"string\"},{\"name\":\"fecha\",\"type\":\"string\"},{\"name\":\"mes\",\"type\":\"string\"},{\"name\":\"detalle\",\"type\":\"string\"}]",
-          "aiPrompt": "Sos el asistente de gastos de una persona. La fecha del mensaje es {{@trigger-1:Mensaje de Telegram.receivedAt}}.\nMensaje: \"{{@trigger-1:Mensaje de Telegram.text}}\"\n\nDevolvé:\n- tipo: \"gasto\" si cuenta algo que pagó; \"consulta\" si pregunta cuánto gastó; \"otro\" para cualquier otra cosa (saludo, ayuda).\n- monto: número en pesos, sin puntos ni símbolos. \"12 lucas\" = 12000, \"un palo\" = 1000000, \"dos mil quinientos\" = 2500. Si no es un gasto, 0.\n- categoria: una de supermercado, transporte, comida, servicios, salud, ocio, otros.\n- fecha: el día del gasto en formato AAAA-MM-DD; si no dice cuándo, el día del mensaje.\n- mes: el mes del gasto, o el mes por el que pregunta, en formato AAAA-MM.\n- detalle: qué fue, en pocas palabras."
+          "aiSchema": "[{\"name\":\"intencion\",\"type\":\"string\"},{\"name\":\"monto\",\"type\":\"number\"},{\"name\":\"moneda\",\"type\":\"string\"},{\"name\":\"categoria\",\"type\":\"string\"},{\"name\":\"fecha\",\"type\":\"string\"},{\"name\":\"detalle\",\"type\":\"string\"},{\"name\":\"desde\",\"type\":\"string\"},{\"name\":\"hasta\",\"type\":\"string\"},{\"name\":\"desde_prev\",\"type\":\"string\"},{\"name\":\"hasta_prev\",\"type\":\"string\"},{\"name\":\"periodo\",\"type\":\"string\"}]",
+          "aiPrompt": "Sos el asistente de gastos de una persona. La fecha del mensaje es {{@trigger-1:Mensaje de Telegram.receivedAt}}.\nMensaje: \"{{@trigger-1:Mensaje de Telegram.text}}\"\n\nDevolvé:\n- intencion: \"gasto\" si cuenta algo que pagó; \"consulta\" si pregunta cuánto gastó; \"otro\" para cualquier otra cosa.\n- monto: número sin puntos ni símbolos. \"12 lucas\" = 12000, \"un palo\" = 1000000, \"dos mil quinientos\" = 2500. Si no es un gasto, 0.\n- moneda: código de la moneda del gasto (ARS si no aclara, USD si dice dólares). En una consulta, la moneda por la que pregunta, o \"todas\" si no aclara.\n- categoria: una de supermercado, transporte, comida, servicios, salud, ocio, otros. En una consulta, la categoría por la que pregunta, o \"todas\".\n- fecha: el día del gasto en formato AAAA-MM-DD; si no dice cuándo, el día del mensaje.\n- detalle: qué fue, en pocas palabras.\n- Para una consulta, la ventana de fechas en formato AAAA-MM-DD:\n  desde y hasta: el período que pregunta. \"hoy\" = hoy; \"ayer\" = ayer; \"esta semana\" = lunes a hoy; \"este mes\" = del 1 del mes a hoy; \"el año\" = 1 de enero a hoy; \"los últimos N días\" = hace N-1 días hasta hoy; un rango con fechas = esas fechas.\n  desde_prev y hasta_prev: la ventana inmediatamente anterior, de la misma duración (para \"este mes\", el mes pasado completo; para \"los últimos 7 días\", los 7 días previos).\n  periodo: cómo llamar ese período en la respuesta (\"hoy\", \"esta semana\", \"este mes\", \"2026\", \"los últimos 7 días\", \"del 1 al 15 de diciembre\").\n  Si no es una consulta, dejá desde, hasta, desde_prev y hasta_prev vacíos."
         }
       }
     },
@@ -61,7 +61,7 @@
         "status": "idle",
         "config": {
           "actionType": "Condition",
-          "condition": "{{@ia:Entender el mensaje.object.tipo}} === 'gasto'"
+          "condition": "{{@ia:Entender el mensaje.object.intencion}} === 'gasto'"
         }
       }
     },
@@ -81,7 +81,7 @@
           "operation": "save",
           "collection": "gastos",
           "key": "gasto-{{@trigger-1:Mensaje de Telegram.messageId}}",
-          "value": "{{@ia:Entender el mensaje.object}}"
+          "value": "{\"monto\": {{@ia:Entender el mensaje.object.monto}}, \"moneda\": \"{{@ia:Entender el mensaje.object.moneda}}\", \"categoria\": \"{{@ia:Entender el mensaje.object.categoria}}\", \"fecha\": \"{{@ia:Entender el mensaje.object.fecha}}\", \"detalle\": \"{{@ia:Entender el mensaje.object.detalle}}\"}"
         }
       }
     },
@@ -99,7 +99,7 @@
         "config": {
           "actionType": "telegram/send-message",
           "chatId": "{{@trigger-1:Mensaje de Telegram.chatId}}",
-          "text": "Anotado: {{@ia:Entender el mensaje.object.detalle}} por ${{@ia:Entender el mensaje.object.monto}} ({{@ia:Entender el mensaje.object.categoria}}, {{@ia:Entender el mensaje.object.fecha}})."
+          "text": "Anotado: {{@ia:Entender el mensaje.object.detalle}} por {{@ia:Entender el mensaje.object.moneda}} {{@ia:Entender el mensaje.object.monto}} ({{@ia:Entender el mensaje.object.categoria}}, {{@ia:Entender el mensaje.object.fecha}})."
         }
       }
     },
@@ -116,7 +116,7 @@
         "status": "idle",
         "config": {
           "actionType": "Condition",
-          "condition": "{{@ia:Entender el mensaje.object.tipo}} === 'consulta'"
+          "condition": "{{@ia:Entender el mensaje.object.intencion}} === 'consulta'"
         }
       }
     },
@@ -152,8 +152,8 @@
         "status": "idle",
         "config": {
           "actionType": "Fórmula",
-          "expression": "($m := mes; $l := lista[value.mes = $m]; $n := $count($l); $n = 0 ? \"Todavía no anotaste gastos este mes. Mandame algo como «gasté 12 lucas en el super».\" : \"Este mes gastaste $\" & $string($sum($l.value.monto)) & ($n = 1 ? \" en 1 gasto.\" : \" en \" & $string($n) & \" gastos.\"))",
-          "input": "{\"lista\": {{@listar-gastos:Listar los gastos.records}}, \"mes\": \"{{@ia:Entender el mensaje.object.mes}}\"}"
+          "expression": "($f := $filter(lista, function($r){ $r.value.fecha >= desde and $r.value.fecha <= hasta and (moneda = \"todas\" or $r.value.moneda = moneda) and (categoria = \"todas\" or $r.value.categoria = categoria) });\n $fp := $filter(lista, function($r){ $r.value.fecha >= desde_prev and $r.value.fecha <= hasta_prev and (moneda = \"todas\" or $r.value.moneda = moneda) and (categoria = \"todas\" or $r.value.categoria = categoria) });\n $n := $count($f); $np := $count($fp);\n $tot := function($l){ $join($map($distinct($l.value.moneda), function($m){ $m & \" \" & $string($sum($l[value.moneda = $m].value.monto)) }), \" + \") };\n $n = 0 ? \"No tengo gastos anotados \" & periodo & \".\" : \"Gastaste \" & $tot($f) & \" en \" & $string($n) & ($n = 1 ? \" gasto \" : \" gastos \") & periodo & \". \" & ($np = 0 ? \"No hay con qué comparar: no había gastos en el período anterior.\" : \"El período anterior fueron \" & $tot($fp) & \" en \" & $string($np) & ($np = 1 ? \" gasto.\" : \" gastos.\")))",
+          "input": "{\"lista\": {{@listar-gastos:Listar los gastos.records}}, \"moneda\": \"{{@ia:Entender el mensaje.object.moneda}}\", \"categoria\": \"{{@ia:Entender el mensaje.object.categoria}}\", \"desde\": \"{{@ia:Entender el mensaje.object.desde}}\", \"hasta\": \"{{@ia:Entender el mensaje.object.hasta}}\", \"desde_prev\": \"{{@ia:Entender el mensaje.object.desde_prev}}\", \"hasta_prev\": \"{{@ia:Entender el mensaje.object.hasta_prev}}\", \"periodo\": \"{{@ia:Entender el mensaje.object.periodo}}\"}"
         }
       }
     },
@@ -188,7 +188,7 @@
         "status": "idle",
         "config": {
           "actionType": "Condition",
-          "condition": "{{@ia:Entender el mensaje.object.tipo}} === 'otro'"
+          "condition": "{{@ia:Entender el mensaje.object.intencion}} === 'otro'"
         }
       }
     },
