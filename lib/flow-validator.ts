@@ -755,6 +755,21 @@ export function userIntentText(promptText: string): string {
   return t;
 }
 
+// A plan or request that REMOVES an app still names it ("se elimina el paso de Slack", "en vez de Slack, un mail").
+// Coverage must not demand a node for an app the same sentence is taking away. The cue has to sit right before the
+// mention (30 chars), so "elimina WhatsApp y avisa por Slack" still requires Slack.
+const REMOVAL_TAIL = /(?:elimin\w*|quit\w*|sac\w*|remov\w*|borr\w*|reemplaz\w*|en vez de|en lugar de|\bsin\b|no va\b|olvid\w*|dej\w* de)\s*[^.;]{0,30}$/i;
+function mentionsOnlyToRemove(text: string, re: RegExp): boolean {
+  const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
+  let seen = false;
+  for (const m of text.matchAll(g)) {
+    seen = true;
+    const before = text.slice(Math.max(0, (m.index ?? 0) - 60), m.index ?? 0);
+    if (!REMOVAL_TAIL.test(before)) return false;
+  }
+  return seen;
+}
+
 export function requestCoverageError(promptText: string, nodes: FlowNode[]): string | null {
   const missing: string[] = [];
   const stepLines = extractRequestSteps(promptText);
@@ -763,7 +778,7 @@ export function requestCoverageError(promptText: string, nodes: FlowNode[]): str
   // up as at least one node; the model otherwise drops it silently (e.g. a
   // manual trigger "simulating" Tiendanube with no Tiendanube step at all).
   for (const [stepRe, nodeRe, name] of APP_MENTIONS) {
-    const hit = stepLines.find((l) => stepRe.test(l)) ?? (stepRe.test(promptText) ? promptText : undefined);
+    const hit = stepLines.find((l) => stepRe.test(l) && !mentionsOnlyToRemove(l, stepRe)) ?? (stepRe.test(promptText) && !mentionsOnlyToRemove(promptText, stepRe) ? promptText : undefined);
     if (hit === undefined) continue;
     if (!haystacks.some((h) => nodeRe.test(h))) {
       missing.push(`${name} ("${hit.trim().slice(0, 80)}")`);
