@@ -7,7 +7,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { getActionOutputFields, getActionOutputItemFields } from "@/plugins/registry";
 import { repairOutputContracts } from "@/lib/agent/contract-repair";
-import { type FlowEdge, type FlowNode, type SheetColumnsContract, channelConsistencyError, conditionalBranchError, conditionExpressionError, triggerDowngradeError, cyclicFlowError, formulaExpressionError, httpSchemaError, listCrossingError, perItemLoopError, planCoverageError, questionActionError, emptyResultGuardError, refOrderRaceError, requestCoverageError, sheetContractError, shipmentDetailError, unwiredReportStepError, userIntentText, validateFlow } from "@/lib/flow-validator";
+import { type FlowEdge, type FlowNode, type SheetColumnsContract, channelConsistencyError, conditionalBranchError, conditionExpressionError, triggerDowngradeError, cyclicFlowError, formulaExpressionError, httpSchemaError, listCrossingError, perItemLoopError, planCoverageError, questionActionError, emptyResultGuardError, refOrderRaceError, requestActionCoverageError, requestCoverageError, sheetContractError, shipmentDetailError, unwiredReportStepError, userIntentText, validateFlow } from "@/lib/flow-validator";
 
 // Builder core shared by the /api/ai/generate route and the unified chat agent: operations, the validated in-memory graph, the builder rules prompt and valid type sets.
 export type Operation = {
@@ -361,7 +361,10 @@ export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map
       const errs = validateFlow(shadow.nodes, shadow.edges, getActionOutputFields(), getValidActionTypes(), { validTriggerTypes: getValidTriggerTypes(), composioCatalog: composioCatalogMap, actionItemFields: getActionOutputItemFields(), userPrompt });
       const coverage = planCoverageError(userIntentText(userPrompt), shadow.nodes);
       if (coverage) errs.push(coverage);
-      const appCoverage = requestCoverageError(userIntentText(userPrompt), shadow.nodes, ctx.currentRequest);
+      // The plan is the model's own summary and can quietly drop an app the user named (C-02: the request says "traer el detalle del envio
+      // en Zipnova" and the plan left it out, so nothing complained). Read the user's own words too; apps the current message removes
+      // are still skipped inside requestCoverageError.
+      const appCoverage = requestCoverageError(`${userIntentText(userPrompt)}\n${ctx.userRequest ?? ""}`, shadow.nodes, ctx.currentRequest);
       if (appCoverage) errs.push(appCoverage);
       const channel = channelConsistencyError(userIntentText(userPrompt), shadow.nodes);
       if (channel) errs.push(channel);
@@ -375,6 +378,10 @@ export function computeFlowErrors(shadow: Shadow, ctx: { composioCatalogMap: Map
       if (branch) errs.push(branch);
       const perItem = ctx.intentChecks === false ? null : perItemLoopError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes);
       if (perItem) errs.push(perItem);
+      // A concrete action the request names ("el detalle del envio en Zipnova") must be on the canvas. Advisory like the
+      // Loop/Condition checks: it tells the user what is missing at the end without spending corrective rounds on it.
+      const actionCoverage = ctx.intentChecks === false ? null : requestActionCoverageError(`${userIntentText(userPrompt)}\n${ctx.currentRequest ?? ""}\n${ctx.userRequest ?? ""}`, shadow.nodes, getValidActionTypes());
+      if (actionCoverage) errs.push(actionCoverage);
       const shipment = shipmentDetailError(shadow.nodes, shadow.edges);
       if (shipment) errs.push(shipment);
       const questions = questionActionError(userPrompt, shadow.nodes);

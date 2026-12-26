@@ -793,6 +793,69 @@ export function requestCoverageError(promptText: string, nodes: FlowNode[], curr
 }
 
 /**
+ * Action coverage: a request can name one CONCRETE action, not only an app. C-02 asked for "el detalle del envio
+ * en Zipnova" and shipped without zipnova/get-shipment while every check looked at apps. Only phrases that a
+ * single action of the named app satisfies are listed: naming just the app ("avisar por Slack") stays the app
+ * check's job, because guessing which of an app's actions the user meant is how false warnings start.
+ */
+const ACTION_INTENTS: Array<{ phrase: RegExp; app: RegExp; ok: (nodes: FlowNode[], used: Set<string>) => boolean; name: string }> = [
+  // "el detalle del envío" is satisfied by the shipment detail action OR by reading the detail out of the shipment list
+  // (shipments[0].status/tracking): what the user asked for is the data, not the action's name.
+  { phrase: /detalle\s+(?:del?\s+|de la\s+)?(?:env[ií]o|shipment)/i, app: /zipnova/i, ok: (nodes, used) => used.has("zipnova/get-shipment") || (used.has("zipnova/list-shipments") && readsShipmentDetailFromList(nodes)), name: "el detalle del envío (zipnova/get-shipment, o leerlo de zipnova/list-shipments)" },
+  { phrase: /estado\s+(?:del?\s+)?env[ií]o/i, app: /mercado\s*env[ií]os|mercado\s*libre|mercadolibre/i, ok: (_nodes, used) => used.has("mercadolibre/get-shipment"), name: "el estado del envío (mercadolibre/get-shipment)" },
+];
+
+/** A list step whose output the flow actually reads per shipment ("...shipments[0].status"): the detail arrives. */
+function readsShipmentDetailFromList(nodes: FlowNode[]): boolean {
+  const strings: Array<{ path: string; value: string }> = [];
+  for (const n of nodes) collectStrings(n.data?.config ?? {}, "", strings);
+  return strings.some((s) => /\.shipments\[\d+\]\s*\./.test(s.value));
+}
+
+function usedActionTypes(nodes: FlowNode[]): Set<string> {
+  const used = new Set<string>();
+  for (const n of nodes) {
+    const t = actionTypeOf(n);
+    if (t) used.add(t);
+    // Loop inner steps are real actions too: C-02's zipnova/get-shipment lives inside the Loop.
+    const steps = Array.isArray(n.data?.config?.steps) ? (n.data?.config?.steps as Array<Record<string, unknown>>) : [];
+    for (const st of steps) { const a = st?.actionType; if (typeof a === "string" && a) used.add(a); }
+  }
+  return used;
+}
+
+export function requestActionCoverageError(promptText: string, nodes: FlowNode[], validActions?: Set<string>): string | null {
+  const used = usedActionTypes(nodes);
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const usedNorm = [...used].map(norm);
+  const removalBefore = (i: number) => REMOVAL_TAIL.test(promptText.slice(Math.max(0, i - 60), i));
+  const missing: string[] = [];
+
+  // 1) The request writes the action itself ("zipnova/get-shipment"). Only real action ids count, so an app/slug
+  //    the catalog does not have never turns into a warning.
+  for (const m of promptText.matchAll(/\b([a-z][a-z0-9-]{1,30})\/([a-z][a-z0-9-]{1,40})\b/g)) {
+    const slug = `${m[1]}/${m[2]}`;
+    if (validActions && !validActions.has(slug)) continue;
+    if (removalBefore(m.index ?? 0)) continue;
+    const n = norm(slug);
+    if (used.has(slug) || usedNorm.some((u) => u === n || u.endsWith(n) || n.endsWith(u))) continue;
+    missing.push(slug);
+  }
+
+  // 2) A phrase that only one action of a named app satisfies (or an equivalent way to get the same data).
+  for (const it of ACTION_INTENTS) {
+    const at = promptText.search(it.phrase);
+    if (at < 0 || !it.app.test(promptText) || removalBefore(at)) continue;
+    if (it.ok(nodes, used)) continue;
+    missing.push(it.name);
+  }
+
+  if (!missing.length) return null;
+  const uniq = [...new Set(missing)];
+  return `consistencia: el pedido nombra ${uniq.join(", ")} y ningún paso del lienzo lo hace; agregá esa acción (con el plugin o la acción de Composio que corresponda) y cableala en el lugar que corresponde, o decile al usuario por qué no va`;
+}
+
+/**
  * Channel consistency: when the conversation starts on a messaging-capable app
  * (the trigger's plugin has its own send action), a reply to that conversation
  * must use the SAME app's send action unless the request explicitly names the
