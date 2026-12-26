@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { activeBuildJob, latestBuildJob, requestBuildCancel, sweepStaleBuildJobs } from "@/lib/agent/build-job";
 import { buildJobView } from "@/lib/agent/build-job-view";
+import { auth } from "@/lib/auth";
 import { validWorkflowId } from "@/lib/workflow-chat";
 
 export const dynamic = "force-dynamic";
