@@ -227,7 +227,9 @@ export async function unifiedResponse(i: UnifiedInput): Promise<Response> {
                   if (jobId) {
                     emit(`${reply.trim() ? "\n\n" : ""}Se me acabó el tiempo del request. Sigo armando en segundo plano y te muestro acá cómo va.`);
                     writer.write({ type: "data-build-job", data: { id: jobId } });
-                    if (started) writer.write({ type: "text-end", id: textId });
+                    if (started) {
+                      writer.write({ type: "text-end", id: textId });
+                    }
                     await (i.deps?.append ?? append)(i.userId, i.workflowId, "assistant", reply.trim());
                     writer.write({ type: "data-chat-result", data: { buildJobId: jobId, built: true, unified: true, autoBuild: false } });
                     return;
