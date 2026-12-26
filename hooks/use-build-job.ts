@@ -15,6 +15,8 @@ export type BuildJobView = {
   edges: { id?: string; source: string; target: string }[];
   name: string;
   text: string;
+  /** La forma en palabras, arriba del contador. */
+  outline?: string;
   missing: string[];
   rounds: number;
   elapsedMs: number;
