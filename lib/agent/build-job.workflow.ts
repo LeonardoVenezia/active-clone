@@ -347,6 +347,102 @@ function finalStatus(
   return "done";
 }
 
+type EngineBundle = Awaited<ReturnType<typeof makeCtx>>;
+
+/**
+ * Colapso determinista: corre DESPUÉS de la última ronda. Si el modelo no juntó
+ * los Loops hermanos, lo hacemos nosotros; si no queda limpio, se descarta el
+ * colapso y se avisa, nunca se entrega a medias.
+ */
+async function collapseAfterRounds(args: {
+  ctx: EngineBundle["ctx"];
+  engine: EngineBundle["engine"];
+  state: BuildJobState;
+  jobId: string;
+}): Promise<void> {
+  const { ctx, engine, state, jobId } = args;
+  const { collapseSiblingLoops } = await import("@/lib/agent/loop-collapse");
+  const before = {
+    nodes: state.nodes,
+    edges: state.edges,
+    errors: state.errors,
+  };
+  const r = collapseSiblingLoops(state.nodes, state.edges);
+  if (r.kind === "refused") {
+    state.collapseNote = `No pude juntar los pasos que se repiten por pedido en un solo Loop (${r.reason}), así que lo dejé como estaba.`;
+    return;
+  }
+  if (r.kind !== "collapsed") {
+    return;
+  }
+  state.nodes = r.nodes;
+  state.edges = r.edges;
+  state.errors = engine.computeErrors(ctx, state);
+  const stillSiblings = state.errors.some((e) => e.includes("Loops hermanos"));
+  if (stillSiblings) {
+    state.nodes = before.nodes;
+    state.edges = before.edges;
+    state.errors = before.errors;
+    state.collapseNote =
+      "Junté los pasos que se repetían por pedido en un solo Loop, pero el chequeo no quedó limpio, así que dejé el flujo como estaba.";
+    return;
+  }
+  state.collapsed = {
+    removed: r.removed,
+    into: r.survivorLabel,
+    movedSteps: r.movedSteps,
+  };
+  console.info(
+    "[ai-build-job-collapse]",
+    JSON.stringify({ jobId, ...state.collapsed })
+  );
+}
+
+function buildNotice(args: {
+  canceled: boolean;
+  state: BuildJobState;
+  missingLines: string;
+}): string {
+  const { canceled, state, missingLines } = args;
+  let notice = "";
+  if (canceled) {
+    notice =
+      "\n\nCancelaste el armado. Dejé en el lienzo lo que ya estaba hecho; si querés, lo retomo.";
+  } else if (
+    state.touched &&
+    (state.interrupted || state.timedOut || state.errors.length)
+  ) {
+    notice = partialNotice(state, missingLines);
+  } else if (state.touched) {
+    notice =
+      "\n\nQuedó todo en el lienzo. Revisalo y pedime los cambios que quieras.";
+  }
+  if (state.collapseNote) {
+    notice = `${notice}\n\n${state.collapseNote}`;
+  }
+  return notice;
+}
+
+async function persistCanvas(
+  job: BuildJob,
+  state: BuildJobState
+): Promise<void> {
+  const { db } = await import("@/lib/db");
+  const { workflows } = await import("@/lib/db/schema");
+  const { and, eq } = await import("drizzle-orm");
+  await db
+    .update(workflows)
+    .set({
+      ...(state.name ? { name: state.name.slice(0, 100) } : {}),
+      nodes: state.nodes,
+      edges: state.edges,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(eq(workflows.id, job.workflowId), eq(workflows.userId, job.userId))
+    );
+}
+
 export async function buildJobFinishStep(
   jobId: string
 ): Promise<{ status: string }> {
@@ -385,6 +481,9 @@ export async function buildJobFinishStep(
     deadline
   );
   if (state.touched && !canceled) {
+    await collapseAfterRounds({ ctx, engine, state, jobId: job.id });
+  }
+  if (state.touched && !canceled) {
     await engine.runGuidePass(ctx, state);
   }
   const text = currentText();
@@ -393,39 +492,14 @@ export async function buildJobFinishStep(
     state.touched && state.errors.length ? pendingForUser(state.errors) : "";
   const missing = missingLinesFor(state, pendingForUser);
 
-  let notice = "";
-  if (canceled) {
-    notice =
-      "\n\nCancelaste el armado. Dejé en el lienzo lo que ya estaba hecho; si querés, lo retomo.";
-  } else if (
-    state.touched &&
-    (state.interrupted || state.timedOut || state.errors.length)
-  ) {
-    notice = partialNotice(state, missingLines);
-  } else if (state.touched) {
-    notice =
-      "\n\nQuedó todo en el lienzo. Revisalo y pedime los cambios que quieras.";
-  }
+  const notice = buildNotice({ canceled, state, missingLines });
 
   const finalText =
     `${text.trim()}${notice}`.trim() ||
     "No pude armar nada esta vez. Tu pedido quedó guardado; decime cómo seguimos.";
 
   if (state.touched) {
-    const { db } = await import("@/lib/db");
-    const { workflows } = await import("@/lib/db/schema");
-    const { and, eq } = await import("drizzle-orm");
-    await db
-      .update(workflows)
-      .set({
-        ...(state.name ? { name: state.name.slice(0, 100) } : {}),
-        nodes: state.nodes,
-        edges: state.edges,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(eq(workflows.id, job.workflowId), eq(workflows.userId, job.userId))
-      );
+    await persistCanvas(job, state);
   }
   await saveBuildText(job.id, finalText);
   await saveBuildState(job.id, state);
@@ -454,6 +528,8 @@ export async function buildJobFinishStep(
       nodes: state.nodes.length,
       errors: state.errors.length,
       structuralLeft: state.errors.filter(isStructuralError).length,
+      collapsed: state.collapsed ?? null,
+      collapseNote: state.collapseNote ?? null,
       elapsedMs: Date.now() - new Date(job.createdAt).getTime(),
     })
   );
