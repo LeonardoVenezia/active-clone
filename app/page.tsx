@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import CompaniesDashboard from "@/components/companies-dashboard";
+import ProjectsDashboard from "@/components/projects-dashboard";
 import {
   DESCRIPCION,
   ProductoContenido,
@@ -23,14 +23,14 @@ export const metadata: Metadata = {
 };
 
 /**
- * La home es pública para quien llega desde un buscador y directa al trabajo
- * para quien ya tiene sesión: no hay redirección ni pantalla intermedia.
+ * La home es pública para quien llega desde un buscador (la landing) y directa
+ * al trabajo para quien ya tiene sesión: sus proyectos, sin pantalla intermedia.
  */
 export default async function Home() {
   const session = await auth.api.getSession({ headers: await headers() });
 
   if (session?.user && !session.user.isAnonymous) {
-    return <CompaniesDashboard />;
+    return <ProjectsDashboard />;
   }
 
   return (

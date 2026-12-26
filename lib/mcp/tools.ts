@@ -146,6 +146,8 @@ export type WorkflowPort = {
 
 export type McpContext = {
   organizacionId: string;
+  /** Proyecto: manda sobre la empresa para workflows y Datos. */
+  proyectoId?: string;
   usuarioId: string;
   /** Alcances de la clave. Sin permisos = clave vieja de la cuenta: todo vale. */
   permisos?: { alcances: readonly string[] };
@@ -304,7 +306,7 @@ const DATOS_DEFINIR_TOOL: McpTool = {
     }
     const result = await datosDefineFields(
       ctx.repo,
-      ctx.organizacionId,
+      ctx.proyectoId ?? ctx.organizacionId,
       { collection: args.coleccion, fields: args.campos },
       ctx.datosHabilitado
     );
@@ -358,7 +360,7 @@ const DATOS_GUARDAR_TOOL: McpTool = {
     }
     const result = await datosSave(
       ctx.repo,
-      ctx.organizacionId,
+      ctx.proyectoId ?? ctx.organizacionId,
       { collection: args.coleccion, key: args.clave, value: args.valor },
       ctx.datosHabilitado
     );
@@ -410,7 +412,7 @@ const DATOS_LISTAR_TOOL: McpTool = {
     }
     const result = await datosList(
       ctx.repo,
-      ctx.organizacionId,
+      ctx.proyectoId ?? ctx.organizacionId,
       { collection: args.coleccion, limit: args.limite },
       ctx.datosHabilitado
     );
@@ -471,7 +473,7 @@ const DATOS_OBTENER_TOOL: McpTool = {
     }
     const result = await datosRead(
       ctx.repo,
-      ctx.organizacionId,
+      ctx.proyectoId ?? ctx.organizacionId,
       { collection: args.coleccion, key: args.clave },
       ctx.datosHabilitado
     );
@@ -634,7 +636,7 @@ const PAGINA_PUBLICAR_TOOL: McpTool = {
     }
     const plan = await resolvePublishedPage(
       ctx.repo,
-      ctx.organizacionId,
+      ctx.proyectoId ?? ctx.organizacionId,
       parsed.spec,
       ctx.datosHabilitado
     );
@@ -684,7 +686,7 @@ const PAGINA_LEER_TOOL: McpTool = {
     }
     const plan = await resolvePublishedPage(
       ctx.repo,
-      ctx.organizacionId,
+      ctx.proyectoId ?? ctx.organizacionId,
       spec,
       ctx.datosHabilitado
     );
@@ -1112,7 +1114,7 @@ const DATOS_BORRAR_TOOL: McpTool = {
     }
     const result = await datosDelete(
       ctx.repo,
-      ctx.organizacionId,
+      ctx.proyectoId ?? ctx.organizacionId,
       { collection: args.coleccion, key: args.clave },
       ctx.datosHabilitado
     );
