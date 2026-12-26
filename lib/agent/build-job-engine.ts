@@ -492,6 +492,12 @@ export async function runGuidePass(
     (state.interrupted
       ? "\nA model call was interrupted by an error while building; the canvas may be incomplete. Say so plainly."
       : "") +
+    (state.collapsed
+      ? `\nAfter your build the app itself merged the steps that were repeating per item into one Loop ("${state.collapsed.into}"). Say it in one short sentence, in the user's own terms, without naming nodes or settings.`
+      : "") +
+    (state.collapseNote
+      ? `\nApp note to pass on plainly: ${state.collapseNote}`
+      : "") +
     `\nNow tell the user in your own words: what you built (one sentence), then what is pending, one thing at a time${state.draftMode ? "; DRAFT MODE: do not request connections" : ""}. Do not rebuild anything.`;
   const messages: ModelMessage[] = [
     ...state.past.map(
