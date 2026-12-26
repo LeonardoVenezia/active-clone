@@ -1,6 +1,10 @@
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { NextResponse } from "next/server";
-import { type BuildJobState, activeBuildJob, createBuildJob } from "@/lib/agent/build-job";
+import {
+  activeBuildJob,
+  type BuildJobState,
+  createBuildJob,
+} from "@/lib/agent/build-job";
 import { append } from "@/lib/workflow-chat";
 
 /**
@@ -21,7 +25,10 @@ export async function startBackgroundBuild(input: {
   const running = await activeBuildJob(input.workflowId, input.userId);
   if (running) {
     return NextResponse.json(
-      { error: "Ya hay un armado en curso en este flujo. Esperá a que termine o cancelalo." },
+      {
+        error:
+          "Ya hay un armado en curso en este flujo. Esperá a que termine o cancelalo.",
+      },
       { status: 409 }
     );
   }
@@ -58,22 +65,33 @@ export async function startBackgroundBuild(input: {
     const { buildJobWorkflow } = await import("@/lib/agent/build-job.workflow");
     await start(buildJobWorkflow, [job.id]);
   } catch (e) {
-    console.error("[build-job] no pude arrancar el workflow", e instanceof Error ? e.message : "unknown");
+    console.error(
+      "[build-job] no pude arrancar el workflow",
+      e instanceof Error ? e.message : "unknown"
+    );
     return NextResponse.json(
-      { error: "No pude arrancar el armado en segundo plano. Probá de nuevo en un momento." },
+      {
+        error:
+          "No pude arrancar el armado en segundo plano. Probá de nuevo en un momento.",
+      },
       { status: 503 }
     );
   }
   const message = "Dale, lo armo. Te muestro acá cómo va.";
-  await append(input.userId, input.workflowId, "assistant", message).catch(() => undefined);
+  await append(input.userId, input.workflowId, "assistant", message).catch(
+    () => null
+  );
   return createUIMessageStreamResponse({
     stream: createUIMessageStream({
-      execute: async ({ writer }) => {
+      execute: ({ writer }) => {
         writer.write({ type: "text-start", id: "t1" });
         writer.write({ type: "text-delta", id: "t1", delta: message });
         writer.write({ type: "text-end", id: "t1" });
         writer.write({ type: "data-build-job", data: { id: job.id } });
-        writer.write({ type: "data-chat-result", data: { buildJobId: job.id, unified: true } });
+        writer.write({
+          type: "data-chat-result",
+          data: { buildJobId: job.id, unified: true },
+        });
       },
     }),
   });
