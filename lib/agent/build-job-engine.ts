@@ -52,6 +52,8 @@ export type BuildEngineCtx = {
     phase: BuildJobPhase,
     status: BuildJobStatus
   ) => Promise<void> | void;
+  /** Se llama en cada operación sobre el lienzo: mantiene vivo el contador de pasos. */
+  onOp?: () => void;
   shouldCancel: () => Promise<boolean>;
 };
 
@@ -84,6 +86,7 @@ function toolsFor(ctx: BuildEngineCtx, state: BuildJobState) {
     },
     onOp: () => {
       state.touched = true;
+      ctx.onOp?.();
     },
   });
   return {
@@ -364,7 +367,7 @@ export async function runFirstPass(
   state.usage.passes += 1;
   state.usage.modelCalls += r.calls;
   state.interrupted = r.failed;
-  state.timedOut = r.capHit;
+  state.stepCapped = r.capHit;
   state.errors = computeErrors(ctx, state);
   if (!state.touched && state.errors.length) {
     state.closeReason = "no-build";
@@ -414,7 +417,7 @@ export async function runCorrectivePass(
     state.interrupted = true;
   }
   if (r.capHit) {
-    state.timedOut = true;
+    state.stepCapped = true;
   }
   state.errors = computeErrors(ctx, state);
   await ctx.onState(state);
@@ -514,7 +517,7 @@ export async function runGuidePass(
     state.interrupted = true;
   }
   if (r.capHit) {
-    state.timedOut = true;
+    state.stepCapped = true;
   }
   await ctx.onState(state);
   return state;
