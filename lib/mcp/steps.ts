@@ -548,24 +548,7 @@ function validarDatos(
     );
     return;
   }
-  for (const p of def.parametros) {
-    const valor = config[p.nombre];
-    if (valor === undefined || valor === null || valor === "") {
-      if (p.obligatorio) {
-        errores.push(
-          `paso ${etiqueta}: a la operación "${def.id}" le falta "${p.nombre}" (${p.tipo}). ${p.detalle}`
-        );
-      }
-      continue;
-    }
-    if (!coincideTipo(valor, p.tipo)) {
-      errores.push(
-        `paso ${etiqueta}: "${p.nombre}" tiene que ser ${p.tipo} y llegó ${
-          Array.isArray(valor) ? "una lista" : typeof valor
-        }. ${p.detalle}`
-      );
-    }
-  }
+  validarParametros(etiqueta, config, def, errores);
   if (def.id === "applyTogether") {
     validarApplyTogether(etiqueta, config, errores);
   }
@@ -752,38 +735,30 @@ export function validarPasos(
 export const REFERENCIAS =
   'Referencias a la salida de otro paso: {{@idDelPaso:EtiquetaDelPaso.campo}}, por ejemplo {{@d:Guardar artículo.record.value.stock}} para el stock que dejó el paso "d". La forma sin arroba ({{Etiqueta.campo}}) no la resuelve el motor: si la usás, el texto llega tal cual al mail o al campo.';
 
+/** Una línea por operación del paso, con sus parámetros. */
+function lineaDeOperacion(op: {
+  id: string;
+  detalle: string;
+  devuelve: string;
+  parametros: { nombre: string; tipo: string; obligatorio?: boolean }[];
+}): string {
+  const params = op.parametros
+    .map((p) => `${p.nombre}:${p.tipo}${p.obligatorio ? " (obligatorio)" : ""}`)
+    .join(", ");
+  return `  - ${op.id}: ${op.detalle}${params ? ` Parámetros: ${params}.` : ""} Devuelve: ${op.devuelve}`;
+}
+
 /** Texto del catálogo para la herramienta pasos_catalogo. */
 export function catalogoEnTexto(): string {
-  const lineas: string[] = [];
-  lineas.push("Pasos que existen, con sus operaciones y parámetros:");
+  const lineas: string[] = [
+    "Pasos que existen, con sus operaciones y parámetros:",
+  ];
   for (const paso of PASOS_CATALOGO) {
     lineas.push("");
     lineas.push(
       `${paso.actionType}${paso.correAgente ? "" : " (no lo corre un agente)"}: ${paso.detalle}`
     );
-    if (paso.operaciones) {
-      for (const op of paso.operaciones) {
-        const params = op.parametros
-          .map(
-            (p) =>
-              `${p.nombre}:${p.tipo}${p.obligatorio ? " (obligatorio)" : ""}`
-          )
-          .join(", ");
-        lineas.push(
-          `  - ${op.id}: ${op.detalle}${params ? ` Parámetros: ${params}.` : ""} Devuelve: ${op.devuelve}`
-        );
-      }
-    } else if (paso.parametros && paso.parametros.length > 0) {
-      const params = paso.parametros
-        .map(
-          (p) =>
-            `${p.nombre}:${p.tipo}${p.obligatorio ? " (obligatorio)" : ""} — ${p.detalle}`
-        )
-        .join("; ");
-      lineas.push(`  Parámetros: ${params}. Devuelve: ${paso.devuelve}`);
-    } else {
-      lineas.push(`  Sin parámetros. Devuelve: ${paso.devuelve}`);
-    }
+    lineas.push(...lineasDePaso(paso));
     if (paso.revisarEnEditor) {
       lineas.push(`  Ojo: ${paso.revisarEnEditor}`);
     }
@@ -793,10 +768,27 @@ export function catalogoEnTexto(): string {
     `Disparadores (config.triggerType): ${DISPARADORES_CATALOGO.map((d) => `${d.tipo} — ${d.detalle}`).join("; ")}.`
   );
   lineas.push(
-    'Un paso de integración va como "servicio/accion" (por ejemplo "slack/send-message"): se puede armar y sus parámetros obligatorios se revisan, pero un agente no lo corre.'
+    'Un paso de integración va como "servicio/accion" (por ejemplo "slack/send-message"): se puede armar y sus parámetros obligatorios se revisan, pero no lo corre un agente.'
   );
   lineas.push(REFERENCIAS);
   return lineas.join("\n");
+}
+
+/** Operaciones (o parámetros) de un paso del catálogo. */
+function lineasDePaso(paso: (typeof PASOS_CATALOGO)[number]): string[] {
+  if (paso.operaciones) {
+    return paso.operaciones.map(lineaDeOperacion);
+  }
+  if (paso.parametros && paso.parametros.length > 0) {
+    const params = paso.parametros
+      .map(
+        (p) =>
+          `${p.nombre}:${p.tipo}${p.obligatorio ? " (obligatorio)" : ""} — ${p.detalle}`
+      )
+      .join("; ");
+    return [`  Parámetros: ${params}. Devuelve: ${paso.devuelve}`];
+  }
+  return [`  Sin parámetros. Devuelve: ${paso.devuelve}`];
 }
 
 /** applyTogether: la lista de operaciones puede llegar como lista o como texto JSON. */
@@ -852,5 +844,40 @@ function validarApplyTogether(
         );
       }
     });
+  }
+}
+
+/** Parámetros obligatorios y de tipo, contra la definición de la operación. */
+function validarParametros(
+  etiqueta: string,
+  config: Record<string, unknown>,
+  def: {
+    id: string;
+    parametros: {
+      nombre: string;
+      tipo: TipoParametro;
+      obligatorio?: boolean;
+      detalle: string;
+    }[];
+  },
+  errores: string[]
+): void {
+  for (const p of def.parametros) {
+    const valor = config[p.nombre];
+    if (valor === undefined || valor === null || valor === "") {
+      if (p.obligatorio) {
+        errores.push(
+          `paso ${etiqueta}: a la operación "${def.id}" le falta "${p.nombre}" (${p.tipo}). ${p.detalle}`
+        );
+      }
+      continue;
+    }
+    if (!coincideTipo(valor, p.tipo)) {
+      errores.push(
+        `paso ${etiqueta}: "${p.nombre}" tiene que ser ${p.tipo} y llegó ${
+          Array.isArray(valor) ? "una lista" : typeof valor
+        }. ${p.detalle}`
+      );
+    }
   }
 }
