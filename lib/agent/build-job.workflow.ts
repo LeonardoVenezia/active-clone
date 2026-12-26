@@ -1,5 +1,8 @@
 import type { BuildJob, BuildJobState } from "@/lib/agent/build-job";
-import { isStructuralError, shouldRunAnotherRound } from "@/lib/agent/build-job-view";
+import {
+  isStructuralError,
+  shouldRunAnotherRound,
+} from "@/lib/agent/build-job-view";
 
 /**
  * Armado en segundo plano.
@@ -36,33 +39,54 @@ export async function buildJobWorkflow(jobId: string) {
   }
 }
 
-export async function buildJobFailStep(jobId: string): Promise<{ status: string }> {
+export async function buildJobFailStep(
+  jobId: string
+): Promise<{ status: string }> {
   "use step";
-  const { getBuildJob, finishBuildJob, saveBuildText } = await import("@/lib/agent/build-job");
+  const { getBuildJob, finishBuildJob, saveBuildText } = await import(
+    "@/lib/agent/build-job"
+  );
   const { append } = await import("@/lib/workflow-chat");
   const job = await getBuildJob(jobId);
-  if (!job) return { status: "missing" };
+  if (!job) {
+    return { status: "missing" };
+  }
   const text = `${job.text.trim() ? `${job.text.trim()}\n\n` : ""}El armado se cortó por un error interno. Lo que quedó en el lienzo es lo último que alcancé a armar; decime si querés que lo retome.`;
   await saveBuildText(job.id, text);
-  await append(job.userId, job.workflowId, "assistant", text).catch(() => undefined);
+  await append(job.userId, job.workflowId, "assistant", text).catch(() => null);
   await finishBuildJob(job.id, {
     status: "failed",
     missing: ["el armado se cortó por un error interno"],
-    result: { validation: job.state.errors, timedOut: job.state.timedOut, interrupted: true, closeReason: "crashed" },
+    result: {
+      validation: job.state.errors,
+      timedOut: job.state.timedOut,
+      interrupted: true,
+      closeReason: "crashed",
+    },
   });
   return { status: "failed" };
 }
 
 async function makeCtx(job: BuildJob, deadline: number) {
-  const { runFirstPass, runCorrectivePass, runGuidePass, computeErrors } = await import("@/lib/agent/build-job-engine");
-  const { saveBuildState, saveBuildText, setBuildPhase, isBuildCancelRequested } = await import("@/lib/agent/build-job");
+  const { runFirstPass, runCorrectivePass, runGuidePass, computeErrors } =
+    await import("@/lib/agent/build-job-engine");
+  const {
+    saveBuildState,
+    saveBuildText,
+    setBuildPhase,
+    isBuildCancelRequested,
+  } = await import("@/lib/agent/build-job");
   const [{ catalogText }, { selectRoutes }] = await Promise.all([
     import("@/lib/agent/capabilities"),
     import("@/lib/model-select"),
   ]);
   const selection = selectRoutes(undefined, job.userId);
-  if (!selection.ok) throw new Error(selection.error);
-  const catalog = await catalogText(job.userId).catch(() => "Catalog unavailable right now.");
+  if (!selection.ok) {
+    throw new Error(selection.error);
+  }
+  const catalog = await catalogText(job.userId).catch(
+    () => "Catalog unavailable right now."
+  );
   let text = job.text;
   let lastWrite = 0;
   const ctx = {
@@ -79,19 +103,26 @@ async function makeCtx(job: BuildJob, deadline: number) {
       const now = Date.now();
       if (now - lastWrite > 1200) {
         lastWrite = now;
-        void saveBuildText(job.id, text).catch(() => undefined);
+        saveBuildText(job.id, text).catch(() => null);
       }
     },
     onState: async (state: BuildJobState) => {
       await saveBuildState(job.id, state);
       await saveBuildText(job.id, text);
     },
-    onPhase: async (phase: Parameters<typeof setBuildPhase>[2], status: Parameters<typeof setBuildPhase>[1]) => {
+    onPhase: async (
+      phase: Parameters<typeof setBuildPhase>[2],
+      status: Parameters<typeof setBuildPhase>[1]
+    ) => {
       await setBuildPhase(job.id, status, phase);
     },
     shouldCancel: () => isBuildCancelRequested(job.id),
   };
-  return { ctx, currentText: () => text, engine: { runFirstPass, runCorrectivePass, runGuidePass, computeErrors } };
+  return {
+    ctx,
+    currentText: () => text,
+    engine: { runFirstPass, runCorrectivePass, runGuidePass, computeErrors },
+  };
 }
 
 function outOfTime(deadline: number): boolean {
@@ -99,20 +130,33 @@ function outOfTime(deadline: number): boolean {
 }
 
 function shape(state: BuildJobState): string {
-  return JSON.stringify([state.nodes.map((n) => [n.id, n.data?.config]), state.edges]);
+  return JSON.stringify([
+    state.nodes.map((n) => [n.id, n.data?.config]),
+    state.edges,
+  ]);
 }
 
-export async function buildJobFirstStep(jobId: string): Promise<"corrective" | "finish"> {
+export async function buildJobFirstStep(
+  jobId: string
+): Promise<"corrective" | "finish"> {
   "use step";
-  const { getBuildJob, finishBuildJob, saveBuildState, setBuildPhase } = await import("@/lib/agent/build-job");
+  const { getBuildJob, finishBuildJob, saveBuildState, setBuildPhase } =
+    await import("@/lib/agent/build-job");
   const job = await getBuildJob(jobId);
-  if (!job) return "finish";
+  if (!job) {
+    return "finish";
+  }
   const deadline = new Date(job.createdAt).getTime() + capMs();
   if (job.cancelRequested) {
     await finishBuildJob(job.id, {
       status: "canceled",
       missing: [],
-      result: { validation: job.state.errors, timedOut: false, interrupted: false, closeReason: "canceled" },
+      result: {
+        validation: job.state.errors,
+        timedOut: false,
+        interrupted: false,
+        closeReason: "canceled",
+      },
     });
     return "finish";
   }
@@ -120,11 +164,20 @@ export async function buildJobFirstStep(jobId: string): Promise<"corrective" | "
     await finishBuildJob(job.id, {
       status: "partial",
       missing: ["el armado llegó al tope de tiempo sin terminar"],
-      result: { validation: job.state.errors, timedOut: true, interrupted: false, closeReason: "cap-reached" },
+      result: {
+        validation: job.state.errors,
+        timedOut: true,
+        interrupted: false,
+        closeReason: "cap-reached",
+      },
     });
     return "finish";
   }
-  await setBuildPhase(job.id, "running", job.state.skipFirstPass ? "checking" : "first");
+  await setBuildPhase(
+    job.id,
+    "running",
+    job.state.skipFirstPass ? "checking" : "first"
+  );
   const { ctx, engine } = await makeCtx(job, deadline);
   let state = job.state;
   if (state.skipFirstPass) {
@@ -133,7 +186,9 @@ export async function buildJobFirstStep(jobId: string): Promise<"corrective" | "
   } else {
     state = await engine.runFirstPass(ctx, state);
   }
-  if (!state.touched) return "finish";
+  if (!state.touched) {
+    return "finish";
+  }
   const decision = shouldRunAnotherRound({
     roundsDone: 0,
     maxRounds: MAX_ROUNDS,
@@ -146,18 +201,32 @@ export async function buildJobFirstStep(jobId: string): Promise<"corrective" | "
   return decision.run ? "corrective" : "finish";
 }
 
-export async function buildJobCorrectiveStep(jobId: string): Promise<"corrective" | "finish"> {
+export async function buildJobCorrectiveStep(
+  jobId: string
+): Promise<"corrective" | "finish"> {
   "use step";
-  const { getBuildJob, saveBuildState, isBuildCancelRequested } = await import("@/lib/agent/build-job");
+  const { getBuildJob, saveBuildState, isBuildCancelRequested } = await import(
+    "@/lib/agent/build-job"
+  );
   const job = await getBuildJob(jobId);
-  if (!job) return "finish";
+  if (!job) {
+    return "finish";
+  }
   const deadline = new Date(job.createdAt).getTime() + capMs();
-  if (job.cancelRequested || (await isBuildCancelRequested(job.id))) return "finish";
-  if (outOfTime(deadline)) return "finish";
+  if (job.cancelRequested || (await isBuildCancelRequested(job.id))) {
+    return "finish";
+  }
+  if (outOfTime(deadline)) {
+    return "finish";
+  }
   const { ctx, engine } = await makeCtx(job, deadline);
   const before = shape(job.state);
   const errorsBefore = job.state.errors.length;
-  const state = await engine.runCorrectivePass(ctx, job.state, job.state.rounds.length + 1);
+  const state = await engine.runCorrectivePass(
+    ctx,
+    job.state,
+    job.state.rounds.length + 1
+  );
   const changed = shape(state) !== before;
   const errorsAfter = state.errors.length;
   const decision = shouldRunAnotherRound({
@@ -171,68 +240,157 @@ export async function buildJobCorrectiveStep(jobId: string): Promise<"corrective
   });
   state.rounds = [
     ...state.rounds,
-    { round: state.rounds.length + 1, errorsBefore, errorsAfter, changed, reason: decision.reason },
+    {
+      round: state.rounds.length + 1,
+      errorsBefore,
+      errorsAfter,
+      changed,
+      reason: decision.reason,
+    },
   ];
   await saveBuildState(job.id, state);
   return decision.run ? "corrective" : "finish";
 }
 
-export async function buildJobFinishStep(jobId: string): Promise<{ status: string }> {
-  "use step";
-  const [{ getBuildJob, finishBuildJob, saveBuildState, saveBuildText, setBuildPhase }, { pendingForUser }, { layoutPositions }, { append }] =
-    await Promise.all([
-      import("@/lib/agent/build-job"),
-      import("@/lib/agent/pending-summary"),
-      import("@/lib/auto-layout"),
-      import("@/lib/workflow-chat"),
-    ]);
-  const job = await getBuildJob(jobId);
-  if (!job) return { status: "missing" };
-  const deadline = new Date(job.createdAt).getTime() + capMs();
-  const state = job.state;
-  const canceled = job.cancelRequested;
+const MISSING_PREFIX = /^-\s*/;
+const MISSING_HEADER = /^qué falta:$/i;
 
-  // Lienzo: posiciones y limpieza de marcadores, igual que en el armado del request.
+type LayoutFn = (
+  nodes: Array<{ id: string }>,
+  edges: Array<{ source: string; target: string }>
+) => Map<string, { x: number; y: number }>;
+
+function hasTypeMarker(c: Record<string, unknown>): boolean {
+  return (
+    typeof c.actionType === "string" ||
+    typeof c.triggerType === "string" ||
+    typeof c.scheduleCron === "string" ||
+    typeof c.cron === "string"
+  );
+}
+
+// Lienzo: posiciones y limpieza de marcadores, igual que en el armado del request.
+function prepareCanvas(state: BuildJobState, layoutPositions: LayoutFn): void {
   if (state.startedEmpty && state.nodes.length) {
     const pos = layoutPositions(state.nodes, state.edges);
     for (const n of state.nodes) {
       const p = pos.get(n.id);
-      if (p) (n as { position?: unknown }).position = p;
+      if (p) {
+        (n as { position?: unknown }).position = p;
+      }
     }
   }
   for (const n of state.nodes) {
     const c = n.data?.config;
-    if (
-      c?.placeholder === true &&
-      (typeof c.actionType === "string" ||
-        typeof c.triggerType === "string" ||
-        typeof c.scheduleCron === "string" ||
-        typeof c.cron === "string")
-    ) {
-      delete c.placeholder;
+    if (c?.placeholder === true && hasTypeMarker(c)) {
+      c.placeholder = undefined;
     }
   }
+}
 
-  const { ctx, currentText, engine } = await makeCtx({ ...job, state }, deadline);
+function missingLinesFor(
+  state: BuildJobState,
+  pendingForUser: (errors: string[]) => string
+): string[] {
+  if (!(state.touched && state.errors.length)) {
+    return [];
+  }
+  return pendingForUser(state.errors)
+    .split("\n")
+    .map((l) => l.replace(MISSING_PREFIX, "").trim())
+    .filter((l) => l && !MISSING_HEADER.test(l));
+}
+
+function partialNotice(state: BuildJobState, missingLines: string): string {
+  let why = "";
+  if (state.interrupted) {
+    why = " (se cortó una llamada al modelo)";
+  } else if (state.timedOut) {
+    why = " (llegó al tiempo límite)";
+  }
+  let unresolved = "";
+  if (state.errors.length) {
+    const plural = state.errors.length === 1 ? "" : "s";
+    unresolved = `, ${state.errors.length} punto${plural} sin resolver`;
+  }
+  const tail = missingLines ? `\n\n${missingLines}` : "";
+  return `\n\nEstado del armado: PARCIAL${why}${unresolved}. Lo que sigue describe lo que quedó en el lienzo; puede no cumplir todo lo pedido.${tail}\n\nPara seguir: pedime que lo corrija de nuevo, o tocá «Deshacer último cambio» para volver a como estaba.`;
+}
+
+function finalStatus(
+  state: BuildJobState,
+  canceled: boolean,
+  text: string
+): string {
+  if (canceled) {
+    return "canceled";
+  }
+  if (!state.touched) {
+    // Un pedido que terminó siendo sólo conversación no es un armado fallido.
+    return text.trim() ? "done" : "failed";
+  }
+  if (state.interrupted || state.timedOut || state.errors.length) {
+    return "partial";
+  }
+  return "done";
+}
+
+export async function buildJobFinishStep(
+  jobId: string
+): Promise<{ status: string }> {
+  "use step";
+  const [
+    {
+      getBuildJob,
+      finishBuildJob,
+      saveBuildState,
+      saveBuildText,
+      setBuildPhase,
+    },
+    { pendingForUser },
+    { layoutPositions },
+    { append },
+  ] = await Promise.all([
+    import("@/lib/agent/build-job"),
+    import("@/lib/agent/pending-summary"),
+    import("@/lib/auto-layout"),
+    import("@/lib/workflow-chat"),
+  ]);
+  const job = await getBuildJob(jobId);
+  if (!job) {
+    return { status: "missing" };
+  }
+  const deadline = new Date(job.createdAt).getTime() + capMs();
+  const state = job.state;
+  const canceled = job.cancelRequested;
+
+  prepareCanvas(state, layoutPositions);
+
+  const { ctx, currentText, engine } = await makeCtx(
+    { ...job, state },
+    deadline
+  );
   if (state.touched && !canceled) {
     await engine.runGuidePass(ctx, state);
   }
   const text = currentText();
 
-  const missingLines = state.touched && state.errors.length ? pendingForUser(state.errors) : "";
-  const missing = missingLines
-    .split("\n")
-    .map((l) => l.replace(/^-\s*/, "").trim())
-    .filter((l) => l && !/^qué falta:$/i.test(l));
+  const missingLines =
+    state.touched && state.errors.length ? pendingForUser(state.errors) : "";
+  const missing = missingLinesFor(state, pendingForUser);
 
   let notice = "";
   if (canceled) {
     notice =
       "\n\nCancelaste el armado. Dejé en el lienzo lo que ya estaba hecho; si querés, lo retomo.";
-  } else if (state.touched && (state.interrupted || state.timedOut || state.errors.length)) {
-    notice = `\n\nEstado del armado: PARCIAL${state.interrupted ? " (se cortó una llamada al modelo)" : state.timedOut ? " (llegó al tiempo límite)" : ""}${state.errors.length ? `, ${state.errors.length} punto${state.errors.length === 1 ? "" : "s"} sin resolver` : ""}. Lo que sigue describe lo que quedó en el lienzo; puede no cumplir todo lo pedido.${missingLines ? `\n\n${missingLines}` : ""}\n\nPara seguir: pedime que lo corrija de nuevo, o tocá «Deshacer último cambio» para volver a como estaba.`;
+  } else if (
+    state.touched &&
+    (state.interrupted || state.timedOut || state.errors.length)
+  ) {
+    notice = partialNotice(state, missingLines);
   } else if (state.touched) {
-    notice = "\n\nQuedó todo en el lienzo. Revisalo y pedime los cambios que quieras.";
+    notice =
+      "\n\nQuedó todo en el lienzo. Revisalo y pedime los cambios que quieras.";
   }
 
   const finalText =
@@ -251,23 +409,16 @@ export async function buildJobFinishStep(jobId: string): Promise<{ status: strin
         edges: state.edges,
         updatedAt: new Date(),
       })
-      .where(and(eq(workflows.id, job.workflowId), eq(workflows.userId, job.userId)));
+      .where(
+        and(eq(workflows.id, job.workflowId), eq(workflows.userId, job.userId))
+      );
   }
   await saveBuildText(job.id, finalText);
   await saveBuildState(job.id, state);
   await setBuildPhase(job.id, "running", "saving");
   await append(job.userId, job.workflowId, "assistant", finalText);
 
-  const status = canceled
-    ? "canceled"
-    : !state.touched
-      ? // Un pedido que terminó siendo sólo conversación no es un armado fallido.
-        text.trim()
-        ? "done"
-        : "failed"
-      : state.interrupted || state.timedOut || state.errors.length
-        ? "partial"
-        : "done";
+  const status = finalStatus(state, canceled, text);
   await finishBuildJob(job.id, {
     status,
     missing,
