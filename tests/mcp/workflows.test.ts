@@ -159,7 +159,10 @@ test("un workflow con un paso de pago no se ejecuta y el error dice quién lo de
   const c = ctx();
   const nodos = [
     disparador(),
-    paso("cobrar", "Cobrar seña", "mercadopago/create-payment"),
+    paso("cobrar", "Cobrar seña", "mercadopago/create-payment-link", {
+      title: "Seña",
+      unitPrice: 1000,
+    }),
   ];
   await call(
     "workflow_editar",
@@ -183,7 +186,11 @@ test("un workflow con una integración que no cobra tampoco se ejecuta, y se exp
   const c = ctx();
   const nodos = [
     disparador(),
-    paso("mail", "Enviar mail", "resend/send-email"),
+    paso("mail", "Enviar mail", "resend/send-email", {
+      emailTo: "ventas@distribuidora-rosario.com.ar",
+      emailSubject: "Hola",
+      emailBody: "Texto",
+    }),
   ];
   await call(
     "workflow_editar",
@@ -249,7 +256,7 @@ test("el bloqueo mira también los pasos de adentro de un Loop", () => {
             {
               id: "s1",
               label: "Cobrar",
-              actionType: "mercadopago/create-payment",
+              actionType: "mercadopago/create-payment-link",
             },
           ],
         },
@@ -459,7 +466,10 @@ test("una integracion no se rechaza: se guarda con advertencia y sin decir que e
   const c = ctx();
   const nodos = [
     disparador(),
-    paso("slack", "Avisar", "slack/send-message", {}),
+    paso("slack", "Avisar", "slack/send-message", {
+      slackChannel: "#general",
+      slackMessage: "Hola",
+    }),
   ];
   const result = await call(
     "workflow_editar",
