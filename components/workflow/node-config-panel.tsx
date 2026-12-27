@@ -412,13 +412,17 @@ export const PanelInner = () => {
     updateNodeData({ id: selectedNode.id, data: { config } });
   };
 
-  const handleUpdateConfig = (key: string, value: string) => {
+  // Acepta también booleanos y números: la configuración de reintento los usa.
+  const handleUpdateConfig = (
+    key: string,
+    value: string | number | boolean | undefined
+  ) => {
     if (!selectedNode) {
       return;
     }
     let newConfig =
       key === "actionType"
-        ? withActionDefaults(selectedNode.data.config || {}, value)
+        ? withActionDefaults(selectedNode.data.config || {}, String(value))
         : { ...selectedNode.data.config, [key]: value };
 
     // When action type changes, clear the integrationId since it may not be valid for the new action
@@ -447,7 +451,7 @@ export const PanelInner = () => {
       );
       autoSelectIntegration(
         selectedNode.id,
-        value,
+        String(value),
         newConfig,
         newController.signal
       );
@@ -998,6 +1002,97 @@ export const PanelInner = () => {
                   </p>
                 </div>
               )}
+
+              {selectedNode.data.type === "action" &&
+                Boolean(selectedNode.data.config?.actionType) && (
+                  <div className="space-y-2 rounded-lg border p-3">
+                    <label
+                      className="flex items-center gap-2 text-sm"
+                      htmlFor="node-retry-enabled"
+                    >
+                      <input
+                        checked={selectedNode.data.config?.retryEnabled === true}
+                        disabled={isGenerating || !canEdit}
+                        id="node-retry-enabled"
+                        onChange={(event) =>
+                          handleUpdateConfig(
+                            "retryEnabled",
+                            event.target.checked ? true : undefined
+                          )
+                        }
+                        type="checkbox"
+                      />
+                      Reintentar este paso si falla
+                    </label>
+                    <p className="text-muted-foreground text-xs">
+                      Sólo se reintentan fallas pasajeras: sin conexión, tiempo
+                      agotado, límite del servicio o error del proveedor. Nunca
+                      un dato inválido, una credencial vencida ni una
+                      aprobación rechazada. Apagado, el paso se comporta como
+                      siempre.
+                    </p>
+                    {selectedNode.data.config?.retryEnabled === true && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <Label className="text-xs" htmlFor="node-retry-attempts">
+                            Intentos
+                          </Label>
+                          <select
+                            className="h-8 w-full rounded-md border bg-transparent px-2 text-sm"
+                            disabled={isGenerating || !canEdit}
+                            id="node-retry-attempts"
+                            onChange={(event) =>
+                              handleUpdateConfig(
+                                "retryMaxAttempts",
+                                Number(event.target.value)
+                              )
+                            }
+                            value={String(
+                              selectedNode.data.config?.retryMaxAttempts ?? 3
+                            )}
+                          >
+                            {[2, 3, 4, 5].map((value) => (
+                              <option key={value} value={value}>
+                                {value}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs" htmlFor="node-retry-delay">
+                            Espera entre intentos
+                          </Label>
+                          <select
+                            className="h-8 w-full rounded-md border bg-transparent px-2 text-sm"
+                            disabled={isGenerating || !canEdit}
+                            id="node-retry-delay"
+                            onChange={(event) =>
+                              handleUpdateConfig(
+                                "retryDelaySeconds",
+                                Number(event.target.value)
+                              )
+                            }
+                            value={String(
+                              selectedNode.data.config?.retryDelaySeconds ?? 2
+                            )}
+                          >
+                            <option value="2">2 segundos</option>
+                            <option value="5">5 segundos</option>
+                            <option value="15">15 segundos</option>
+                            <option value="30">30 segundos</option>
+                          </select>
+                        </div>
+                      </div>
+                    )}
+                    {selectedNode.data.config?.retryEnabled === true &&
+                      (selectedNode.data.config?.retryBackoff ?? "double") ===
+                        "double" && (
+                        <p className="text-muted-foreground text-xs">
+                          La espera se duplica en cada intento.
+                        </p>
+                      )}
+                  </div>
+                )}
 
               {selectedNode.data.type !== "action" ||
               selectedNode.data.config?.actionType ? (

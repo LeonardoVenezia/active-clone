@@ -39,6 +39,7 @@ import {
 } from "./steps/approval";
 import { markExecutionStartErrorStep } from "./steps/execution-status";
 import { joinStep } from "./steps/join";
+import { recordRunOutcomeStep } from "./steps/run-outcome";
 import { solutionOmittedStep } from "./steps/solution-omitted";
 import type { StepContext } from "./steps/step-handler";
 import { triggerStep } from "./steps/trigger";
@@ -131,6 +132,15 @@ export type WorkflowExecutionInput = {
   organizationId?: string; // Scoped organization for the company-variable guard
   dataOrganizationId?: string; // Server-resolved organization for the Datos action (never from node config)
   dataCanDefineFields?: boolean; // Server-decided: the runner is owner/admin of that organization (never from node config)
+  /**
+   * Reintento desde un paso: arranca en `fromNodeId` con las salidas que ya
+   * habían quedado guardadas de los pasos anteriores. Los pasos previos no se
+   * vuelven a ejecutar (no repiten efectos).
+   */
+  resume?: {
+    fromNodeId: string;
+    priorOutputs: Record<string, { label: string; data: unknown }>;
+  };
 };
 
 /**
@@ -586,6 +596,24 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
 
   const outputs: NodeOutputs = {};
   const results: Record<string, ExecutionResult> = {};
+
+  // Reintento desde un paso: lo que ya había salido bien queda como dato
+  // disponible y como resultado exitoso, para que las referencias del flujo
+  // sigan resolviendo y el cierre no marque la corrida como fallada por pasos
+  // que esta corrida no ejecutó.
+  const resume = input.resume;
+  if (resume) {
+    for (const [priorNodeId, prior] of Object.entries(resume.priorOutputs)) {
+      outputs[priorNodeId.replace(/[^a-zA-Z0-9]/g, "_")] = {
+        label: prior.label,
+        data: prior.data,
+      };
+      results[priorNodeId] = { success: true, data: prior.data };
+    }
+    console.log("[Workflow Executor] Resuming from step:", resume.fromNodeId, {
+      priorSteps: Object.keys(resume.priorOutputs).length,
+    });
+  }
 
   // Un Loop anidado multiplica ítems: la corrida lleva un tope global de
   // ejecuciones de paso, además del `maxItems` de cada Loop. Ver lib/loop-budget.ts.
@@ -1664,11 +1692,15 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
 
   const skipCandidates: { label: string; nodes: Set<string> }[] = [];
   // Execute from each trigger node in parallel
+  const workflowStartTime = Date.now();
   try {
     console.log("[Workflow Executor] Starting execution from trigger nodes");
-    const workflowStartTime = Date.now();
 
-    await Promise.all(triggerNodes.map((trigger) => executeNode(trigger.id)));
+    if (resume) {
+      await executeNode(resume.fromNodeId);
+    } else {
+      await Promise.all(triggerNodes.map((trigger) => executeNode(trigger.id)));
+    }
 
     const finalSuccess = Object.values(results).every((r) => r.success);
     const duration = Date.now() - workflowStartTime;
@@ -1691,21 +1723,19 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
     // Update execution record if we have an executionId
     if (executionId) {
       try {
-        await triggerStep({
-          triggerData: {},
-          _workflowComplete: {
-            executionId,
-            status: finalSuccess ? "success" : "error",
-            output: skipReasons.length
-              ? {
-                  skipped: true,
-                  message: skipReasons.join(". "),
-                  lastExecuted: Object.values(results).at(-1)?.data,
-                }
-              : Object.values(results).at(-1)?.data,
-            error: Object.values(results).find((r) => !r.success)?.error,
-            startTime: workflowStartTime,
-          },
+        await recordRunOutcomeStep({
+          executionId,
+          status: finalSuccess ? "success" : "error",
+          output: skipReasons.length
+            ? {
+                skipped: true,
+                message: skipReasons.join(". "),
+                lastExecuted: Object.values(results).at(-1)?.data,
+              }
+            : Object.values(results).at(-1)?.data,
+          error: Object.values(results).find((r) => !r.success)?.error,
+          startTime: workflowStartTime,
+          ...(resume ? { resumedFromNodeId: resume.fromNodeId } : {}),
         });
         console.log("[Workflow Executor] Updated execution record");
       } catch (error) {
@@ -1732,14 +1762,12 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
     // Update execution record with error if we have an executionId
     if (executionId) {
       try {
-        await triggerStep({
-          triggerData: {},
-          _workflowComplete: {
-            executionId,
-            status: "error",
-            error: errorMessage,
-            startTime: Date.now(),
-          },
+        await recordRunOutcomeStep({
+          executionId,
+          status: "error",
+          error: errorMessage,
+          startTime: workflowStartTime,
+          ...(resume ? { resumedFromNodeId: resume.fromNodeId } : {}),
         });
       } catch (logError) {
         console.error("[Workflow Executor] Failed to log error:", logError);

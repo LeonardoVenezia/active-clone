@@ -3,6 +3,7 @@
  * These replace the HTTP endpoint for better security
  */
 import "server-only";
+import type { RunFailureSummary, StepFailureDetail } from "./reliability/types";
 import type { TemplateDiagnostic } from "./template-diagnostics";
 
 import { eq } from "drizzle-orm";
@@ -39,6 +40,7 @@ export async function logStepStartDb(
       status: "running",
       input: params.input,
       warnings: params.warnings?.length ? params.warnings : undefined,
+      attempts: 1,
       startedAt: new Date(),
     })
     .returning();
@@ -49,12 +51,31 @@ export async function logStepStartDb(
   };
 }
 
+/**
+ * Marca cuántos intentos lleva el paso. Se escribe mientras corre, así una
+ * corrida que se corta en medio de un reintento no queda diciendo "1 intento".
+ */
+export async function logStepAttemptDb(params: {
+  logId: string;
+  attempts: number;
+}): Promise<void> {
+  if (!params.logId) {
+    return;
+  }
+  await db
+    .update(workflowExecutionLogs)
+    .set({ attempts: params.attempts })
+    .where(eq(workflowExecutionLogs.id, params.logId));
+}
+
 export type LogStepCompleteParams = {
   logId: string;
   startTime: number;
   status: "success" | "error";
   output?: unknown;
   error?: string;
+  attempts?: number;
+  failure?: StepFailureDetail;
 };
 
 /**
@@ -71,6 +92,8 @@ export async function logStepCompleteDb(
       status: params.status,
       output: params.output,
       error: params.error,
+      ...(params.attempts === undefined ? {} : { attempts: params.attempts }),
+      ...(params.failure ? { failure: params.failure } : {}),
       completedAt: new Date(),
       duration: duration.toString(),
     })
@@ -83,6 +106,7 @@ export type LogWorkflowCompleteParams = {
   output?: unknown;
   error?: string;
   startTime: number;
+  failure?: RunFailureSummary;
 };
 
 /**
@@ -99,6 +123,7 @@ export async function logWorkflowCompleteDb(
       status: params.status,
       output: params.output,
       error: params.error,
+      ...(params.failure ? { failure: params.failure } : {}),
       completedAt: new Date(),
       duration: duration.toString(),
     })

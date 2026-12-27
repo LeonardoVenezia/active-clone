@@ -32,3 +32,29 @@ export async function sendAccountVerificationEmail(email: string, url: string) {
   });
   if (result.error) throw new Error("Account verification email could not be sent");
 }
+
+/**
+ * Aviso de que una corrida falló. Va al dueño de la empresa, no al cliente
+ * final. Si el mail no está configurado, falla en voz alta: el llamador deja
+ * registrado que no se pudo avisar.
+ */
+export async function sendRunFailureEmail(options: {
+  to: string[];
+  subject: string;
+  text: string;
+}) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.RESEND_FROM_EMAIL;
+  if (!apiKey || !from) {
+    throw new Error("El aviso por mail no está configurado");
+  }
+  const result = await new Resend(apiKey).emails.send({
+    from,
+    to: options.to,
+    subject: options.subject,
+    text: options.text,
+  });
+  if (result.error) {
+    throw new Error("El aviso por mail no se pudo enviar");
+  }
+}
