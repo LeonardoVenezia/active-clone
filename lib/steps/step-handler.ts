@@ -8,8 +8,14 @@ import { buildStepFailure } from "../reliability/failure-detail";
 import {
   decideRetry,
   type RetryDecision,
+  type RetrySettings,
   retrySettingsFromConfig,
 } from "../reliability/retry-policy";
+import {
+  accionConEfecto,
+  motivoSinReintento,
+  retrySettingsParaPaso,
+} from "../reliability/side-effects";
 import type {
   StepFailureBusiness,
   StepFailureDetail,
@@ -338,6 +344,51 @@ function describirFallaDePaso(params: {
   return { errorMessage, failure };
 }
 
+/**
+ * El texto que explica la falla: si el paso tiene efecto, dice que no se
+ * reintenta y que se revise si el primero llegó; si no, el aviso de intentos
+ * de siempre.
+ */
+function conMotivoDelPaso(params: {
+  failure: StepFailureDetail;
+  conEfecto: boolean;
+  accion?: string;
+  decision: RetryDecision;
+  maxAttempts: number;
+}): StepFailureBusiness {
+  const motivo = params.conEfecto ? motivoSinReintento(params.accion) : null;
+  if (motivo) {
+    return { ...params.failure.business, hint: motivo };
+  }
+  return conAvisoDeIntentos(
+    params.failure.business,
+    params.decision,
+    params.maxAttempts
+  );
+}
+
+/**
+ * Reintento que le corresponde a este paso. Un paso que cobra, factura o manda
+ * algo no se reintenta solo: si el primero llegó y la respuesta se perdió, el
+ * reintento lo duplica.
+ */
+function reintentoDelPaso(
+  input: StepInput,
+  context: StepContextWithWorkflow | undefined
+): { accion?: string; conEfecto: boolean; retrySettings: RetrySettings } {
+  const config = input as unknown as Record<string, unknown>;
+  const accion = context?.nodeType;
+  return {
+    accion,
+    conEfecto: accionConEfecto(accion, config),
+    retrySettings: retrySettingsParaPaso(
+      retrySettingsFromConfig(config),
+      accion,
+      config
+    ),
+  };
+}
+
 export async function withStepLogging<TInput extends StepInput, TOutput>(
   input: TInput,
   stepLogic: () => Promise<TOutput>,
@@ -347,9 +398,7 @@ export async function withStepLogging<TInput extends StepInput, TOutput>(
   const context = input._context as StepContextWithWorkflow | undefined;
   const loggedInput = stripInternalFields(input);
   const logInfo = await logStepStart(context, loggedInput);
-  const retrySettings = retrySettingsFromConfig(
-    input as unknown as Record<string, unknown>
-  );
+  const { accion, conEfecto, retrySettings } = reintentoDelPaso(input, context);
 
   const describe = (error: unknown, intentos: number) =>
     describirFallaDePaso({
@@ -421,11 +470,13 @@ export async function withStepLogging<TInput extends StepInput, TOutput>(
     }
 
     const { failure } = describe(outcome.errorMessage, attempts);
-    failure.business = conAvisoDeIntentos(
-      failure.business,
+    failure.business = conMotivoDelPaso({
+      failure,
+      conEfecto,
+      accion,
       decision,
-      retrySettings.maxAttempts
-    );
+      maxAttempts: retrySettings.maxAttempts,
+    });
     const rawResult = outcome.result ?? outcome.error;
     await finishError(
       outcome.errorMessage,

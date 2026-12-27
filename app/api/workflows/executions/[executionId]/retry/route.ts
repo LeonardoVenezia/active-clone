@@ -18,6 +18,7 @@ import {
   buildResumePlan,
   type ResumePlan,
 } from "@/lib/reliability/resume-plan";
+import { accionConEfecto } from "@/lib/reliability/side-effects";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
 import { publishedSnapshot } from "@/lib/workflows/published";
 import { needsDatosContext, startWorkflowRun } from "@/lib/workflows/start-run";
@@ -58,6 +59,25 @@ function validarPasoDeReanudacion(
         {
           error:
             "Ese paso ya no existe en el flujo: el flujo cambió desde esta corrida. Ejecutalo completo.",
+        },
+        { status: 409 }
+      ),
+    };
+  }
+  // Un paso que cobra, factura o manda algo puede haber llegado antes de que
+  // se cortara la respuesta: reintentarlo desde ahí lo duplica.
+  const actionType = targetNode?.data?.config?.actionType as string | undefined;
+  if (
+    accionConEfecto(
+      actionType,
+      targetNode?.data?.config as Record<string, unknown> | undefined
+    )
+  ) {
+    return {
+      error: NextResponse.json(
+        {
+          error:
+            "El paso que falló cobra, factura o manda algo: si el intento anterior llegó, reintentarlo lo duplica. Revisá en el servicio si el primero llegó. Si no llegó, ejecutá el flujo completo.",
         },
         { status: 409 }
       ),
