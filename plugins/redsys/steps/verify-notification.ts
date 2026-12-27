@@ -51,57 +51,6 @@ async function stepHandler(
     };
   }
 
-// Verifies the notification Redsys posts back to the merchant URL, the same way
-// redsys-easy does (MIT, javiertury/redsys-easy).
-
-import { fetchCredentials } from "@/lib/credential-fetcher";
-import { type StepInput, withStepLogging } from "@/lib/steps/step-handler";
-import type { RedsysCredentials } from "../credentials";
-import {
-  NOT_CONFIGURED_ERROR,
-  decodeMerchantParameters,
-  signaturesMatch,
-  signSha256,
-} from "./shared";
-
-type VerifyNotificationResult =
-  | {
-      success: true;
-      valid: boolean;
-      order: string;
-      amountInCents: number;
-      responseCode: number;
-      authorized: boolean;
-      authorizationCode: string;
-      cardNumber: string;
-      errorCode: string;
-    }
-  | { success: false; error: string };
-
-export type VerifyNotificationInput = StepInput & {
-  merchantParameters: string;
-  signature: string;
-  integrationId?: string;
-};
-
-async function stepHandler(
-  input: VerifyNotificationInput,
-  credentials: RedsysCredentials
-): Promise<VerifyNotificationResult> {
-  const secretKey = credentials.REDSYS_SECRET_KEY;
-  if (!secretKey) {
-    return { success: false, error: NOT_CONFIGURED_ERROR };
-  }
-
-  const parameters = input.merchantParameters?.toString().trim();
-  const signature = input.signature?.toString().trim();
-  if (!(parameters && signature)) {
-    return {
-      success: false,
-      error: "Both Ds_MerchantParameters and Ds_Signature are required",
-    };
-  }
-
   let decoded: Record<string, string>;
   try {
     decoded = decodeMerchantParameters(parameters);
