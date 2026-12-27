@@ -15,7 +15,7 @@ const etsyPlugin: IntegrationPlugin = {
   type: "etsy",
   label: "Etsy",
   description:
-    "Tienda de Etsy: listings activos y detalle de un listing. Los pedidos y el stock necesitan OAuth, que todavia no esta",
+    "Lee los listings de tu tienda de Etsy. Por ahora solo listings: pedidos y stock todavia no estan disponibles",
   icon: EtsyIcon,
 
   formFields: [

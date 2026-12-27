@@ -121,6 +121,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Microsoft 365**: Listar mails (Outlook), Leer un mail (Outlook), Enviar mail (Outlook), Listar eventos (Microsoft Calendar), Crear evento (Microsoft Calendar), Listar archivos (OneDrive), Subir archivo (OneDrive), Leer rango de Excel, Escribir rango de Excel
 - **Notion**: Crear pagina, Agregar contenido, Consultar base, Leer pagina
 - **Nubefact**: Create Invoice, Get Invoice, Cancel Invoice
+- **PayPal**: Crear orden, Capturar orden, Leer orden, Reembolsar
 - **PayU LatAm**: Create Payment Link, Get Transaction
 - **Perplexity**: Search Web, Ask Question, Research Topic
 - **PlacetoPay**: Create Payment Session, Get Session

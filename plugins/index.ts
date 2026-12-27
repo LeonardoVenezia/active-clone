@@ -56,6 +56,7 @@ import "./mercadopago";
 import "./microsoft";
 import "./notion";
 import "./nubefact";
+import "./paypal";
 import "./payu";
 import "./perplexity";
 import "./placetopay";

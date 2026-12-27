@@ -59,6 +59,7 @@ Aviso sobre el dato: en esa copia los 252 flujos figuran inactivos, así que sir
 | Supabase | URL + service role key | Leer filas, Insertar fila, Actualizar filas |
 | Envia.com | Token + entorno | Cotizar envio, Generar guia, Rastrear envio, Cancelar guia |
 | Falabella Seller Center (ampliada) | User ID + API key firmada | Get Products, Actualizar stock, Listar ordenes, Leer items de una orden |
+| PayPal | Client id + secret (client credentials, sandbox o live) | Crear orden, Capturar orden, Leer orden, Reembolsar. Tiene sandbox de verdad |
 | Etsy | Keystring + shared secret | Listar listings activos, Leer listing. Solo endpoints publicos: pedidos y stock necesitan OAuth 2.0 con token de una hora y todavia no hay lane de OAuth para Etsy |
 | Amazon | Refresh token LWA + claves AWS (SP-API) | Listar pedidos, Leer pedido, Leer items de un pedido, Ver stock FBA. Necesita cuenta de vendedor con app autorizada en Seller Central; no hay sandbox |
 | Siigo | Usuario + access key (Colombia) | Crear factura, Consultar factura, Listar clientes, Listar productos. Necesita cuenta Siigo con NIT; no hay sandbox, las credenciales de prueba se piden a soporte |
@@ -74,6 +75,15 @@ Alegra, ARCA, Bsale, Chatwoot, Chilexpress, Clerk, Conekta, Correo Argentino, Cu
 | MailerLite | Alternativa barata para listas chicas | API key |
 | ActiveCampaign | Automatizaciones de mail con CRM | API key + URL de la cuenta |
 | Pipedrive | CRM | API token |
+
+### Pendiente para completar Etsy
+
+Etsy quedo en modo lectura de listings. Falta:
+- Lane de OAuth 2.0 con refresh rotativo (el access token de Etsy dura una hora y hay que refrescarlo).
+- Tienda de Etsy propia.
+- App aprobada por Etsy: sin revision no hay acceso a produccion.
+
+Con esas tres cosas se suman pedidos (receipts) y stock por listing.
 
 ### Pendiente, OAuth propio (depende de Leo)
 
@@ -183,6 +193,7 @@ Medido en reloj de pared, desde el primer archivo hasta los tests en verde. El p
 | Envia.com | 35 s | Verificar el contrato en docs.envia.com antes de escribir |
 | Falabella (ampliar) | 30 s | Acciones Action=..., firma HMAC y POST para stock |
 | Siigo | 20 s | /auth contesta 400 con el cuerpo del error, no 401; Partner-Id en todas las llamadas |
+| PayPal | 20 s | Token de client credentials con Basic auth; el sandbox y live son hosts y claves distintas |
 | Amazon SP-API | 40 s | Firma SigV4 a mano y el token de LWA aparte; conviene comparar la firma contra una implementacion de referencia |
 
 Lo que come tiempo de verdad no es escribir: es verificar contra la API real de cada proveedor, que necesita la cuenta y la clave.
