@@ -58,6 +58,16 @@ export type StartRunInput = {
   companyScope?: { userId: string; organizationId: string };
   dataOrganizationId?: string;
   dataCanDefineFields?: boolean;
+  /** Cómo arrancó: manual (botón/agente), webhook, horario, integración o reintento. */
+  triggerKind?: string;
+  /** Reintento desde un paso: corrida original y paso por el que arranca. */
+  retryOfExecutionId?: string;
+  retryFromNodeId?: string;
+  /** Salidas guardadas de los pasos que ya salieron bien (sólo en un reintento). */
+  resume?: {
+    fromNodeId: string;
+    priorOutputs: Record<string, { label: string; data: unknown }>;
+  };
 };
 
 export type RunRefusal = {
@@ -128,6 +138,13 @@ export async function startWorkflowRun(
         userId: request.runnerUserId,
         status: "running",
         input: request.input,
+        triggerKind: request.triggerKind ?? "manual",
+        ...(request.retryOfExecutionId
+          ? { retryOfExecutionId: request.retryOfExecutionId }
+          : {}),
+        ...(request.retryFromNodeId
+          ? { retryFromNodeId: request.retryFromNodeId }
+          : {}),
       })
       .returning();
     return row;
@@ -148,6 +165,7 @@ export async function startWorkflowRun(
         organizationId: request.companyScope?.organizationId,
         dataOrganizationId: request.dataOrganizationId,
         dataCanDefineFields: request.dataCanDefineFields,
+        ...(request.resume ? { resume: request.resume } : {}),
       },
     ]);
     return { ok: true, executionId: execution.id };

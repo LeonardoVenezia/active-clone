@@ -4,10 +4,14 @@
  * Uses direct database calls for security (no HTTP endpoint)
  */
 import "server-only";
+import { buildStepFailure } from "../reliability/failure-detail";
+import { decideRetry, retrySettingsFromConfig } from "../reliability/retry-policy";
+import type { StepFailureDetail } from "../reliability/types";
 import type { TemplateDiagnostic } from "../template-diagnostics";
 
 import { redactSensitiveData } from "../utils/redact";
 import {
+  logStepAttemptDb,
   logStepCompleteDb,
   logStepStartDb,
   logWorkflowCompleteDb,
@@ -72,7 +76,8 @@ async function logStepComplete(
   logInfo: LogInfo,
   status: "success" | "error",
   output?: unknown,
-  error?: string
+  error?: string,
+  extra?: { attempts?: number; failure?: StepFailureDetail }
 ): Promise<void> {
   if (!logInfo.logId) {
     return;
@@ -87,6 +92,8 @@ async function logStepComplete(
       status,
       output: redactedOutput,
       error,
+      ...(extra?.attempts === undefined ? {} : { attempts: extra.attempts }),
+      ...(extra?.failure ? { failure: extra.failure } : {}),
     });
   } catch (err) {
     console.error("[stepHandler] Failed to log completion:", err);
@@ -96,7 +103,15 @@ async function logStepComplete(
 /**
  * Internal fields to strip from logged input
  */
-const INTERNAL_FIELDS = ["_context", "actionType", "integrationId"] as const;
+const INTERNAL_FIELDS = [
+  "_context",
+  "actionType",
+  "integrationId",
+  "retryEnabled",
+  "retryMaxAttempts",
+  "retryDelaySeconds",
+  "retryBackoff",
+] as const;
 
 /**
  * Strip internal fields from input for logging (we don't want to log internal metadata)
@@ -156,19 +171,29 @@ export type StepInputWithWorkflow = {
   _context?: StepContextWithWorkflow;
 };
 
+function sleep(ms: number): Promise<void> {
+  if (ms <= 0) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+type AttemptOutcome<TOutput> =
+  | { ok: true; result: TOutput }
+  | {
+      ok: false;
+      errorMessage: string;
+      /** Resultado estandarizado { success:false } devuelto por el paso, si lo hubo. */
+      result?: TOutput;
+      /** Error lanzado, si el paso tiró una excepción. */
+      error?: unknown;
+    };
+
 /**
- * Wrap step logic with logging
- * Call this from inside your step function (within "use step" context)
- * If _context._workflowComplete is set, also logs workflow completion
- *
- * @example
- * export async function myStep(input: MyInput & StepInput) {
- *   "use step";
- *   return withStepLogging(input, async () => {
- *     // your step logic here
- *     return { success: true, data: ... };
- *   });
- * }
+ * Corre la lógica del paso con reintento automático y deja registrado en el
+ * log: cuántos intentos fueron, qué dato falló y el error en lenguaje de
+ * negocio. El reintento sólo se activa por nodo (config del paso) y sólo para
+ * fallas pasajeras; ver lib/reliability/retry-policy.ts.
  */
 export async function withStepLogging<TInput extends StepInput, TOutput>(
   input: TInput,
@@ -179,47 +204,75 @@ export async function withStepLogging<TInput extends StepInput, TOutput>(
   const context = input._context as StepContextWithWorkflow | undefined;
   const loggedInput = stripInternalFields(input);
   const logInfo = await logStepStart(context, loggedInput);
+  const retrySettings = retrySettingsFromConfig(
+    input as unknown as Record<string, unknown>
+  );
 
-  try {
-    const result = await stepLogic();
+  const describe = (
+    error: unknown,
+    attempts: number
+  ): { errorMessage: string; failure: StepFailureDetail } => {
+    const errorMessage =
+      error instanceof Error
+        ? error.message
+        : typeof error === "string"
+          ? error
+          : (error as { message?: string })?.message || "Step execution failed";
+    const failure = buildStepFailure({
+      actionType: context?.nodeType,
+      actionLabel: context?.nodeName,
+      error: errorMessage,
+      stepInput: input as unknown as Record<string, unknown>,
+      attempts,
+    });
+    return { errorMessage, failure };
+  };
 
-    // Check if result has standardized format { success, data } or { success, error }
-    const isStandardizedResult =
-      result &&
-      typeof result === "object" &&
-      "success" in result &&
-      typeof (result as { success: unknown }).success === "boolean";
+  let attempts = 0;
 
-    // Check if result indicates an error
-    const isErrorResult =
-      isStandardizedResult &&
-      (result as { success: boolean }).success === false;
-
-    if (isErrorResult) {
-      const errorResult = result as {
-        success: false;
-        error?: string | { message: string };
-        data?: unknown;
+  const runOnce = async (): Promise<AttemptOutcome<TOutput>> => {
+    try {
+      const result = await stepLogic();
+      const isStandardized =
+        result &&
+        typeof result === "object" &&
+        "success" in result &&
+        typeof (result as { success: unknown }).success === "boolean";
+      if (isStandardized && (result as { success: boolean }).success === false) {
+        const errorResult = result as {
+          success: false;
+          error?: string | { message: string };
+        };
+        const errorMessage =
+          typeof errorResult.error === "string"
+            ? errorResult.error
+            : errorResult.error?.message || "Step execution failed";
+        return { ok: false, errorMessage, result };
+      }
+      return { ok: true, result };
+    } catch (error) {
+      return {
+        ok: false,
+        errorMessage:
+          error instanceof Error ? error.message : "Unknown error",
+        error,
       };
-      // Support both old format (error: string) and new format (error: { message: string })
-      const errorMessage =
-        typeof errorResult.error === "string"
-          ? errorResult.error
-          : errorResult.error?.message || "Step execution failed";
-      // Log just the error object, not the full result
-      const loggedOutput = options?.preserveErrorData
-        ? { data: errorResult.data, error: errorMessage }
-        : errorResult.error ?? { message: errorMessage };
-      await logStepComplete(logInfo, "error", loggedOutput, errorMessage);
-    } else if (isStandardizedResult) {
-      // For standardized success results, log just the data
-      const successResult = result as { success: true; data?: unknown };
-      await logStepComplete(logInfo, "success", successResult.data ?? result);
-    } else {
-      // For non-standardized results, log as-is
-      await logStepComplete(logInfo, "success", result);
     }
+  };
 
+  const finishError = async (
+    errorMessage: string,
+    failure: StepFailureDetail,
+    rawResult?: unknown,
+    preserveData?: unknown
+  ) => {
+    const loggedOutput = options?.preserveErrorData
+      ? { data: preserveData, error: errorMessage }
+      : (rawResult ?? { message: errorMessage });
+    await logStepComplete(logInfo, "error", loggedOutput, errorMessage, {
+      attempts,
+      failure,
+    });
     // If this step should also log workflow completion, do it now
     if (context?._workflowComplete && context.executionId) {
       await logWorkflowComplete({
@@ -227,12 +280,82 @@ export async function withStepLogging<TInput extends StepInput, TOutput>(
         ...context._workflowComplete,
       });
     }
+  };
 
-    return result;
-  } catch (error) {
-    const errorMessage =
-      error instanceof Error ? error.message : "Unknown error";
-    await logStepComplete(logInfo, "error", undefined, errorMessage);
-    throw error;
+  for (;;) {
+    attempts += 1;
+    const outcome = await runOnce();
+
+    if (outcome.ok) {
+      const result = outcome.result;
+      const isStandardized =
+        result &&
+        typeof result === "object" &&
+        "success" in result &&
+        typeof (result as { success: unknown }).success === "boolean";
+      const successResult = isStandardized
+        ? (result as { success: true; data?: unknown })
+        : undefined;
+      const loggedOutput = successResult
+        ? (successResult.data ?? result)
+        : result;
+      await logStepComplete(logInfo, "success", loggedOutput, undefined, {
+        attempts,
+      });
+      if (context?._workflowComplete && context.executionId) {
+        await logWorkflowComplete({
+          executionId: context.executionId,
+          ...context._workflowComplete,
+        });
+      }
+      return result;
+    }
+
+    const decision = decideRetry({
+      settings: retrySettings,
+      attemptsDone: attempts,
+      errorText: outcome.errorMessage,
+    });
+
+    if (decision.retry) {
+      console.log("[stepHandler] Retrying step", {
+        nodeId: context?.nodeId,
+        attempt: attempts + 1,
+        delayMs: decision.delayMs,
+        error: outcome.errorMessage,
+      });
+      if (logInfo.logId) {
+        await logStepAttemptDb({ logId: logInfo.logId, attempts }).catch(
+          (error) => console.error("[stepHandler] Failed to log attempt:", error)
+        );
+      }
+      await sleep(decision.delayMs);
+      continue;
+    }
+
+    const { failure } = describe(outcome.errorMessage, attempts);
+    failure.business = {
+      ...failure.business,
+      hint:
+        decision.reason === "exhausted"
+          ? `${failure.business.hint} Se agotaron los ${retrySettings.maxAttempts} intentos automáticos de este paso.`
+          : failure.business.hint,
+    };
+    const rawResult = outcome.result ?? outcome.error;
+    await finishError(
+      outcome.errorMessage,
+      failure,
+      rawResult,
+      (outcome.result as { data?: unknown } | undefined)?.data
+    );
+    // Mismo contrato que antes del reintento: si el paso devolvió un resultado
+    // de error estandarizado, se devuelve tal cual (el motor lo interpreta);
+    // si tiró una excepción, se propaga.
+    if (outcome.result !== undefined) {
+      return outcome.result;
+    }
+    throw outcome.error instanceof Error
+      ? outcome.error
+      : new Error(outcome.errorMessage);
   }
 }

@@ -11,6 +11,7 @@ import {
   unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { RunFailureSummary, StepFailureDetail } from "../reliability/types";
 import type { TemplateDiagnostic } from "../template-diagnostics";
 import type { IntegrationType } from "../types/integration";
 import { generateId } from "../utils/id";
@@ -226,6 +227,16 @@ export const workflowExecutions = pgTable("workflow_executions", {
   // biome-ignore lint/suspicious/noExplicitAny: JSONB type - structure validated at application level
   output: jsonb("output").$type<any>(),
   error: text("error"),
+  // Cómo arrancó la corrida: manual, webhook, horario, evento de integración o
+  // un reintento desde un paso. Null en las corridas viejas.
+  triggerKind: text("trigger_kind"),
+  // Reintento desde un paso: corrida original y paso por el que arranca.
+  retryOfExecutionId: text("retry_of_execution_id"),
+  retryFromNodeId: text("retry_from_node_id"),
+  // Qué paso falló, contado para una persona (no el JSON del proveedor).
+  failure: jsonb("failure").$type<RunFailureSummary>(),
+  // Última vez que se avisó por mail que este flujo falla.
+  notifiedAt: timestamp("notified_at"),
   startedAt: timestamp("started_at").notNull().defaultNow(),
   completedAt: timestamp("completed_at"),
   duration: text("duration"), // Duration in milliseconds
@@ -251,6 +262,11 @@ export const workflowExecutionLogs = pgTable("workflow_execution_logs", {
   output: jsonb("output").$type<any>(),
   warnings: jsonb("warnings").$type<TemplateDiagnostic[]>(),
   error: text("error"),
+  // Intentos que necesitó el paso (1 = salió o falló al primer intento).
+  attempts: integer("attempts").notNull().default(1),
+  // Detalle de la falla: qué acción, qué parámetro, qué respondió el servicio
+  // y el mismo error en lenguaje de negocio.
+  failure: jsonb("failure").$type<StepFailureDetail>(),
   startedAt: timestamp("started_at").notNull().defaultNow(),
   completedAt: timestamp("completed_at"),
   duration: text("duration"), // Duration in milliseconds
