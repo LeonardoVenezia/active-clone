@@ -17,6 +17,7 @@ import "server-only";
 
 import { getCredentialMapping, getIntegration } from "@/plugins";
 import { withFreshMercadoPagoToken } from "@/plugins/mercadopago/refresh";
+import { rememberCredentialValues } from "./steps/credential-scrub";
 import { getIntegrationById } from "./db/integrations";
 import type { IntegrationConfig, IntegrationType } from "./types/integration";
 
@@ -68,11 +69,13 @@ function mapIntegrationConfig(
  * @returns WorkflowCredentials object with the integration's credentials
  */
 export async function fetchCredentials(
-  integrationId: string
+  integrationId: string,
+  /** Dueño esperado de la conexión. Si viene, una conexión ajena no se descifra. */
+  expectedUserId?: string
 ): Promise<WorkflowCredentials> {
   console.log("[Credential Fetcher] Fetching integration:", integrationId);
 
-  const integration = await getIntegrationById(integrationId);
+  const integration = await getIntegrationById(integrationId, expectedUserId);
 
   if (!integration) {
     console.log("[Credential Fetcher] Integration not found");
@@ -88,6 +91,10 @@ export async function fetchCredentials(
       : integration;
 
   const credentials = mapIntegrationConfig(fresh.type, fresh.config);
+
+  // Los valores quedan registrados para que el historial los pueda tapar aunque
+  // el secreto viaje dentro de un texto (ver lib/steps/credential-scrub.ts).
+  rememberCredentialValues(integrationId, credentials);
 
   console.log(
     "[Credential Fetcher] Returning credentials for type:",

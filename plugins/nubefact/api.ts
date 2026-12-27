@@ -2,6 +2,8 @@
 // Auth: each account has its own RUTA (https://api.nubefact.com/api/v1/<uuid>) and a TOKEN
 // sent as-is in the Authorization header (no "Bearer"). One endpoint, the action travels
 // in the body as "operacion".
+import { assertOutboundUrl } from "@/lib/net/outbound-url";
+
 export const NOT_CONFIGURED_ERROR =
   "Nubefact RUTA or TOKEN is not configured. Please add them in Project Integrations.";
 
@@ -29,7 +31,7 @@ export async function nubefactPost(
   credentials: Credentials,
   body: Record<string, unknown>
 ): Promise<NubefactResponse> {
-  const response = await fetch(rutaUrl(credentials), {
+  const response = await fetch(assertOutboundUrl(rutaUrl(credentials)), {
     method: "POST",
     headers: {
       Authorization: (credentials.NUBEFACT_TOKEN ?? "").trim(),

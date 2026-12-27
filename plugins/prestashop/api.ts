@@ -2,6 +2,8 @@
 // Auth: the webservice key goes as the basic-auth username, with no password.
 // The webservice answers XML by default; output_format=JSON and Accept: application/json
 // make it answer JSON, which is what these steps read.
+import { assertOutboundUrl } from "@/lib/net/outbound-url";
+
 export const NOT_CONFIGURED_ERROR =
   "PrestaShop store URL or webservice key is not configured. Please add them in Project Integrations.";
 
@@ -23,7 +25,9 @@ export async function prestashopRequest(
   query?: Record<string, string | number | undefined>,
   body?: unknown
 ): Promise<unknown> {
-  const url = new URL(`${apiBase(credentials.PRESTASHOP_STORE_URL ?? "")}${path}`);
+  const url = assertOutboundUrl(
+    `${apiBase(credentials.PRESTASHOP_STORE_URL ?? "")}${path}`
+  );
   url.searchParams.set("output_format", "JSON");
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined && value !== "") url.searchParams.set(key, String(value));
