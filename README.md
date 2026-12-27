@@ -96,6 +96,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Culqi**: Create Charge, Get Charge
 - **DeepL**: Traducir texto, Ver consumo
 - **dLocal**: Create Payment, Get Payment
+- **Envia.com**: Cotizar envio, Generar guia, Rastrear envio, Cancelar guia
 - **ElevenLabs**: Texto a audio, Listar voces
 - **Envíopack**: Get Shipping Rates, Create Shipment, Get Shipment, Get Tracking, Get Label, List Branches
 - **Estafeta**: Get Rates, Get Tracking (SOAP), Quote Frequency (SOAP)

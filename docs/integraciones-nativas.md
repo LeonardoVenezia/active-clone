@@ -57,6 +57,7 @@ Aviso sobre el dato: en esa copia los 252 flujos figuran inactivos, así que sir
 | HubSpot | Private app token | Crear contacto, Buscar contactos |
 | Google Maps | API key | Validar direccion, Distancia y tiempo |
 | Supabase | URL + service role key | Leer filas, Insertar fila, Actualizar filas |
+| Envia.com | Token + entorno | Cotizar envio, Generar guia, Rastrear envio, Cancelar guia |
 
 ### Nativo, ya estaba
 
@@ -175,6 +176,7 @@ Medido en reloj de pared, desde el primer archivo hasta los tests en verde. El p
 | HubSpot | 20 s | Búsqueda por filtros |
 | Google Maps | 25 s | Traducción de status de Google |
 | Supabase | 25 s | Filtros a sintaxis PostgREST |
+| Envia.com | 35 s | Verificar el contrato en docs.envia.com antes de escribir |
 
 Lo que come tiempo de verdad no es escribir: es verificar contra la API real de cada proveedor, que necesita la cuenta y la clave.
 

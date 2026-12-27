@@ -32,6 +32,7 @@ import "./culqi";
 import "./deepl";
 import "./dlocal";
 import "./elevenlabs";
+import "./enviacom";
 import "./enviopack";
 import "./estafeta";
 import "./facturama";
