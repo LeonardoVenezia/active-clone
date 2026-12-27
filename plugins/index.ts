@@ -50,6 +50,7 @@ import "./redsys";
 import "./resend";
 import "./servientrega";
 import "./seur";
+import "./shopify";
 import "./slack";
 import "./stripe";
 import "./superagent";
@@ -62,6 +63,7 @@ import "./webflow";
 import "./whatsapp";
 import "./wompi";
 import "./xubio";
+import "./woocommerce";
 import "./wordpress";
 import "./zipnova";
 
