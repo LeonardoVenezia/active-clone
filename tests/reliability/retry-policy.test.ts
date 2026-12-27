@@ -7,6 +7,7 @@ import {
   RETRY_MAX_ATTEMPTS_CAP,
   retryDelayMs,
   retrySettingsFromConfig,
+  sanitizeErrorText,
   totalWaitMs,
 } from "../../lib/reliability/retry-policy";
 
@@ -129,4 +130,40 @@ test("el tope de espera acumulada corta la cadena de reintentos", () => {
   });
   assert.equal(decision.retry, false);
   assert.equal(decision.reason, "wait-cap");
+});
+
+test("un dominio con 'invalid' en el nombre no convierte una falla de red en dato inválido", () => {
+  // Caso real de la verificación en producción: https://falla.invalid/api
+  const real =
+    "HTTP request failed: fetch failed: getaddrinfo ENOTFOUND falla.invalid";
+  assert.equal(isRetryableError(real), true);
+  assert.equal(
+    decideRetry({
+      settings: retrySettingsFromConfig({ retryEnabled: true }),
+      attemptsDone: 1,
+      errorText: real,
+    }).retry,
+    true
+  );
+});
+
+test("un 4xx sigue sin reintentarse aunque la URL traiga números o palabras raras", () => {
+  assert.equal(
+    isRetryableError(
+      "HTTP request failed with status 400: https://api.falla.invalid/500 timeout"
+    ),
+    false
+  );
+  assert.equal(
+    isRetryableError("HTTP request failed with status 404: /api/falla.invalid/503"),
+    false
+  );
+});
+
+test("sanitizeErrorText deja el mensaje sin URLs ni dominios", () => {
+  const clean = sanitizeErrorText(
+    "HTTP request failed: fetch failed: getaddrinfo ENOTFOUND falla.invalid (https://falla.invalid/api)"
+  );
+  assert.doesNotMatch(clean, /falla\.invalid/);
+  assert.match(clean, /ENOTFOUND/);
 });

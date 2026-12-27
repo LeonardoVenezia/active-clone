@@ -7,7 +7,7 @@
  * Funciones puras: sin base de datos y sin red, para poder probarlas solas.
  */
 import { redactSensitiveData } from "../utils/redact";
-import { isRetryableError } from "./retry-policy";
+import { isRetryableError, sanitizeErrorText } from "./retry-policy";
 import type {
   StepFailureBusiness,
   StepFailureDetail,
@@ -115,7 +115,8 @@ function previewValue(value: unknown): string {
 }
 
 /** Status HTTP que aparezca en el mensaje, venga como venga. */
-export function httpStatusFromError(errorText: string): number | undefined {
+export function httpStatusFromError(rawErrorText: string): number | undefined {
+  const errorText = sanitizeErrorText(rawErrorText);
   for (const pattern of RE_PATRONES_DE_STATUS) {
     const match = errorText.match(pattern);
     if (match) {
@@ -213,7 +214,8 @@ export function businessFailure(params: {
   parameter?: StepFailureParameter;
   status?: number;
 }): StepFailureBusiness {
-  const { errorText, actionLabel, parameter, status } = params;
+  const { actionLabel, parameter, status } = params;
+  const errorText = sanitizeErrorText(params.errorText);
   const text = errorText.toLowerCase();
   const service = serviceLabel(params.actionType);
   const step = actionLabel?.trim() || "el paso";
@@ -226,13 +228,13 @@ export function businessFailure(params: {
   const ctx: ContextoDeFalla = { text, status, service, step, param };
   return (
     fallaPorDatoFaltante(ctx) ??
+    fallaPorRed(ctx) ??
     fallaPorCredenciales(ctx) ??
     fallaPorLimiteDePedidos(ctx) ??
     fallaPorNoEncontrado(ctx) ??
     fallaPorDatoInvalido(ctx) ??
     fallaPorTimeout(ctx) ??
     fallaPorErrorDelServicio(ctx) ??
-    fallaPorRed(ctx) ??
     fallaDesconocida(ctx)
   );
 }

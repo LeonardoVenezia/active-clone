@@ -36,6 +36,24 @@ export const RETRY_DEFAULTS: RetrySettings = {
   maxDelayMs: 60_000,
 };
 
+/**
+ * Saca del texto las URLs y los dominios antes de clasificar. Sin esto, una
+ * dirección como "https://falla.invalid/api" hace que el mensaje "contenga"
+ * la palabra "invalid" y el error se lea como dato inválido en vez de falla
+ * de red. Lo encontró la verificación en producción.
+ */
+export function sanitizeErrorText(text: string): string {
+  return text
+    .replace(/https?:\/\/[^\s"'<>]+/gi, " ")
+    .replace(/\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Fallas de red: se reintentan siempre, sin importar qué otra palabra traiga el mensaje. */
+const NETWORK_CODES =
+  /enotfound|eai_again|econnrefused|econnreset|etimedout|esockettimedout|epipe|socket hang up|getaddrinfo|fetch failed|networkerror|network error/i;
+
 /** Errores que no tienen sentido reintentar: el mismo pedido va a fallar igual. */
 const NON_RETRYABLE: RegExp[] = [
   /no reintentar/i,
@@ -64,11 +82,28 @@ const RETRYABLE: RegExp[] = [
 export function isRetryableError(
   errorText: string | undefined | null
 ): boolean {
-  const text = (errorText ?? "").trim();
-  if (!text) {
+  const raw = (errorText ?? "").trim();
+  if (!raw) {
     return false;
   }
-  // Lo que nunca se reintenta gana: un "400 ... timeout" sigue siendo un dato inválido.
+  const text = sanitizeErrorText(raw);
+  // Un pedido que ya se hizo y no sabemos si llegó no se repite solo.
+  if (/no reintentar/i.test(text) || /aprobaci[oó]n rechazada/i.test(text)) {
+    return false;
+  }
+  // Un 4xx del servicio es una respuesta: el mismo pedido va a fallar igual,
+  // aunque el cuerpo diga "timeout" o venga de una URL rara. Salvo 408 y 429,
+  // que son justamente "volvé a intentar".
+  const hardStatus = text.match(
+    /\b(?:status\D{0,3}|http\/1\.[01]\D{0,3})(4\d{2})\b/i
+  )?.[1];
+  if (hardStatus && hardStatus !== "408" && hardStatus !== "429") {
+    return false;
+  }
+  // La red se cae y vuelve: se reintenta aunque el mensaje mencione otra cosa.
+  if (NETWORK_CODES.test(text)) {
+    return true;
+  }
   if (NON_RETRYABLE.some((pattern) => pattern.test(text))) {
     return false;
   }

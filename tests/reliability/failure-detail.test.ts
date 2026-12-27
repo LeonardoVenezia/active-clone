@@ -113,3 +113,17 @@ test("no filtra credenciales en el valor del parámetro", () => {
   assert.equal(failure.parameter?.key, "apiKey");
   assert.doesNotMatch(failure.parameter?.value ?? "", /sk_live_1234567890/);
 });
+
+test("una falla de DNS se cuenta como red, no como dato inválido", () => {
+  const failure = buildStepFailure({
+    actionType: "HTTP Request",
+    actionLabel: "Consultar servicio",
+    error:
+      "HTTP request failed: fetch failed: getaddrinfo ENOTFOUND falla.invalid",
+  });
+  assert.equal(failure.retryable, true);
+  assert.match(failure.business.title, /No se pudo llegar/i);
+  assert.match(failure.business.hint, /reintentá/i);
+  // El técnico conserva el mensaje original, con el dominio.
+  assert.match(failure.technical, /falla\.invalid/);
+});
