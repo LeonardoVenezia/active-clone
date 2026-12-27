@@ -73,8 +73,11 @@ export function accionConEfecto(
 }
 
 /** Qué contarle a la persona cuando el paso no se reintenta por esto. */
-export function motivoSinReintento(actionType?: string | null): string | null {
-  if (!accionConEfecto(actionType)) {
+export function motivoSinReintento(
+  actionType?: string | null,
+  config?: Record<string, unknown> | null
+): string | null {
+  if (!accionConEfecto(actionType, config)) {
     return null;
   }
   const id = actionType ?? "";

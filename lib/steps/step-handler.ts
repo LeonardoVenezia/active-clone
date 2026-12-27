@@ -12,7 +12,6 @@ import {
   retrySettingsFromConfig,
 } from "../reliability/retry-policy";
 import {
-  accionConEfecto,
   motivoSinReintento,
   retrySettingsParaPaso,
 } from "../reliability/side-effects";
@@ -21,8 +20,6 @@ import type {
   StepFailureDetail,
 } from "../reliability/types";
 import type { TemplateDiagnostic } from "../template-diagnostics";
-
-import { credentialValuesFor, scrubCredentialValues } from "./credential-scrub";
 import { redactSensitiveData } from "../utils/redact";
 import {
   logStepAttemptDb,
@@ -30,6 +27,7 @@ import {
   logStepStartDb,
   logWorkflowCompleteDb,
 } from "../workflow-logging";
+import { credentialValuesFor, scrubCredentialValues } from "./credential-scrub";
 
 export type StepContext = {
   workflowId?: string;
@@ -352,12 +350,14 @@ function describirFallaDePaso(params: {
  */
 function conMotivoDelPaso(params: {
   failure: StepFailureDetail;
-  conEfecto: boolean;
   accion?: string;
+  config?: Record<string, unknown>;
   decision: RetryDecision;
   maxAttempts: number;
 }): StepFailureBusiness {
-  const motivo = params.conEfecto ? motivoSinReintento(params.accion) : null;
+  // Va la config del paso: sin ella, un HTTP Request POST se leería como GET
+  // y el aviso no diría que no se reintenta.
+  const motivo = motivoSinReintento(params.accion, params.config);
   if (motivo) {
     return { ...params.failure.business, hint: motivo };
   }
@@ -376,12 +376,11 @@ function conMotivoDelPaso(params: {
 function reintentoDelPaso(
   input: StepInput,
   context: StepContextWithWorkflow | undefined
-): { accion?: string; conEfecto: boolean; retrySettings: RetrySettings } {
+): { accion?: string; retrySettings: RetrySettings } {
   const config = input as unknown as Record<string, unknown>;
   const accion = context?.nodeType;
   return {
     accion,
-    conEfecto: accionConEfecto(accion, config),
     retrySettings: retrySettingsParaPaso(
       retrySettingsFromConfig(config),
       accion,
@@ -399,7 +398,7 @@ export async function withStepLogging<TInput extends StepInput, TOutput>(
   const context = input._context as StepContextWithWorkflow | undefined;
   const loggedInput = stripInternalFields(input);
   const logInfo = await logStepStart(context, loggedInput);
-  const { accion, conEfecto, retrySettings } = reintentoDelPaso(input, context);
+  const { accion, retrySettings } = reintentoDelPaso(input, context);
   // Secretos de la conexión de este paso, para taparlos aunque viajen en un texto.
   const credentialValues = credentialValuesFor(
     (input as { integrationId?: string }).integrationId
@@ -414,7 +413,10 @@ export async function withStepLogging<TInput extends StepInput, TOutput>(
     });
     return {
       ...described,
-      errorMessage: scrubCredentialValues(described.errorMessage, credentialValues),
+      errorMessage: scrubCredentialValues(
+        described.errorMessage,
+        credentialValues
+      ),
     };
   };
 
@@ -483,8 +485,8 @@ export async function withStepLogging<TInput extends StepInput, TOutput>(
     const { failure } = describe(outcome.errorMessage, attempts);
     failure.business = conMotivoDelPaso({
       failure,
-      conEfecto,
       accion,
+      config: input as unknown as Record<string, unknown>,
       decision,
       maxAttempts: retrySettings.maxAttempts,
     });

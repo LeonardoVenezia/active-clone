@@ -151,3 +151,10 @@ test("el motivo le dice a la persona que revise si el cobro llegó", () => {
   assert.match(motivo, /plata/i);
   assert.equal(motivoSinReintento("mercadopago/get-payment"), null);
 });
+
+test("el aviso aparece también en un HTTP Request POST", () => {
+  // Sin la config, un POST se leía como GET y no salía el aviso.
+  const post = motivoSinReintento("HTTP Request", { httpMethod: "POST" });
+  assert.match(post ?? "", /No se reintenta solo/i);
+  assert.equal(motivoSinReintento("HTTP Request", { httpMethod: "GET" }), null);
+});
