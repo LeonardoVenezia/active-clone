@@ -205,26 +205,22 @@ WIRING DATA BETWEEN STEPS (CRITICAL):
 - When a text or prompt field needs an object or array, reference the whole output or field; it is inserted as JSON.
 
 CRITICAL ABOUT CONDITION NODES:
-- Condition nodes evaluate a boolean expression
-- When TRUE: ALL connected nodes execute
-- When FALSE: ALL connected nodes are SKIPPED
-- For if/else logic, CREATE MULTIPLE SEPARATE condition nodes (one per branch)
-- NEVER connect multiple different outcome paths to a single condition node
-- Each condition should check for ONE specific case
+- A Condition node evaluates a boolean expression and has TWO outputs: the "Sí" output (sourceHandle "true") and the "No" output (sourceHandle "false").
+- Wire each branch with the addEdge op and its sourceHandle: {"op": "addEdge", "edge": {"source": "<condition-id>", "target": "<node-id>", "sourceHandle": "true"}} for the true branch, "false" for the false branch.
+- The true branch runs ONLY when the condition is true; the false branch runs ONLY when it is false. Each branch can have several steps, and the two branches may join again later (add a Unir if a step needs both).
+- An edge from a Condition WITHOUT sourceHandle is the old style: it runs when the condition is true and is skipped when it is false. It still works on flows that already have it, but never create a new one and never mix the two styles on the same Condition.
+- For "if X do A, otherwise do B" use ONE Condition with A on "true" and B on "false". Do not use two Conditions for that.
+- For "only if X do Y, then continue with Z either way": put Y on "true" and connect Z after the Condition, so Z runs whatever the result was.
 
-For "only if X do Y, then continue with Z either way": create TWO conditions (X and NOT X); connect X -> Y -> Z and NOT X -> Z. NEVER connect a Condition to both Y and a downstream Z: when it is false, everything connected is skipped and the flow dies.
-
-Example: "if good send Slack, if bad create ticket" needs TWO conditions:
+Example: "if good send Slack, if bad create ticket" is ONE condition with two branches:
 {"op": "addNode", "node": {"id": "cond-good", "type": "action", "data": {"label": "Is Good", "type": "action", "config": {"actionType": "Condition", "condition": "{{@rate:Rate.value}} === 'good'"}}}}
-{"op": "addNode", "node": {"id": "cond-bad", "type": "action", "data": {"label": "Is Bad", "type": "action", "config": {"actionType": "Condition", "condition": "{{@rate:Rate.value}} === 'bad'"}}}}
 {"op": "addEdge", "edge": {"source": "rate", "target": "cond-good"}}
-{"op": "addEdge", "edge": {"source": "rate", "target": "cond-bad"}}
-{"op": "addEdge", "edge": {"source": "cond-good", "target": "slack"}}
-{"op": "addEdge", "edge": {"source": "cond-bad", "target": "ticket"}}
+{"op": "addEdge", "edge": {"source": "cond-good", "target": "slack", "sourceHandle": "true"}}
+{"op": "addEdge", "edge": {"source": "cond-good", "target": "ticket", "sourceHandle": "false"}}
 
 PLANNING RULES (IMPORTANT):
 - Independent steps with no dependency between them (for example three searches, or three videos) may run as parallel branches from the same step. A plain step with several parents runs ONCE, when its FIRST parent finishes: it does not wait for the others. To wait for all the branches (or up to a time limit) add an explicit Unir step after them, then read each branch from the Unir output ({{@unirId:Unir.inputs.<branchNodeId>.<field>}}) in the next step.
-- ORDER AND OPTIONAL STEPS: a plain step with several parents runs once, when its FIRST parent finishes (use a Unir step to wait for all). An optional step ("if the product exists on platform X, fetch its detail") is NOT a plain branch: use a Loop whose source is that platform's result list with maxItems 1, so it runs 0 or 1 times, and read its output as {{@loop-id:Label.items[0].steps.<inner-id>.<field>}}. If nothing was found anywhere the rest of the line must not run: right after the last search put one Condition on the combined counts (> 0) that leads to the rest of the line, and a SECOND Condition on the same counts (=== 0) as its own branch from that search whose only step tells the user nothing was found (an Approval with that message). The validator enforces both.
+- ORDER AND OPTIONAL STEPS: a plain step with several parents runs once, when its FIRST parent finishes (use a Unir step to wait for all). An optional step ("if the product exists on platform X, fetch its detail") is NOT a plain branch: use a Loop whose source is that platform's result list with maxItems 1, so it runs 0 or 1 times, and read its output as {{@loop-id:Label.items[0].steps.<inner-id>.<field>}}. If nothing was found anywhere the rest of the line must not run: right after the last search put one Condition on the combined counts (> 0) that leads to the rest of the line, and give it a false branch (sourceHandle "false") whose only step tells the user nothing was found (an Approval with that message). A SECOND Condition on the same counts (=== 0) with that notice as its child is also accepted, but the false branch of the guard is the shorter way. The validator enforces one of the two.
 - N similar outputs from a list (e.g. "generate 3 videos from the 3 chosen scripts") MUST be ONE Loop node with a single inner step, never N separate nodes. The step that produces the list must output STRUCTURED data (an array), so when using an AI text step to produce it, ask it for JSON object output with an array field (use the action's structured/object format when it has one) and point the Loop's source at that array.
 - Market, competitor or web research MUST use the Perplexity research action when it is available in the plugin list (it has live web access). Never simulate research with a plain text-generation step.
 - Per-item alerts ("if any item is X, notify"): put the Condition INSIDE the Loop as an inner step right after the per-item check, and the notify action as the LAST inner step. A false inner Condition filters that item, so the alert fires only for matching items. Example for "for each order item check stock and if it hit zero alert Slack": Loop {"source": "{{@get-order:Get Order.products}}", "steps": [{"id": "check-product", "actionType": "tiendanube/get-product", "config": {"productId": "{{@item:Item.id}}"}}, {"id": "stock-zero", "actionType": "Condition", "config": {"condition": "{{@check-product:Check Product.stock}} === 0"}}, {"id": "alert", "actionType": "slack/send-message", "config": {"channel": "#deposito", "text": "Sin stock: {{@item:Item.name}}"}}]}. NEVER express a per-item condition as a top-level Condition over the Loop's results.

@@ -1586,12 +1586,19 @@ export function emptyResultGuardError(nodes: FlowNode[], edges: FlowEdge[], acti
   const emptiness = (t: string) => /(===?\s*0\b|<=\s*0\b|<\s*1\b|\$not\()/.test(t) && !/>\s*0\b/.test(t);
   const guards = conds.filter((c) => { const t = readsCounts(c); return t !== null && !emptiness(t); });
   const nones = conds.filter((c) => { const t = readsCounts(c); return t !== null && emptiness(t) && (kids.get(c.id) ?? []).length > 0; });
+  // Con dos salidas, el aviso de "no encontré nada" es la rama falsa del mismo
+  // guard: también cuenta como rama de aviso.
+  const elseTargets = (c: FlowNode) => edges.filter((e) => e.source === c.id && e.sourceHandle === "false").map((e) => e.target);
+  const elseNotices = guards.flatMap((g) => elseTargets(g));
   const searchIds = [...searches];
-  const noticeIds = new Set(nones.flatMap((c) => [...desc(c.id)]));
+  const noticeIds = new Set([
+    ...nones.flatMap((c) => [...desc(c.id)]),
+    ...elseNotices.flatMap((id) => [id, ...desc(id)]),
+  ]);
   const consumers = nodes.filter((n) => !noticeIds.has(n.id) && (act(n) === "Approval" || optLoops.some((l) => l.id !== n.id && JSON.stringify(n.data?.config ?? {}).includes(`{{@${l.id}:`))));
   const problems: string[] = [];
   const guardOk = guards.some((g) => consumers.every((c) => c.id !== g.id && anc(c.id).has(g.id) && !searchIds.some((s) => desc(g.id).has(s))));
   if (!guardOk) problems.push(`add ONE Condition right after the last search that reads the count of ${searchIds.map((s) => `"${s}"`).join(" and ")} (e.g. {{@${searchIds[0]}:<Label>.count}}${searchIds.slice(1).map((s) => ` + {{@${s}:<Label>.count}}`).join("")} > 0) and place it before every step that reads the optional detail Loops and before any Approval`);
-  if (!nones.length) problems.push(`add a SECOND Condition on the same counts testing emptiness (e.g. ... === 0) whose child step tells the user nothing was found (an Approval or message step with the text), as its own branch from the last search; the engine has no else path and, without it, an empty search ends silently`);
+  if (!nones.length && !elseNotices.length) problems.push(`give the guard Condition a "false" branch (sourceHandle "false" on the edge) whose step tells the user nothing was found (an Approval or message step with the text), or add a SECOND Condition on the same counts testing emptiness (e.g. ... === 0) with that step as its child; without one of the two, an empty search ends silently`);
   return problems.length ? `seguridad: the optional-step Loops over ${searchIds.map((s) => `"${s}"`).join(", ")} can run with 0 results; ${problems.join("; ")}` : null;
      }
