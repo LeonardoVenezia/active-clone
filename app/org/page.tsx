@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AppHeader } from "@/components/app-header";
 import { AuthDialog } from "@/components/auth/dialog";
@@ -134,6 +134,24 @@ export default function OrgPage() {
     void loadOrgDetail(activeOrgId);
   }, [activeOrgId, loadOrgDetail]);
 
+  // Llegar desde el detalle de un proyecto con ?empresa=<id> tiene que mostrar
+  // personas y accesos de esa empresa, no la pantalla de activacion.
+  const activadaPorLink = useRef(false);
+  useEffect(() => {
+    if (!signedIn || orgs === null || activadaPorLink.current) {
+      return;
+    }
+    activadaPorLink.current = true;
+    const pedida = new URLSearchParams(window.location.search).get("empresa");
+    if (!pedida || pedida === activeOrgId) {
+      return;
+    }
+    if (!orgs.some((o) => o.id === pedida)) {
+      return;
+    }
+    void setActive(pedida, true);
+  }, [signedIn, orgs, activeOrgId]);
+
   async function createOrg() {
     const name = newName.trim();
     if (!name) {
@@ -158,7 +176,7 @@ export default function OrgPage() {
     }
   }
 
-  async function setActive(id: string | null) {
+  async function setActive(id: string | null, silencioso = false) {
     setBusy(true);
     try {
       const { error } = await authClient.organization.setActive({
@@ -168,9 +186,11 @@ export default function OrgPage() {
         throw new Error(error.message || "No se pudo activar.");
       }
       setActiveOrgId(id);
-      toast.success(
-        id ? "Empresa activada." : "Volviste a tu espacio personal."
-      );
+      if (!silencioso) {
+        toast.success(
+          id ? "Empresa activada." : "Volviste a tu espacio personal."
+        );
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Algo falló.");
     } finally {
