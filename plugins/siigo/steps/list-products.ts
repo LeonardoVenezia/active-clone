@@ -7,9 +7,9 @@ import {
   NOT_CONFIGURED_ERROR,
   parseProducts,
   siigoRequest,
-  type SiigoCredentials,
   type SiigoProduct,
 } from "../api";
+import type { SiigoCredentials } from "../credentials";
 
 type ListProductsResult =
   | { success: true; data: { products: SiigoProduct[]; count: number } }

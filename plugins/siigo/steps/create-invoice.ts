@@ -9,9 +9,9 @@ import {
   parseInvoice,
   siigoRequest,
   type InvoiceInput,
-  type SiigoCredentials,
   type SiigoInvoice,
 } from "../api";
+import type { SiigoCredentials } from "../credentials";
 
 type CreateInvoiceResult =
   | { success: true; data: SiigoInvoice }

@@ -7,9 +7,9 @@ import {
   NOT_CONFIGURED_ERROR,
   parseCustomers,
   siigoRequest,
-  type SiigoCredentials,
   type SiigoCustomer,
 } from "../api";
+import type { SiigoCredentials } from "../credentials";
 
 type ListCustomersResult =
   | { success: true; data: { customers: SiigoCustomer[]; count: number } }

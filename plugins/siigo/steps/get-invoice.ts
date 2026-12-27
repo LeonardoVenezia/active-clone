@@ -7,9 +7,9 @@ import {
   NOT_CONFIGURED_ERROR,
   parseInvoice,
   siigoRequest,
-  type SiigoCredentials,
   type SiigoInvoice,
 } from "../api";
+import type { SiigoCredentials } from "../credentials";
 
 type GetInvoiceResult =
   | { success: true; data: SiigoInvoice }
