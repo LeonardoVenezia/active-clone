@@ -85,7 +85,9 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Blob**: Put Blob, List Blobs
 - **Clerk**: Get User, Create User, Update User, Delete User
 - **Composio**: Discover Composio Tools, Read Hacker News, Run Composio Action
+- **Conekta**: Create Order, Get Order, Refund Order
 - **Correo Argentino**: Get Shipping Rates, List Branches, Import Shipment
+- **Culqi**: Create Charge, Get Charge
 - **Envíopack**: Get Shipping Rates, Create Shipment, Get Shipment, Get Tracking, Get Label, List Branches
 - **fal.ai**: Generate Image, Generate Video, Upscale Image, Remove Background, Image to Image
 - **Firecrawl**: Scrape URL, Search Web
@@ -93,17 +95,22 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Linear**: Create Ticket, Find Issues
 - **Mercado Libre**: Get Order, Search Orders, Get Question, Answer Question, List Items, Stock Snapshot, Get Listing, Update Listing, Get Shipment, Get Shipping Label, Send Post-Sale Message
 - **Mercado Pago**: Create Payment Link, Get Payment, Search Payments, Refund Payment, Create Customer, Search Customers, List Customer Cards
+- **PayU LatAm**: Create Payment Link, Get Transaction
 - **Perplexity**: Search Web, Ask Question, Research Topic
+- **PlacetoPay**: Create Payment Session, Get Session
+- **Redsys**: Create Payment, Verify Notification
 - **Resend**: Send Email, Get Email Status
 - **Slack**: Send Slack Message, List Channels, Get Channel History, List Users, Update Message, Delete Message
 - **Stripe**: Create Customer, Get Customer, Create Invoice, Search Customers, Get Payment, List Payments, Create Payment Link
 - **Superagent**: Guard, Redact
 - **Telegram**: Enviar mensaje
 - **Tiendanube**: Get Order, List Products, Search Orders, Get Product, Update Stock, Search Customers, Get Customer, Create Customer
+- **Transbank Webpay**: Create Transaction, Confirm Transaction, Get Transaction, Refund Transaction
 - **v0**: Create Chat, Send Message
 - **VTEX**: Setup Order Hook, Get Order, List Orders, Start Handling
 - **Webflow**: List Sites, Get Site, Publish Site
 - **WhatsApp Business**: Send Message, Send Template, List Templates, Mark as Read, Send Media
+- **Wompi**: Create Transaction, Get Transaction
 - **Xubio**: Get Company, List Customers, List Sales Invoices, Get Sales Invoice, Create Customer
 - **Zipnova**: Get Shipping Rates, Create Shipment, Get Shipment, List Shipments, Get Tracking, Get Label, Cancel Shipment
 <!-- PLUGINS:END -->
