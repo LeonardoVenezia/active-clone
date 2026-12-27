@@ -130,9 +130,22 @@ export default function OrgPage() {
     void load();
   }, [signedIn, load]);
 
+  // Llegar desde el detalle de un proyecto con ?empresa=<id> tiene que mostrar
+  // personas y accesos de esa empresa, no la pantalla de activacion. Se resuelve
+  // en dos pasos, porque la lista de empresas llega despues del montaje:
+  // primero se muestra la seccion de esa empresa, y en paralelo se la activa.
+  const [empresaPedida, setEmpresaPedida] = useState<string | null>(null);
   useEffect(() => {
-    void loadOrgDetail(activeOrgId);
-  }, [activeOrgId, loadOrgDetail]);
+    setEmpresaPedida(new URLSearchParams(window.location.search).get("empresa"));
+  }, []);
+  const empresaDelLink =
+    empresaPedida && (orgs ?? []).some((o) => o.id === empresaPedida)
+      ? empresaPedida
+      : null;
+  const orgVisibleId = activeOrgId ?? empresaDelLink;
+  useEffect(() => {
+    void loadOrgDetail(orgVisibleId);
+  }, [orgVisibleId, loadOrgDetail]);
 
   const setActive = useCallback(
     async (id: string | null, silencioso = false) => {
@@ -159,23 +172,18 @@ export default function OrgPage() {
     []
   );
 
-  // Llegar desde el detalle de un proyecto con ?empresa=<id> tiene que mostrar
-  // personas y accesos de esa empresa, no la pantalla de activacion.
-  const activadaPorLink = useRef(false);
+  const intentosActivacion = useRef(0);
   useEffect(() => {
-    if (!signedIn || orgs === null || activadaPorLink.current) {
+    if (!(signedIn && empresaDelLink) || activeOrgId === empresaDelLink) {
       return;
     }
-    activadaPorLink.current = true;
-    const pedida = new URLSearchParams(window.location.search).get("empresa");
-    if (!pedida || pedida === activeOrgId) {
+    if (intentosActivacion.current >= 3) {
       return;
     }
-    if (!orgs.some((o) => o.id === pedida)) {
-      return;
-    }
-    void setActive(pedida, true);
-  }, [signedIn, orgs, activeOrgId, setActive]);
+    intentosActivacion.current += 1;
+    void setActive(empresaDelLink, true);
+  }, [signedIn, empresaDelLink, activeOrgId, setActive]);
+
 
   async function createOrg() {
     const name = newName.trim();
@@ -356,7 +364,7 @@ export default function OrgPage() {
     }
   }
 
-  const activeOrg = orgs?.find((o) => o.id === activeOrgId) || null;
+  const activeOrg = orgs?.find((o) => o.id === orgVisibleId) || null;
   const viewerRole =
     members.find((m) => m.userId === session?.user?.id)?.role || null;
   const canManage = viewerRole === "owner" || viewerRole === "admin";
@@ -444,13 +452,13 @@ export default function OrgPage() {
                       >
                         <p className="font-medium">
                           {o.name}{" "}
-                          {o.id === activeOrgId && (
+                          {o.id === orgVisibleId && (
                             <span className="rounded bg-green-100 px-1.5 py-0.5 font-medium text-[10px] text-green-800">
                               Activa
                             </span>
                           )}
                         </p>
-                        {o.id !== activeOrgId && (
+                        {o.id !== orgVisibleId && (
                           <Button
                             disabled={busy}
                             onClick={() => void setActive(o.id)}
