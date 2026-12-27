@@ -136,7 +136,9 @@ export default function OrgPage() {
   // primero se muestra la seccion de esa empresa, y en paralelo se la activa.
   const [empresaPedida, setEmpresaPedida] = useState<string | null>(null);
   useEffect(() => {
-    setEmpresaPedida(new URLSearchParams(window.location.search).get("empresa"));
+    setEmpresaPedida(
+      new URLSearchParams(window.location.search).get("empresa")
+    );
   }, []);
   const empresaDelLink =
     empresaPedida && (orgs ?? []).some((o) => o.id === empresaPedida)
@@ -183,7 +185,6 @@ export default function OrgPage() {
     intentosActivacion.current += 1;
     void setActive(empresaDelLink, true);
   }, [signedIn, empresaDelLink, activeOrgId, setActive]);
-
 
   async function createOrg() {
     const name = newName.trim();
