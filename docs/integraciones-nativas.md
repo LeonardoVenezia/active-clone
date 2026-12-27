@@ -59,6 +59,7 @@ Aviso sobre el dato: en esa copia los 252 flujos figuran inactivos, así que sir
 | Supabase | URL + service role key | Leer filas, Insertar fila, Actualizar filas |
 | Envia.com | Token + entorno | Cotizar envio, Generar guia, Rastrear envio, Cancelar guia |
 | Falabella Seller Center (ampliada) | User ID + API key firmada | Get Products, Actualizar stock, Listar ordenes, Leer items de una orden |
+| Amazon | Refresh token LWA + claves AWS (SP-API) | Listar pedidos, Leer pedido, Leer items de un pedido, Ver stock FBA. Necesita cuenta de vendedor con app autorizada en Seller Central; no hay sandbox |
 | Siigo | Usuario + access key (Colombia) | Crear factura, Consultar factura, Listar clientes, Listar productos. Necesita cuenta Siigo con NIT; no hay sandbox, las credenciales de prueba se piden a soporte |
 
 ### Nativo, ya estaba
@@ -181,6 +182,7 @@ Medido en reloj de pared, desde el primer archivo hasta los tests en verde. El p
 | Envia.com | 35 s | Verificar el contrato en docs.envia.com antes de escribir |
 | Falabella (ampliar) | 30 s | Acciones Action=..., firma HMAC y POST para stock |
 | Siigo | 20 s | /auth contesta 400 con el cuerpo del error, no 401; Partner-Id en todas las llamadas |
+| Amazon SP-API | 40 s | Firma SigV4 a mano y el token de LWA aparte; conviene comparar la firma contra una implementacion de referencia |
 
 Lo que come tiempo de verdad no es escribir: es verificar contra la API real de cada proveedor, que necesita la cuenta y la clave.
 
