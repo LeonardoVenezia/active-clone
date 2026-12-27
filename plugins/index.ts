@@ -61,8 +61,8 @@ import "./vtex";
 import "./webflow";
 import "./whatsapp";
 import "./wompi";
-import "./xubio";
 import "./wordpress";
+import "./xubio";
 import "./zipnova";
 
 export type {
