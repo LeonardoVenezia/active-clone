@@ -91,6 +91,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Correo Argentino**: Get Shipping Rates, List Branches, Import Shipment
 - **Culqi**: Create Charge, Get Charge
 - **Envíopack**: Get Shipping Rates, Create Shipment, Get Shipment, Get Tracking, Get Label, List Branches
+- **Estafeta**: Get Rates
 - **fal.ai**: Generate Image, Generate Video, Upscale Image, Remove Background, Image to Image
 - **Firecrawl**: Scrape URL, Search Web
 - **GitHub**: Create Issue, List Issues, Get Issue, Update Issue

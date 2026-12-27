@@ -26,6 +26,7 @@ import "./conekta";
 import "./correoargentino";
 import "./culqi";
 import "./enviopack";
+import "./estafeta";
 import "./fal";
 import "./firecrawl";
 import "./github";
