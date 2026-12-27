@@ -29,7 +29,7 @@ import { AnimatedBorder } from "@/components/ui/animated-border";
 export type NodeBranch = { id: string; label: string };
 
 /** Altura de cada salida con nombre sobre el borde derecho del nodo. */
-const BRANCH_TOPS = ["36%", "64%"];
+const BRANCH_TOPS = ["25%", "75%"];
 
 export type NodeProps = ComponentProps<typeof Card> & {
   handles: {
@@ -131,9 +131,14 @@ export const Node = ({
     {/* Las conexiones de antes salen sin handle: siguen ancladas al centro
         derecho del nodo, donde estuvieron siempre. */}
     {handles.source && branches.length > 0 && (
+      // Sólo existe para que las conexiones viejas (sin handle) tengan dónde
+      // anclarse. No es clickeable ni conectable: una rama se elige siempre
+      // por "Sí" o por "No", nunca por acá.
       <Handle
-        className="pointer-events-none !size-2 !border-0 !bg-transparent"
+        className="!size-1 !min-h-0 !min-w-0 !border-0 !bg-transparent !shadow-none"
+        isConnectable={false}
         position={Position.Right}
+        style={{ pointerEvents: "none" }}
         type="source"
       />
     )}

@@ -238,12 +238,21 @@ export function WorkflowCanvas() {
         return false;
       }
 
-      // Ensure connection is from source handle to target handle
-      // sourceHandle should be defined if connecting from a specific handle
-      // targetHandle should be defined if connecting to a specific handle
+      // Una Condition con dos salidas no se conecta sin decir por cuál: una
+      // arista sin handle es el idioma viejo (corre cuando la condición es
+      // verdadera) y cablearla por error desde la salida equivocada haría que
+      // el flujo corra por la rama que no es.
+      const source = nodes.find((n) => n.id === connection.source);
+      if (
+        source?.data.type === "action" &&
+        source.data.config?.actionType === "Condition" &&
+        !connection.sourceHandle
+      ) {
+        return false;
+      }
       return true;
     },
-    []
+    [nodes]
   );
 
   // Primer paso a mano: el lienzo vacío tiene que ofrecer un "+" visible, no
