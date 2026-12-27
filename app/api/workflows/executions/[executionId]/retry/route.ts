@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { canRunWithCompanyVariables } from "@/lib/company/run-policy";
@@ -95,13 +95,53 @@ const YA_INTENTADO = new Set([
   "waiting_approval",
 ]);
 
+type PasoDelLoop = {
+  id?: string;
+  actionType?: string;
+  label?: string;
+  config?: Record<string, unknown>;
+  steps?: PasoDelLoop[];
+};
+
+/** ¿Algún paso de adentro de un Loop (o de un Loop anidado) tiene efecto? */
+function loopConEfecto(pasos: PasoDelLoop[]): boolean {
+  return pasos.some(
+    (paso) =>
+      accionConEfecto(paso.actionType, paso.config) ||
+      (paso.actionType === "Loop" && loopConEfecto(paso.steps ?? []))
+  );
+}
+
+/**
+ * ¿Este paso (o el Loop que lo contiene) tiene efecto y ya se intentó?
+ * Devuelve el nombre para mostrar, o null si no aplica.
+ */
+function efectoYaIntentadoDeNodo(
+  node: WorkflowNode,
+  intentados: { nodeId: string; status: string }[]
+): string | null {
+  const config = node.data?.config as Record<string, unknown> | undefined;
+  const actionType = config?.actionType as string | undefined;
+  const conEfecto =
+    accionConEfecto(actionType, config) ||
+    (actionType === "Loop" &&
+      loopConEfecto((config?.steps as PasoDelLoop[] | undefined) ?? []));
+  if (!conEfecto) {
+    return null;
+  }
+  const corrida = intentados.find(
+    (log) => log.nodeId === node.id || log.nodeId.startsWith(`${node.id}#`)
+  );
+  return corrida ? String(node.data?.label ?? actionType ?? node.id) : null;
+}
+
 /**
  * ¿El reintento volvería a correr un paso con efecto que ya se intentó?
  *
  * Reanudar desde un nodo hace correr todo lo que sale de él, aunque en la
  * corrida original ese paso ya hubiera arrancado. Si es un cobro, una factura
- * o un envío, repetirlo puede duplicarlo. Se rechaza con el nombre del paso
- * para que la persona sepa qué mirar en el servicio.
+ * o un envío, repetirlo puede duplicarlo. Los pasos de adentro de un Loop
+ * cuentan igual: sus logs se guardan como "<id del Loop>#<ítem>.<paso>".
  */
 async function efectoYaIntentadoEnElCamino(params: {
   executionId: string;
@@ -110,48 +150,27 @@ async function efectoYaIntentadoEnElCamino(params: {
   desde: string;
 }): Promise<string | null> {
   const alcanzables = nodosAlcanzablesDesde(params.edges, params.desde);
-  const conEfecto = params.nodes.filter(
-    (node) =>
-      alcanzables.has(node.id) &&
-      accionConEfecto(
-        node.data?.config?.actionType as string | undefined,
-        node.data?.config as Record<string, unknown> | undefined
-      )
-  );
-  if (conEfecto.length === 0) {
-    return null;
-  }
   const logs = await db
     .select({
       nodeId: workflowExecutionLogs.nodeId,
       status: workflowExecutionLogs.status,
     })
     .from(workflowExecutionLogs)
-    .where(
-      and(
-        eq(workflowExecutionLogs.executionId, params.executionId),
-        inArray(
-          workflowExecutionLogs.nodeId,
-          conEfecto.map((node) => node.id)
-        )
-      )
-    );
-  const intentado = logs.find(
-    (log) =>
-      YA_INTENTADO.has(log.status) &&
-      conEfecto.some(
-        (node) => log.nodeId === node.id || log.nodeId.startsWith(`${node.id}#`)
-      )
-  );
-  if (!intentado) {
+    .where(eq(workflowExecutionLogs.executionId, params.executionId));
+  const intentados = logs.filter((log) => YA_INTENTADO.has(log.status));
+  if (intentados.length === 0) {
     return null;
   }
-  const nodo = conEfecto.find(
-    (candidato) =>
-      intentado.nodeId === candidato.id ||
-      intentado.nodeId.startsWith(`${candidato.id}#`)
-  );
-  return String(nodo?.data?.label ?? nodo?.data?.type ?? intentado.nodeId);
+  for (const node of params.nodes) {
+    if (!alcanzables.has(node.id)) {
+      continue;
+    }
+    const nombre = efectoYaIntentadoDeNodo(node, intentados);
+    if (nombre) {
+      return nombre;
+    }
+  }
+  return null;
 }
 
 /**

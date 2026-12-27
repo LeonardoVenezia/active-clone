@@ -64,7 +64,9 @@ export function accionConEfecto(
     return true;
   }
   if (ES_HTTP_REQUEST.test(id)) {
-    const method = String(config?.method ?? "GET");
+    // La interfaz guarda el método como `httpMethod`; `method` queda por si
+    // algún flujo viejo lo tiene así.
+    const method = String(config?.method ?? config?.httpMethod ?? "GET");
     return METODOS_CON_EFECTO.has(method);
   }
   return false;

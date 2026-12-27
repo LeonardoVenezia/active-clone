@@ -83,6 +83,34 @@ test("HTTP Request: un POST no se reintenta, un GET sí", () => {
   assert.equal(get.intentos, 3);
 });
 
+test("HTTP Request con el método como lo guarda la interfaz (httpMethod)", () => {
+  // El lienzo guarda el método en `httpMethod`: con `method` solo, un POST se
+  // leía como GET y se reintentaba. Lo encontró la verificación en producción.
+  const post = correrConReintento({
+    actionType: "HTTP Request",
+    config: {
+      retryEnabled: true,
+      retryMaxAttempts: 3,
+      httpMethod: "POST",
+      endpoint: "https://example.test/x",
+    },
+    errorText: "HTTP request failed with status 500:",
+  });
+  assert.equal(post.intentos, 1);
+
+  const get = correrConReintento({
+    actionType: "HTTP Request",
+    config: {
+      retryEnabled: true,
+      retryMaxAttempts: 3,
+      httpMethod: "GET",
+      endpoint: "https://example.test/x",
+    },
+    errorText: "HTTP request failed with status 500:",
+  });
+  assert.equal(get.intentos, 3);
+});
+
 test("se clasifican como efecto las acciones que crean, mandan o cobran", () => {
   for (const id of [
     "mercadopago/create-payment-link",
