@@ -201,7 +201,765 @@ Content-Type: application/json
   ],
 };
 
+const STOCK_COMPARTIDO: Articulo = {
+  slug: "stock-compartido-entre-mercado-libre-y-tiendanube",
+  titulo:
+    "Stock compartido entre Mercado Libre y Tiendanube: qué se puede automatizar y qué no",
+  descripcion:
+    "Cómo se sincroniza el stock entre dos canales sin vender lo que no hay: qué datos hacen falta, dónde se rompe y qué tiene que quedar registrado.",
+  resumen:
+    "Cómo se sincroniza el stock entre dos canales sin vender lo que no hay: qué datos hacen falta, dónde se rompe y qué tiene que quedar registrado.",
+  publicado: "2026-12-27",
+  actualizado: "2026-12-27",
+  lectura: 5,
+  bloques: [
+    {
+      tipo: "parrafo",
+      texto:
+        "Vender el mismo producto en dos canales parece simple hasta la primera venta cruzada: se vende en Mercado Libre una unidad que ya no está porque se vendió en Tiendanube diez minutos antes. El problema no es la venta, es que los dos sistemas no saben del otro.",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Automatizar el stock compartido es uno de los primeros procesos que conviene resolver, porque el error se paga en cancelaciones, reputación y clientes que no vuelven.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: 'Qué significa "stock compartido" en la práctica',
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Un workflow que mantiene el stock de un producto alineado entre canales hace cuatro cosas:",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "1. Escucha la venta en el canal A. 2. Descuenta esa unidad en el canal B. 3. Registra qué pasó, con qué números y cuándo. 4. Avisa cuando algo no cierra.",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "La cuarta es la que casi nunca se implementa y la que hace la diferencia: si el flujo falla en silencio, el stock queda mal y nadie se entera hasta que hay un pedido sin mercadería.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Los datos que hacen falta",
+    },
+    {
+      tipo: "parrafo",
+      texto: "Antes de armar nada hay que resolver tres cosas:",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**La equivalencia de productos.** Mercado Libre identifica por `item_id`, Tiendanube por variante. Si los dos canales no comparten un código propio (SKU), hay que mantener una tabla de equivalencias: qué `item_id` corresponde a qué variante. Sin esa tabla, el flujo adivina, y adivinar con stock es caro.",
+        "**De dónde sale el número verdadero.** ¿El stock real está en el depósito, en uno de los canales, o en un sistema aparte? Si el número vive en el canal A, el flujo tiene que leer de ahí y escribir en el otro; si vive en un sistema propio, los dos canales son destinos.",
+        "**Qué pasa cuando no hay stock.** Pausar la publicación, bajar la cantidad a cero o dejar vender con aviso. Son tres decisiones de negocio distintas y el flujo tiene que hacer exactamente una.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Cómo se ve el flujo",
+    },
+    {
+      tipo: "parrafo",
+      texto: "Un caso típico, con el stock viviendo en el sistema propio:",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**Disparador:** se registra una venta en Mercado Libre o en Tiendanube.",
+        "**Paso 1:** se busca el producto por SKU en la tabla de equivalencias. Si no aparece, se marca el error y no se toca ningún canal.",
+        "**Paso 2:** se calcula el stock nuevo (stock actual menos unidades vendidas).",
+        "**Paso 3:** se escribe en el canal que no vendió. Si el número queda en cero o negativo, se pausa la publicación en ese canal.",
+        "**Paso 4:** se guarda la operación con fecha, canal de origen, canal actualizado, cantidad anterior y cantidad nueva.",
+        "**Paso 5:** si algún paso falla, se avisa a la persona responsable con el detalle, en vez de reintentar a ciegas.",
+      ],
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Ese último punto es una decisión de diseño, no un detalle: un flujo que reintenta solo puede duplicar descuentos. Es mejor frenar y avisar.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Dónde se rompe",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**Ventas simultáneas.** Dos ventas en el mismo minuto en canales distintos. Si el flujo lee el stock antes de escribir el de la otra venta, descuenta dos veces sobre el mismo número. La solución es que la escritura sea atómica y que el flujo lea el stock inmediatamente antes de escribir, no al principio.",
+        "**Productos sin equivalencia.** Publicaciones nuevas que nadie cargó en la tabla. El flujo tiene que detectarlas y listarlas, no ignorarlas.",
+        "**Publicaciones pausadas.** Un producto pausado no se puede actualizar igual que uno activo; hay que decidir si se reactiva o queda pausado cuando vuelve el stock.",
+        "**Cambios de precio y stock hechos a mano.** Alguien ajusta el stock en el panel del canal y el flujo lo pisa en la próxima venta. Si el número verdadero no está definido, esto pasa todas las semanas.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Qué mirar para saber si funciona",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "Cantidad de corridas y cantidad de corridas con error, por canal.",
+        "Diferencias detectadas entre canales: cuántas veces el stock no coincidía y por qué.",
+        "Tiempo entre la venta y la actualización del otro canal. Si es de minutos, el riesgo de vender de más sigue abierto.",
+        "Productos sin equivalencia: la lista tiene que tender a cero.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Lo que este flujo no resuelve",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "No decide qué hacer con una venta que ya se hizo sin stock (cancelar, reponer, ofrecer otro producto). No reemplaza el control físico del depósito. Y no arregla un catálogo desordenado: si los productos no tienen un código común, primero hay que ordenar el catálogo y después automatizar.",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "El orden correcto es ese: definir el número verdadero, ordenar las equivalencias, y recién entonces automatizar el descuento entre canales.",
+    },
+  ],
+};
+
+const CONCILIAR_PAGOS: Articulo = {
+  slug: "conciliar-pagos-mercado-pago-contra-pedidos",
+  titulo:
+    "Conciliar los pagos de Mercado Pago contra los pedidos: cuándo conviene automatizarlo",
+  descripcion:
+    "Por qué el número que entra nunca coincide con el que facturaste, qué datos hacen falta para conciliar y dónde se rompe el flujo.",
+  resumen:
+    "Por qué el número que entra nunca coincide con el que facturaste, qué datos hacen falta para conciliar y dónde se rompe el flujo.",
+  publicado: "2026-12-27",
+  actualizado: "2026-12-27",
+  lectura: 5,
+  bloques: [
+    {
+      tipo: "parrafo",
+      texto:
+        "Todos los meses alguien abre el panel de Mercado Pago, exporta los movimientos, los pega en una planilla y los cruza a mano contra los pedidos. Es un trabajo de horas, siempre con la misma forma, y siempre con la misma discusión al final: por qué el total no coincide.",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Automatizar la conciliación no es automatizar el cobro. Es automatizar el cruce: comparar dos listas, marcar las diferencias y dejar el resultado donde alguien lo pueda mirar.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Por qué el número nunca cierra solo",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "El importe que entra en la cuenta no es el importe del pedido. Entre uno y otro hay al menos cuatro cosas:",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**La comisión.** Mercado Pago cobra por transacción; el neto es menor que el bruto y el porcentaje depende del medio de pago y del plazo elegido.",
+        "**El plazo de acreditación.** El dinero puede estar aprobado y no estar disponible todavía.",
+        "**Los reembolsos y contracargos.** Un pago aprobado puede revertirse días después.",
+        "**Los pagos que no son pedidos.** Cargas de saldo, ajustes, devoluciones manuales.",
+      ],
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        'Por eso una conciliación que compara "total cobrado" contra "total vendido" siempre va a fallar. Lo que hay que comparar es pago por pago, con su identificador.',
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Los datos que hacen falta",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**Identificador del pago** en Mercado Pago.",
+        "**Referencia externa**: el dato que el pedido le dejó al pago cuando se creó. Si no existe, el cruce se hace por importe y fecha, que es donde empiezan los errores.",
+        "**Importe bruto, comisión e importe neto**, por separado.",
+        "**Estado del pago** (aprobado, pendiente, rechazado, reembolsado) y fecha de cada cambio.",
+        "**Estado del pedido** en el sistema propio.",
+      ],
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Si el pedido no guarda la referencia externa del pago, ese es el primer trabajo: agregarla antes de automatizar nada.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Cómo se ve el flujo",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**Disparador:** una vez por día, a una hora fija, o cada vez que se acredita un pago.",
+        "**Paso 1:** se traen los pagos del período y los pedidos del período.",
+        "**Paso 2:** se cruzan por referencia externa. Los que cruzan pasan al control de importe.",
+        "**Paso 3:** se comparan importes netos. Si la diferencia supera el margen que se definió, se marca.",
+        "**Paso 4:** se listan tres grupos: pagos sin pedido, pedidos sin pago y diferencias de importe.",
+        "**Paso 5:** el resultado se guarda y se avisa a la persona responsable, con el detalle de cada caso.",
+      ],
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "El flujo no decide qué hacer con la diferencia. La marca. Esa separación es lo que hace que la conciliación sea confiable: la máquina cruza, la persona resuelve.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Dónde se rompe",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**Pagos sin referencia externa.** Pedidos cargados a mano o links de pago creados sin asociación. Si son muchos, hay que arreglar el origen antes que el flujo.",
+        "**Un pedido, dos pagos.** Pago parcial o intento rechazado seguido de uno aprobado. El cruce tiene que sumar por pedido, no asumir uno a uno.",
+        "**Reembolsos posteriores.** Un pago aprobado en el período puede revertirse después del cierre. Si el flujo no vuelve a mirar los estados, la planilla queda vieja.",
+        "**Zona horaria y cortes de día.** Un pago de las 23:50 puede caer en el día siguiente según el sistema. Hay que fijar el criterio y escribirlo.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Qué mirar para saber si funciona",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "Cantidad de pagos cruzados automáticamente contra el total del período. Si el porcentaje es bajo, el problema son las referencias, no el flujo.",
+        "Diferencias de importe detectadas y su causa más frecuente.",
+        "Tiempo que tarda el cierre: de horas a minutos es el resultado esperado.",
+        "Cuántas diferencias quedan abiertas al final del mes.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Qué no resuelve",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "No reemplaza la conciliación contable ni la imputación impositiva. No corrige pedidos mal cargados. Y no decide si una diferencia se acepta o se reclama: eso es criterio de negocio, y conviene que quede escrito antes de automatizar, porque el flujo va a marcar todo lo que no cierre.",
+    },
+  ],
+};
+
+const FACTURAR_ARCA: Articulo = {
+  slug: "facturar-en-arca-despues-de-la-venta",
+  titulo: "Facturar en ARCA después de la venta: qué automatizar y qué no",
+  descripcion:
+    "Cómo se arma un flujo que emite el comprobante cuando entra la venta: requisitos previos, datos que suelen faltar, idempotencia y errores típicos.",
+  resumen:
+    "Cómo se arma un flujo que emite el comprobante cuando entra la venta: requisitos previos, datos que suelen faltar, idempotencia y errores típicos.",
+  publicado: "2026-12-27",
+  actualizado: "2026-12-27",
+  lectura: 5,
+  bloques: [
+    {
+      tipo: "parrafo",
+      texto:
+        "Emitir el comprobante es uno de los pasos más repetitivos de una venta y uno de los más fáciles de olvidar. Cuando se factura tarde aparecen los reclamos; cuando se factura dos veces, aparece el problema contable.",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Automatizar la emisión tiene sentido cuando la venta ya ocurre en un sistema (Mercado Libre, Tiendanube, un formulario) y el comprobante se emite siempre igual. Lo que hay que resolver antes no es el flujo, son los requisitos.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Lo que hay que tener resuelto antes",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**CUIT y punto de venta.** El comprobante se emite contra un punto de venta habilitado; si el punto de venta no está o está mal, el flujo falla en el peor momento.",
+        "**Certificado y credenciales.** El acceso al servicio de facturación se autentica con un certificado propio. Ese certificado vence: el flujo tiene que avisar antes del vencimiento, no fallar el día que vence.",
+        "**Condición frente al IVA del comprador.** Define el tipo de comprobante. Si el dato no está, no se puede emitir el comprobante correcto.",
+        "**Datos fiscales del comprador.** Razón social, CUIT y condición. Es el dato que más falta: muchos canales de venta no lo piden.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "El dato que siempre falta",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "En una venta online, el comprador deja nombre, dirección y teléfono, pero no siempre deja CUIT ni condición frente al IVA. Sin esos datos solo se puede emitir un comprobante a consumidor final.",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "La decisión de negocio es previa al flujo: ¿se factura a consumidor final por defecto, se le pide el dato al comprador antes de emitir, o se factura distinto según el monto? Cualquiera de las tres puede estar bien, pero el flujo tiene que hacer una, no improvisar.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Cómo se ve el flujo",
+    },
+    {
+      tipo: "lista",
+      items: [
+        '**Disparador:** se registra una venta con estado "pagada".',
+        "**Paso 1:** se validan los datos fiscales. Si falta algo y la regla lo exige, el flujo frena y pide el dato, en vez de emitir mal.",
+        "**Paso 2:** se emite el comprobante con el punto de venta y el tipo que corresponden.",
+        "**Paso 3:** se guarda en el pedido el número de comprobante, el CAE y la fecha.",
+        "**Paso 4:** se envía el comprobante al comprador, si el proceso lo incluye.",
+        "**Paso 5:** si la emisión falla, se registra el error y se avisa. No se reintenta a ciegas.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Idempotencia: la regla que evita el desastre",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "El riesgo real de automatizar facturación no es que falle: es que emita dos veces. Pasa cuando el flujo se reintenta, cuando el disparador se duplica o cuando alguien corre el proceso a mano además del automático.",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "La protección es simple: antes de emitir, verificar si el pedido ya tiene número de comprobante. Si lo tiene, no se emite de nuevo. Esa verificación tiene que estar en el flujo, no en la cabeza de quien lo corre.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Errores típicos",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**Certificado vencido.** El flujo funciona durante meses y un día deja de emitir. Con un aviso previo, se renueva a tiempo.",
+        "**Punto de venta sin habilitar para el tipo de comprobante.** Falla siempre, con un mensaje que no explica nada.",
+        "**Importes con redondeo distinto.** El total del pedido y la suma de ítems no coinciden por centavos y la emisión rechaza.",
+        "**Ventas en moneda extranjera.** Requieren un tratamiento distinto y no conviene que caigan en el mismo camino sin revisión.",
+        "**Notas de crédito.** No se automatizan igual que las facturas: una nota de crédito responde a un caso (devolución, error, ajuste) que alguien tiene que decidir.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Qué mirar para saber si funciona",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "Comprobantes emitidos contra ventas del período. La diferencia tiene que tender a cero.",
+        "Emisiones fallidas y su causa.",
+        "Tiempo entre la venta y el comprobante.",
+        "Avisos de vencimiento del certificado.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Qué no resuelve",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "No reemplaza al contador ni decide el tratamiento impositivo. No corrige ventas mal cargadas y no emite notas de crédito por su cuenta. Lo que hace es que ninguna venta quede sin comprobante y que el dato quede guardado en el pedido, que es exactamente lo que después se necesita para cerrar el mes.",
+    },
+  ],
+};
+
+const ETIQUETAS_ENVIOS: Articulo = {
+  slug: "etiquetas-y-seguimiento-de-envios",
+  titulo:
+    "Etiquetas y seguimiento de envíos: qué se automatiza y qué queda en manos de la logística",
+  descripcion:
+    "Cómo se arma un flujo que genera la etiqueta, guarda el seguimiento y avisa al comprador, y por qué el estado del envío no siempre es el que muestra el sistema.",
+  resumen:
+    "Cómo se arma un flujo que genera la etiqueta, guarda el seguimiento y avisa al comprador, y por qué el estado del envío no siempre es el que muestra el sistema.",
+  publicado: "2026-12-27",
+  actualizado: "2026-12-27",
+  lectura: 4,
+  bloques: [
+    {
+      tipo: "parrafo",
+      texto:
+        "Generar la etiqueta de un envío es un proceso corto, repetitivo y con muchos datos en juego: peso, dimensiones, código postal, servicio, dirección. Cuando se hace a mano, el error típico no es grave pero sí caro: la etiqueta se genera con el peso equivocado, el envío se cobra distinto y alguien tiene que reclamar.",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Automatizarlo sirve, sobre todo, para dos cosas: que la etiqueta salga siempre con los mismos datos y que el número de seguimiento termine guardado en el pedido, en vez de vivir en un correo.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Qué se puede automatizar",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**Crear el envío** a partir de un pedido pagado, con los datos que ya están cargados.",
+        "**Generar la etiqueta** y guardarla donde alguien la pueda imprimir.",
+        "**Guardar el número de seguimiento** en el pedido.",
+        "**Avisar al comprador** que el pedido salió, con el link de seguimiento.",
+        "**Consultar el estado** y registrarlo cuando cambia.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Qué no se puede automatizar",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**La disponibilidad del servicio.** Si el transportista no cubre la zona o no tiene servicio para ese bulto, el flujo no lo resuelve: tiene que detectarlo y avisar.",
+        "**El pesaje real.** El peso declarado es el que carga alguien. Si el paquete pesa distinto, el costo cambia y eso se descubre en el mostrador.",
+        "**La entrega.** El estado que informa el transportista es el que hay; el flujo lo copia, no lo mejora.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Los datos que hacen falta",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "Dirección completa y normalizada, con código postal válido.",
+        "Peso y dimensiones del bulto.",
+        "Servicio contratado (domicilio, sucursal, express).",
+        "Datos del remitente y del punto de despacho.",
+        "Identificador del pedido, para que el seguimiento quede asociado.",
+      ],
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "La dirección es el punto más frágil de todo el proceso. Un código postal mal cargado hace que la cotización sea otra y que la etiqueta salga con un servicio que no corresponde.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Cómo se ve el flujo",
+    },
+    {
+      tipo: "lista",
+      items: [
+        '**Disparador:** pedido pagado y marcado como "listo para despachar".',
+        "**Paso 1:** se valida la dirección y el peso. Si falta algo, el flujo frena y avisa.",
+        "**Paso 2:** se cotiza el envío y se elige el servicio según la regla definida (el más barato, el que ya pagó el comprador, el que corresponde por zona).",
+        "**Paso 3:** se crea el envío y se genera la etiqueta.",
+        "**Paso 4:** se guarda el número de seguimiento y el link en el pedido.",
+        "**Paso 5:** se avisa al comprador.",
+        "**Paso 6:** se consulta el estado cada cierto tiempo y se registra cada cambio.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Dónde se rompe",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**Pedidos con varios bultos.** El flujo tiene que saber si crea un envío por bulto o uno solo; si no está definido, duplica o pierde etiquetas.",
+        "**Direcciones que el transportista rechaza.** El error vuelve con un código; si el flujo no lo interpreta, el pedido queda en un limbo silencioso.",
+        "**Cancelaciones.** Un pedido cancelado después de generar la etiqueta necesita anulación. Si no está previsto, se paga un envío que no sale.",
+        "**Cambios de servicio.** El comprador pagó un servicio y el flujo elige otro. Es una decisión de negocio: mantener lo pagado o ajustar y avisar.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Qué mirar para saber si funciona",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "Envíos generados contra pedidos despachados.",
+        "Etiquetas anuladas y su motivo.",
+        "Envíos con error de dirección o de servicio.",
+        "Tiempo entre el pedido pagado y la etiqueta generada.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Qué no resuelve",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "No reemplaza el control del depósito ni la relación con el transportista. No decide qué hacer cuando el envío se pierde. Lo que hace es que cada pedido tenga su etiqueta, su seguimiento y su registro, sin que nadie tenga que copiar números de un correo a otro sistema.",
+    },
+  ],
+};
+
+const WHATSAPP_DERIVAR: Articulo = {
+  slug: "whatsapp-business-que-responder-y-que-derivar",
+  titulo:
+    "WhatsApp Business: qué responder automáticamente y qué derivar a una persona",
+  descripcion:
+    "El límite entre automatizar consultas y perder un cliente: qué consultas se pueden responder solas, cuáles necesitan a alguien y cómo se registra cada caso.",
+  resumen:
+    "El límite entre automatizar consultas y perder un cliente: qué consultas se pueden responder solas, cuáles necesitan a alguien y cómo se registra cada caso.",
+  publicado: "2026-12-27",
+  actualizado: "2026-12-27",
+  lectura: 4,
+  bloques: [
+    {
+      tipo: "parrafo",
+      texto:
+        "El error más común al automatizar WhatsApp es intentar responder todo. El segundo es no responder nada y dejar que el cliente escriba tres veces.",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        'La pregunta correcta no es "¿puedo automatizar la atención?", sino "¿qué consultas tienen una respuesta única y verificable?". Esas se automatizan. El resto se deriva rápido y con contexto, que es lo que hace la diferencia entre un cliente que espera y un cliente que se va.',
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Consultas que se pueden responder solas",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**Estado de un pedido.** Si el flujo puede consultar el pedido y el envío, la respuesta es un dato, no una opinión.",
+        "**Precio y stock de un producto publicado.** Siempre que la respuesta salga del catálogo y no de una lista escrita a mano.",
+        "**Horarios, direcciones y formas de pago.** Información fija, que no cambia sin que alguien la actualice.",
+        "**Cómo hacer algo que ya está explicado**: cambiar una dirección antes del despacho, pedir una factura, usar un cupón.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Consultas que hay que derivar",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**Reclamos.** Un producto que llegó mal, un envío demorado, un cobro que no coincide. Aunque la respuesta sea estándar, el cliente necesita saber que hay una persona mirando su caso.",
+        "**Cambios y devoluciones.** Implican una decisión con consecuencias (plata, stock, logística).",
+        "**Cualquier cosa con dinero.** Un reintegro, un descuento especial, un pago que no aparece.",
+        "**Consultas que el flujo no entiende.** Si la clasificación no llega a un umbral, se deriva. Adivinar es peor que derivar.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Cómo se ve el flujo",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**Disparador:** entra un mensaje nuevo.",
+        "**Paso 1:** se clasifica la consulta en un conjunto cerrado de temas: estado de pedido, precio o stock, información general, reclamo, otro.",
+        "**Paso 2:** si el tema es de respuesta automática, se busca el dato y se responde con la fuente.",
+        "**Paso 3:** si no lo es, se deriva a la persona que corresponde, con el resumen de la conversación y el pedido asociado.",
+        "**Paso 4:** se registra todo: tema, si se respondió solo, si se derivó, a quién y cuándo.",
+      ],
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Ese registro es lo que permite mejorar el sistema: con el tiempo se ve qué temas nuevos aparecen y cuáles se derivan siempre, que son los candidatos a automatizar después.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Las reglas de la plataforma, antes que el flujo",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "WhatsApp tiene reglas propias sobre plantillas, ventanas de atención y tipos de mensaje, y cambian con el tiempo. Antes de diseñar el flujo hay que verificar las reglas vigentes del proveedor, porque un flujo perfecto que manda el mensaje equivocado en el momento equivocado se bloquea.",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Lo mismo con los límites de envío: no es lo mismo responder a alguien que escribió primero que iniciar una conversación.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Dónde se rompe",
+    },
+    {
+      tipo: "lista",
+      items: [
+        '**Clasificación demasiado fina.** Veinte temas que nadie mantiene terminan en "otro" la mitad de las veces. Mejor cinco temas y derivar el resto.',
+        '**Respuestas que prometen.** "Tu pedido llega mañana" cuando el sistema dice "en camino". La respuesta tiene que copiar el estado, no interpretarlo.',
+        '**Derivaciones sin contexto.** Si la persona recibe "un cliente consulta" sin el pedido ni el historial, la automatización solo movió el trabajo.',
+        "**Horarios.** Un flujo que deriva a las 23:00 a alguien que no está trabajando necesita un mensaje que lo diga.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Qué mirar para saber si funciona",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "Porcentaje de consultas respondidas sin intervención, por tema.",
+        "Tiempo hasta la primera respuesta, automática o humana.",
+        "Consultas derivadas por tema: las que se repiten son el próximo flujo.",
+        "Reclamos que volvieron a abrirse: señal de que la primera respuesta no resolvió.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Qué no resuelve",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "No reemplaza a una persona en los casos que importan y no convierte una atención mala en buena. Lo que hace es sacar de encima las consultas repetitivas y asegurar que ninguna quede sin dueño, con el registro de qué pasó con cada una.",
+    },
+  ],
+};
+
+const ELEGIR_HERRAMIENTA: Articulo = {
+  slug: "zapier-make-n8n-o-nodos-propios-como-elegir",
+  titulo:
+    "Zapier, Make, n8n o una herramienta con nodos propios: cómo elegir sin enamorarse de la herramienta",
+  descripcion:
+    "Cinco criterios para decidir con qué automatizar los procesos de una pyme: quién lo arma, dónde viven los datos, qué integraciones locales hacen falta, cuánto cuesta por corrida y qué pasa cuando algo falla.",
+  resumen:
+    "Cinco criterios para decidir con qué automatizar los procesos de una pyme: quién lo arma, dónde viven los datos, qué integraciones locales hacen falta, cuánto cuesta por corrida y qué pasa cuando algo falla.",
+  publicado: "2026-12-27",
+  actualizado: "2026-12-27",
+  lectura: 5,
+  bloques: [
+    {
+      tipo: "parrafo",
+      texto:
+        "La discusión sobre qué plataforma de automatización es mejor no tiene respuesta. La pregunta útil es otra: para este proceso, con esta gente y estos sistemas, ¿qué herramienta deja el trabajo hecho y mantenible?",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Estas cinco preguntas ordenan la decisión mejor que cualquier comparación de features.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "1. ¿Quién lo arma y quién lo mantiene?",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "No es lo mismo si el flujo lo arma alguien técnico y lo mantiene el mismo equipo, que si lo arma un consultor y después tiene que tocarlo el dueño del negocio.",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "Si lo mantiene alguien técnico, un editor visual con lógica explícita y exportable alcanza y sobra.",
+        "Si lo tiene que tocar gente de operaciones, importa mucho más la claridad del editor y el historial de corridas que la cantidad de integraciones.",
+        "Si nadie lo va a mantener, cualquier herramienta sirve hasta que el proceso cambie. Y va a cambiar.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "2. ¿Dónde viven los datos?",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Automatizar un proceso implica que los datos pasen por algún lado. Hay tres modelos:",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**En la nube del proveedor**, con sus servidores y sus términos.",
+        "**En la infraestructura propia**, con n8n autoalojado, por ejemplo.",
+        "**En una base propia por proyecto**, donde el flujo guarda lo que necesita y las páginas leen de ahí.",
+      ],
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        'Para una pyme que mueve pedidos, clientes y facturación, saber dónde queda esa información no es un detalle de compliance: es la diferencia entre poder responder "qué pasó con este pedido" y no poder.',
+    },
+    {
+      tipo: "subtitulo",
+      texto: "3. ¿Están las integraciones que el negocio usa de verdad?",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Una herramienta puede tener mil integraciones y no tener la que necesitás. En Argentina y LatAm eso pasa seguido: Mercado Libre, Tiendanube, Mercado Pago, VTEX, ARCA, Xubio, Alegra, Envíopack, Zipnova, Correo Argentino.",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Antes de elegir, hacer la lista de los cinco sistemas que el proceso toca y verificar uno por uno si están soportados, con qué operaciones y con qué permisos. Si falta uno, la pregunta siguiente es si hay una API propia para resolverlo con un paso HTTP.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "4. ¿Cómo cobra?",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Los modelos de precio cambian y conviene mirarlos en la web de cada proveedor el día de la decisión. Lo que no cambia es la forma de compararlos:",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**Por tarea o ejecución:** escala con el volumen. Un proceso que corre cada cinco minutos puede costar mucho más de lo que parece.",
+        "**Por usuario:** escala con el equipo.",
+        "**Por suscripción plana:** predecible, con techo de uso.",
+      ],
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "La cuenta que importa no es el precio del plan, es el costo mensual estimado al volumen real de corridas, incluyendo los reintentos y las corridas fallidas.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "5. ¿Qué pasa cuando algo falla?",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Es la pregunta que separa una herramienta de un juguete. Cuando un paso falla:",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "¿El flujo se frena o sigue?",
+        "¿Queda registrado qué datos entraron y qué devolvió cada paso?",
+        "¿Alguien se entera, o el flujo falla en silencio durante tres semanas?",
+        "¿Se puede volver a correr una corrida puntual?",
+      ],
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Un flujo que no deja registro no es auditable, y un flujo que no es auditable no se puede mejorar.",
+    },
+    {
+      tipo: "subtitulo",
+      texto: "Cuatro escenarios concretos",
+    },
+    {
+      tipo: "lista",
+      items: [
+        "**Una pyme que vende en dos canales y quiere sincronizar stock.** Necesita integraciones locales y un historial claro. La cantidad de apps globales importa poco.",
+        "**Un equipo técnico que ya tiene un agente de IA.** Necesita que el agente pueda ejecutar procesos y leer resultados, con una API y permisos acotados.",
+        "**Un negocio que quiere automatizar su propio correo y su planilla.** Cualquier herramienta con Gmail y Sheets alcanza; la decisión pasa por precio y por quién lo mantiene.",
+        "**Una empresa con procesos que tocan dinero.** Necesita aprobación humana en el medio, política de errores por paso y registro completo. Sin eso, no hay herramienta que alcance.",
+      ],
+    },
+    {
+      tipo: "subtitulo",
+      texto: "La regla que evita el arrepentimiento",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Elegir por el proceso, no por la herramienta. Escribir el proceso (disparador, pasos, datos, qué pasa si falla), probarlo en el escenario más feo y recién entonces elegir con qué se implementa.",
+    },
+    {
+      tipo: "parrafo",
+      texto:
+        "Si el proceso no está escrito, la herramienta solo va a automatizar la confusión más rápido.",
+    },
+  ],
+};
+
 export const ARTICULOS: readonly Articulo[] = [
+  STOCK_COMPARTIDO,
+  CONCILIAR_PAGOS,
+  FACTURAR_ARCA,
+  ETIQUETAS_ENVIOS,
+  WHATSAPP_DERIVAR,
+  ELEGIR_HERRAMIENTA,
   AUTOMATIZAR_PRIMERO,
   MCP_EN_PRACTICA,
 ];
