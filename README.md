@@ -103,6 +103,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Firecrawl**: Scrape URL, Search Web
 - **GitHub**: Create Issue, List Issues, Get Issue, Update Issue
 - **Google**: Crear planilla, Listar hojas, Leer rango, Escribir rango, Agregar fila, Listar eventos, Crear evento, Leer documento, Crear documento, Agregar texto al final, Reemplazar texto, Subir archivo a Drive, Bajar archivo de Drive, Listar archivos de Drive
+- **Jotform**: Listar envios, Listar formularios
 - **Jumpseller**: Get Store Info, List Products, Get Product, Update Variant Stock, List Orders, Get Order, Update Order
 - **Klaviyo**: Guardar perfil, Registrar evento
 - **Linear**: Create Ticket, Find Issues
@@ -118,6 +119,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **PrestaShop**: List Orders, Get Order, List Products, Update Stock
 - **Redsys**: Create Payment, Verify Notification
 - **Resend**: Send Email, Get Email Status
+- **SendGrid**: Enviar mail, Listar plantillas
 - **Servientrega**: Query Guides, Generate Sticker, Void Guides, Create Shipment
 - **SEUR**: Get Rates, Create Shipment
 - **Shopify**: Listar pedidos, Leer pedido, Listar productos, Cambiar estado de producto
