@@ -54,6 +54,9 @@ Aviso sobre el dato: en esa copia los 252 flujos figuran inactivos, así que sir
 | Jotform | API key | Listar envios, Listar formularios |
 | ClickUp | Token personal | Crear tarea, Listar tareas |
 | ElevenLabs | API key | Texto a audio, Listar voces |
+| HubSpot | Private app token | Crear contacto, Buscar contactos |
+| Google Maps | API key | Validar direccion, Distancia y tiempo |
+| Supabase | URL + service role key | Leer filas, Insertar fila, Actualizar filas |
 
 ### Nativo, ya estaba
 
@@ -65,10 +68,7 @@ Alegra, ARCA, Bsale, Chatwoot, Chilexpress, Clerk, Conekta, Correo Argentino, Cu
 | --- | --- | --- |
 | MailerLite | Alternativa barata para listas chicas | API key |
 | ActiveCampaign | Automatizaciones de mail con CRM | API key + URL de la cuenta |
-| HubSpot | CRM | Private app token |
 | Pipedrive | CRM | API token |
-| Google Maps | Validar direcciones de envío | API key |
-| Supabase | Base de datos para los nodos de datos | Service key |
 
 ### Pendiente, OAuth propio (depende de Leo)
 
@@ -172,6 +172,9 @@ Medido en reloj de pared, desde el primer archivo hasta los tests en verde. El p
 | Jotform | 18 s | Respuestas aplanadas por pregunta |
 | ClickUp | 18 s | Token sin Bearer |
 | ElevenLabs | 25 s | Audio binario a base64 |
+| HubSpot | 20 s | Búsqueda por filtros |
+| Google Maps | 25 s | Traducción de status de Google |
+| Supabase | 25 s | Filtros a sintaxis PostgREST |
 
 Lo que come tiempo de verdad no es escribir: es verificar contra la API real de cada proveedor, que necesita la cuenta y la clave.
 
