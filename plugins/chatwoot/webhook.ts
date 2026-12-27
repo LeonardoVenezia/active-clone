@@ -26,6 +26,11 @@ const EVENT_TO_TRIGGER: Record<string, string> = {
   conversation_status_changed: "conversation-status-changed",
 };
 
+// La firma cubre el timestamp, pero hasta ahora nadie lo miraba: un webhook
+// capturado se podía repetir para siempre y volver a disparar el flujo. Fuera
+// de esta ventana la entrega se rechaza.
+const MAX_SKEW_SECONDS = 600;
+
 function readPayload(rawBody: string): ChatwootPayload {
   return JSON.parse(rawBody) as ChatwootPayload;
 }
@@ -50,6 +55,18 @@ export const chatwootWebhook: IntegrationWebhookHandler = {
       !timingSafeEqual(received, expected)
     ) {
       return "signature mismatch";
+    }
+    // Chatwoot firma con la hora de envío en segundos (algunas versiones en
+    // milisegundos). Un valor que no sea numérico se deja pasar, como antes,
+    // para no romper entregas válidas.
+    const sentAtRaw = Number(timestamp);
+    if (Number.isFinite(sentAtRaw) && sentAtRaw > 0) {
+      const sentAt =
+        sentAtRaw > 1e12 ? Math.floor(sentAtRaw / 1000) : Math.floor(sentAtRaw);
+      const skew = Math.abs(Math.floor(Date.now() / 1000) - sentAt);
+      if (skew > MAX_SKEW_SECONDS) {
+        return "stale timestamp";
+      }
     }
     return null;
   },

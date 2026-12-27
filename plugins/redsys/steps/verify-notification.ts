@@ -68,10 +68,20 @@ async function stepHandler(
 
   const expected = await signSha256(secretKey, order, parameters);
   const valid = signaturesMatch(expected, signature);
+  if (!valid) {
+    // Sin firma válida la notificación no es de Redsys. Antes se devolvía igual
+    // el estado del pago (authorized, importe, código de respuesta) y un flujo
+    // que mirara esos campos seguía adelante con un cobro que no existió.
+    return {
+      success: false,
+      error:
+        "La firma de la notificación de Redsys no es válida: no se puede confirmar el pago.",
+    };
+  }
 
   return {
     success: true,
-    valid,
+    valid: true,
     order,
     amountInCents: Number(decoded.Ds_Amount ?? 0),
     responseCode: Number(decoded.Ds_Response ?? -1),
