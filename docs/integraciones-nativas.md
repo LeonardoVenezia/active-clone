@@ -46,6 +46,12 @@ Aviso sobre el dato: en esa copia los 252 flujos figuran inactivos, así que sir
 | Brevo | API key v3 | Enviar mail, Guardar contacto |
 | Airtable | Personal access token | Listar registros, Crear registro, Actualizar registro |
 | Twilio | Account SID + Auth Token | Enviar SMS o WhatsApp, Listar mensajes |
+| Trello | API key + token | Crear tarjeta, Mover tarjeta, Listar tarjetas |
+| DeepL | Auth key | Traducir texto, Ver consumo |
+| Mailchimp | API key con datacenter | Sumar contacto, Listar contactos |
+| Klaviyo | Private API key + revision | Guardar perfil, Registrar evento |
+| SendGrid | API key | Enviar mail, Listar plantillas |
+| Jotform | API key | Listar envios, Listar formularios |
 
 ### Nativo, ya estaba
 
@@ -55,17 +61,11 @@ Alegra, ARCA, Bsale, Chatwoot, Chilexpress, Clerk, Conekta, Correo Argentino, Cu
 
 | App | Por qué | Autenticación |
 | --- | --- | --- |
-| Mailchimp | Listas y campañas; el ecommerce lo usa para el carrito abandonado | API key |
-| Klaviyo | Marketing de ecommerce, eventos de pedido | Private API key |
-| SendGrid | Mail transaccional alternativo a Brevo/Resend | API key |
 | MailerLite | Alternativa barata para listas chicas | API key |
 | ActiveCampaign | Automatizaciones de mail con CRM | API key + URL de la cuenta |
-| Trello | Tableros de operaciones (la consola ya usa Trello) | API key + token |
 | ClickUp | Tareas y proyectos | API token |
 | HubSpot | CRM | Private app token |
 | Pipedrive | CRM | API token |
-| Jotform | Formularios que disparan flujos | API key |
-| DeepL | Traducción de fichas y mails | API key |
 | ElevenLabs | Audio y notas de voz | API key |
 | Google Maps | Validar direcciones de envío | API key |
 | Supabase | Base de datos para los nodos de datos | Service key |
@@ -164,6 +164,12 @@ Medido en reloj de pared, desde el primer archivo hasta los tests en verde. El p
 | Brevo | 20 s | Destinatarios y listas |
 | Airtable | 15 s | Fórmulas y campos JSON |
 | Twilio | 25 s | Form-encoded y E.164 |
+| Trello | 20 s | IDs de 24 caracteres |
+| DeepL | 18 s | Host free o pro según la clave |
+| Mailchimp | 25 s | Datacenter en el sufijo de la key |
+| Klaviyo | 25 s | JSON:API con header de revisión |
+| SendGrid | 20 s | Texto plano o plantilla |
+| Jotform | 18 s | Respuestas aplanadas por pregunta |
 
 Lo que come tiempo de verdad no es escribir: es verificar contra la API real de cada proveedor, que necesita la cuenta y la clave.
 
