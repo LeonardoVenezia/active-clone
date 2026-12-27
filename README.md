@@ -115,6 +115,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Resend**: Send Email, Get Email Status
 - **Servientrega**: Query Guides, Generate Sticker, Void Guides, Create Shipment
 - **SEUR**: Get Rates, Create Shipment
+- **Shopify**: Listar pedidos, Leer pedido, Listar productos, Cambiar estado de producto
 - **Slack**: Send Slack Message, List Channels, Get Channel History, List Users, Update Message, Delete Message
 - **Stripe**: Create Customer, Get Customer, Create Invoice, Search Customers, Get Payment, List Payments, Create Payment Link
 - **Superagent**: Guard, Redact
@@ -126,6 +127,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Webflow**: List Sites, Get Site, Publish Site
 - **WhatsApp Business**: Send Message, Send Template, List Templates, Mark as Read, Send Media
 - **Wompi**: Create Transaction, Get Transaction
+- **WooCommerce**: Listar pedidos, Leer pedido, Cambiar estado de pedido, Actualizar stock, Listar productos
 - **WordPress**: Crear post, Editar post, Listar posts
 - **Xubio**: Get Company, List Customers, List Sales Invoices, Get Sales Invoice, Create Customer
 - **Zipnova**: Get Shipping Rates, Create Shipment, Get Shipment, List Shipments, Get Tracking, Get Label, Cancel Shipment
