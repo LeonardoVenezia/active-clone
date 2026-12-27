@@ -230,6 +230,32 @@ function ruleBranches(all: Walk[]): string[] {
   return errs;
 }
 
+/**
+ * Regla 9, segunda parte: una decisión es UNA rama. Dos ramas hermanas que
+ * deciden lo mismo aterrizan como dos Conditions en el lienzo del cliente.
+ */
+function ruleOneDecisionPerBranch(all: Walk[]): string[] {
+  const errs: string[] = [];
+  const byScope = new Map<string, Map<string, string>>();
+  for (const { block, parents } of all) {
+    if (block.kind !== "branch") {
+      continue;
+    }
+    const scope = parents.join("/") || "(raíz)";
+    const map = byScope.get(scope) ?? new Map<string, string>();
+    const key = norm(block.on);
+    const prev = map.get(key);
+    if (prev) {
+      errs.push(
+        `regla 9: ${prev} y ${block.id} deciden lo mismo (${block.on}); tiene que ser una sola rama con su camino "si no"`
+      );
+    }
+    map.set(key, block.id);
+    byScope.set(scope, map);
+  }
+  return errs;
+}
+
 /** Regla 10: profundidad por anidamiento. */
 function ruleDepth(all: Walk[]): string[] {
   const deepest = all.reduce((max, w) => Math.max(max, w.depth), 0);
@@ -278,6 +304,7 @@ export function skeletonErrors(
     ...ruleApps(all, ctx),
     ...ruleRequestApps(all, ctx),
     ...ruleBranches(all),
+    ...ruleOneDecisionPerBranch(all),
     ...ruleDepth(all),
     ...ruleFacts(all, ctx),
   ];

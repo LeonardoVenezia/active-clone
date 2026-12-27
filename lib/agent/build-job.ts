@@ -45,6 +45,10 @@ export type BuildJobState = {
   outline?: string;
   /** La forma verificada, para llenarla después. */
   skeleton?: unknown;
+  /** "direct" cuando la persona ya dio el OK; "ask" cuando hay que pedirlo. */
+  approvalMode?: "direct" | "ask";
+  /** Trabajo anterior del que viene esta aprobación. */
+  approvalFrom?: string;
   /** Colapso determinista de Loops hermanos, si se aplicó. */
   collapsed?: { removed: string[]; into: string; movedSteps: number } | null;
   /** Por qué no se aplicó el colapso (o por qué se descartó). */
@@ -209,6 +213,51 @@ export async function activeBuildJob(
   return rows[0] ? toJob(rows[0] as Row) : null;
 }
 
+/**
+ * El trabajo que espera el OK del usuario. No vence: si vuelve tres horas
+ * después y dice "dale", se arma desde el esqueleto guardado.
+ */
+export async function awaitingApprovalJob(
+  workflowId: string,
+  userId: string
+): Promise<BuildJob | null> {
+  await ensure();
+  const rows = await db.execute(sql`SELECT * FROM workflow_build_jobs
+    WHERE workflow_id = ${workflowId} AND user_id = ${userId}
+      AND status = 'awaiting_approval'
+      AND coalesce(state->>'approvalResolved','') = ''
+    ORDER BY created_at DESC LIMIT 1`);
+  const row = rows[0] as Row | undefined;
+  return row ? toJob(row) : null;
+}
+
+/** Deja el trabajo esperando el OK: ni fallido ni parcial, sin armar solo. */
+export async function markAwaitingApproval(
+  id: string,
+  text: string,
+  state: BuildJobState
+): Promise<void> {
+  await ensure();
+  const next = { ...state, approvalAskedAt: new Date().toISOString() };
+  await db.execute(sql`UPDATE workflow_build_jobs
+    SET status = 'awaiting_approval', phase = 'approval', text = ${text.slice(0, 8000)},
+        state = ${JSON.stringify(next)}::jsonb, updated_at = now()
+    WHERE id = ${id}`);
+}
+
+/** El usuario contestó: la fila deja de esperar (se retoma o gana un pedido nuevo). */
+export async function resolveApproval(
+  id: string,
+  how: "resumed" | "superseded",
+  state: BuildJobState
+): Promise<void> {
+  await ensure();
+  const next = { ...state, approvalResolved: how };
+  await db.execute(sql`UPDATE workflow_build_jobs
+    SET finished_at = now(), state = ${JSON.stringify(next)}::jsonb, updated_at = now()
+    WHERE id = ${id} AND status = 'awaiting_approval'`);
+}
+
 export async function latestBuildJob(
   workflowId: string,
   userId: string
@@ -292,4 +341,11 @@ export async function sweepStaleBuildJobs(
         missing = ${JSON.stringify(["el armado se cortó y no pude terminarlo"])}::jsonb
     WHERE workflow_id = ${workflowId} AND user_id = ${userId} AND status IN ('queued','running')
       AND created_at < now() - interval '20 minutes'`);
+  // La espera del OK se cierra a los 30 minutos, como "esperando tu OK": ni
+  // fallida ni parcial. La propuesta NO vence: el esqueleto guardado sigue ahí.
+  await db.execute(sql`UPDATE workflow_build_jobs
+    SET finished_at = now(), updated_at = now()
+    WHERE workflow_id = ${workflowId} AND user_id = ${userId} AND status = 'awaiting_approval'
+      AND finished_at IS NULL
+      AND updated_at < now() - interval '30 minutes'`);
 }

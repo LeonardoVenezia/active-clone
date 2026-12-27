@@ -29,6 +29,7 @@ import {
   type Skeleton,
   skeletonErrors,
 } from "@/lib/agent/skeleton";
+import { branchLandingErrors } from "@/lib/agent/skeleton-landing";
 import type { Selection } from "@/lib/model-select";
 import { languageModel } from "@/lib/model-select";
 import { discoverComposio } from "@/plugins/composio/steps/catalog";
@@ -341,6 +342,29 @@ export function computeErrors(
   ctx: BuildEngineCtx,
   state: BuildJobState
 ): string[] {
+  return [...computeCanvasErrors(ctx, state), ...landingErrors(state)];
+}
+
+/**
+ * El esqueleto aprobado también se verifica contra el lienzo: si la forma no
+ * aterrizó (una rama con "si no" que quedó como dos Conditions), entra como
+ * error de grafo y la ronda correctiva lo arregla.
+ */
+function landingErrors(state: BuildJobState): string[] {
+  if (!state.skeleton) {
+    return [];
+  }
+  return branchLandingErrors(
+    state.skeleton as Skeleton,
+    state.nodes,
+    state.edges
+  );
+}
+
+function computeCanvasErrors(
+  ctx: BuildEngineCtx,
+  state: BuildJobState
+): string[] {
   fixFormulaRefsIn(state as unknown as Shadow);
   const userRequest = [
     ...state.past.filter((m) => m.role === "user").map((m) => m.content),
@@ -455,6 +479,14 @@ export async function runFirstPass(
       (m) => ({ role: m.role, content: m.content }) as ModelMessage
     ),
     { role: "user", content: ctx.instruction },
+    ...(state.skeleton
+      ? [
+          {
+            role: "user" as const,
+            content: `[App step, not from the user] The user approved this structure. Build exactly this shape, in this order, with these blocks:\n${JSON.stringify(state.skeleton)}\n\nOutline the user saw:\n${state.outline ?? ""}\n\nDo not re-plan: no steps added, none left out.`,
+          },
+        ]
+      : []),
   ];
   const r = await runPass(ctx, state, messages, {
     visible: true,

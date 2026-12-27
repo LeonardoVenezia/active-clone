@@ -3,7 +3,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export type BuildJobView = {
   id: string;
-  status: "queued" | "running" | "done" | "partial" | "failed" | "canceled";
+  status:
+    | "queued"
+    | "running"
+    | "done"
+    | "partial"
+    | "failed"
+    | "canceled"
+    | "awaiting_approval";
   phase: string;
   phaseLabel: string;
   detail: string;
@@ -36,6 +43,11 @@ export type BuildJobView = {
  * mientras está corriendo vuelve a preguntar cada 1,5 s. Si la pestaña se
  * cerró y se vuelve a abrir, retoma donde está.
  */
+/** Un trabajo que todavía puede avanzar solo. */
+function esActivo(status: string): boolean {
+  return status === "queued" || status === "running";
+}
+
 export function useBuildJob(
   workflowId: string,
   onFinish: (job: BuildJobView) => void
@@ -70,8 +82,13 @@ export function useBuildJob(
         setJob(null);
         return;
       }
-      const active = next.status === "queued" || next.status === "running";
-      if (active) {
+      // Esperando el OK: se muestra y no se sondea; el trabajo no avanza solo.
+      if (next.status === "awaiting_approval") {
+        setJob(next);
+        stop();
+        return;
+      }
+      if (esActivo(next.status)) {
         sawRunning.current = true;
         setJob(next);
         timer.current = setTimeout(() => {

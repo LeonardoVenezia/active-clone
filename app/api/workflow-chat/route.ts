@@ -17,6 +17,9 @@ import { getOrgContext } from "@/lib/org-utils";
 import { append, history, recentUserMessages, validWorkflowId } from "@/lib/workflow-chat";
 import { isBuildTurn } from "@/lib/agent/build-job-view";
 import { startBackgroundBuild } from "./background-build";
+import { awaitingApprovalJob, resolveApproval } from "@/lib/agent/build-job";
+import { classifyApprovalAnswer } from "@/lib/agent/build-approval";
+import { resumeApprovedBuild } from "@/lib/agent/build-job.workflow";
 export const maxDuration = 300;
 const ORIGINS = ["https://active-clone.vercel.app", "https://active-clone-leonardo-venezias-projects.vercel.app"];
 async function user(r: Request) { const s = await auth.api.getSession({ headers: r.headers }); return s?.user && !s.user.isAnonymous ? s.user.id : null; }
@@ -140,6 +143,32 @@ export async function POST(r: Request) {
     const canvas = b.canvas && typeof b.canvas === "object" ? { nodes: (Array.isArray((b.canvas as { nodes?: unknown }).nodes) ? (b.canvas as { nodes: unknown[] }).nodes : []).slice(0, 80), edges: (Array.isArray((b.canvas as { edges?: unknown }).edges) ? (b.canvas as { edges: unknown[] }).edges : []).slice(0, 160) } : null;
     const pastFull = (await history(id, b.workflowId as string, 40)).map(m => ({ role: m.role as "user" | "assistant", content: m.content })).filter((m, k, arr) => !(event === null && k === arr.length - 1 && m.role === "user" && m.content === text));
     // Armado: el trabajo corre fuera del request y el chat sigue el estado. El turno conversacional se queda como está.
+    // El esqueleto espera el OK: una respuesta retoma desde ahí; un pedido nuevo lo cierra.
+    const pending = await awaitingApprovalJob(b.workflowId as string, id);
+    if (pending) {
+      const answer = classifyApprovalAnswer(text);
+      if (answer === "approve" || answer === "direct" || answer === "change") {
+        const jobId = await resumeApprovedBuild({ jobId: pending.id, answer, text, userId: id, workflowId: b.workflowId as string });
+        if (jobId) {
+          const say = answer === "change" ? "Dale, lo ajusto y te lo muestro de nuevo." : "Dale, lo armo. Te muestro acá cómo va.";
+          await append(id, b.workflowId as string, "assistant", say).catch(() => null);
+          return createUIMessageStreamResponse({
+            stream: createUIMessageStream({
+              execute: ({ writer }) => {
+                writer.write({ type: "text-start", id: "t1" });
+                writer.write({ type: "text-delta", id: "t1", delta: say });
+                writer.write({ type: "text-end", id: "t1" });
+                writer.write({ type: "data-build-job", data: { id: jobId } });
+                writer.write({ type: "data-chat-result", data: { buildJobId: jobId, unified: true } });
+              },
+            }),
+          });
+        }
+      } else {
+        // Pedido nuevo en vez de respuesta: gana el nuevo.
+        await resolveApproval(pending.id, "superseded", pending.state);
+      }
+    }
     if (isBuildTurn({ text, canvasNodes: canvas?.nodes.length ?? 0, explicitBuildIntent, recentlyConfirmedPlan })) {
       return startBackgroundBuild({ userId: id, workflowId: b.workflowId as string, instruction: text, past: pastFull, canvas, draftMode: draft });
     }

@@ -26,7 +26,8 @@ export type BuildJobStatus =
   | "done"
   | "partial"
   | "failed"
-  | "canceled";
+  | "canceled"
+  | "awaiting_approval";
 
 export type BuildJobPhase =
   | "queued"
@@ -36,7 +37,8 @@ export type BuildJobPhase =
   | "corrective"
   | "guide"
   | "saving"
-  | "finished";
+  | "finished"
+  | "approval";
 
 /** Lo que se le muestra al usuario. Castellano, sin jerga y sin nombres de nodos. */
 const PHASE_TEXT: Record<BuildJobPhase, string> = {
@@ -48,6 +50,7 @@ const PHASE_TEXT: Record<BuildJobPhase, string> = {
   guide: "Terminando de revisar",
   saving: "Guardando en el lienzo",
   finished: "Terminado",
+  approval: "Esperando tu OK",
 };
 
 export function phaseLabel(phase: BuildJobPhase): string {
@@ -76,6 +79,8 @@ export function phaseDetail(input: {
       return `Corrección ${input.round ?? 1}${input.maxRounds ? ` de ${input.maxRounds}` : ""} · ${pasos}`;
     case "guide":
       return `Repasando el resultado · ${pasos}`;
+    case "approval":
+      return "No toco el lienzo hasta que me digas";
     case "saving":
       return `Guardando ${pasos}`;
     case "finished": {

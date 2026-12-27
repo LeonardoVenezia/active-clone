@@ -35,6 +35,10 @@ export async function buildJobWorkflow(jobId: string) {
   "use workflow";
   try {
     await buildJobSkeletonStep(jobId);
+    // Sin OK del usuario no se toca el lienzo: el trabajo queda esperando.
+    if (!(await buildJobApprovalStep(jobId))) {
+      return;
+    }
     let next = await buildJobFirstStep(jobId);
     let guard = 0;
     while (next === "corrective" && guard < MAX_ROUNDS) {
@@ -223,6 +227,88 @@ export async function buildJobSkeletonStep(
   const state = await engine.runSkeletonPass(ctx, job.state);
   await saveBuildState(job.id, state);
   return { accepted: !!state.outline };
+}
+
+/**
+ * La parada de la aprobación: el esqueleto aceptado se muestra en palabras y el
+ * armado no sigue hasta que el usuario contesta. Ver docs/esqueleto-primero.md.
+ */
+export async function buildJobApprovalStep(jobId: string): Promise<boolean> {
+  "use step";
+  const { getBuildJob, markAwaitingApproval } = await import(
+    "@/lib/agent/build-job"
+  );
+  const { approvalMessage } = await import("@/lib/agent/build-approval");
+  const job = await getBuildJob(jobId);
+  if (!job) {
+    return false;
+  }
+  if (job.cancelRequested) {
+    return false;
+  }
+  if (job.state.approvalMode === "direct") {
+    return true;
+  }
+  // Sin esqueleto aceptado no hay nada que aprobar: sigue el camino de siempre.
+  if (!job.state.outline) {
+    return true;
+  }
+  await markAwaitingApproval(
+    job.id,
+    approvalMessage(job.state.outline),
+    job.state
+  );
+  console.info(
+    "[ai-build-job-approval]",
+    JSON.stringify({ jobId: job.id, asked: true })
+  );
+  return false;
+}
+
+/**
+ * El usuario contestó "dale": se arma desde el esqueleto guardado, sin volver a
+ * planear. "Cambiá algo" vuelve al esqueleto con la corrección. "Armalo
+ * directo" salta la pregunta. Nunca se reescribe el esqueleto aprobado.
+ */
+export async function resumeApprovedBuild(input: {
+  jobId: string;
+  answer: "approve" | "direct" | "change";
+  text: string;
+  userId: string;
+  workflowId: string;
+}): Promise<string | null> {
+  const { getBuildJob, createBuildJob, resolveApproval } = await import(
+    "@/lib/agent/build-job"
+  );
+  const old = await getBuildJob(input.jobId);
+  if (!old) {
+    return null;
+  }
+  const past = [
+    ...old.state.past,
+    { role: "user" as const, content: input.text },
+  ].slice(-40);
+  const keep = input.answer !== "change";
+  const state: BuildJobState = {
+    ...old.state,
+    past,
+    approvalFrom: old.id,
+    approvalMode: keep ? "direct" : "ask",
+    ...(keep ? {} : { skeleton: undefined, outline: undefined }),
+  };
+  await resolveApproval(old.id, "resumed", old.state);
+  const job = await createBuildJob({
+    userId: input.userId,
+    workflowId: input.workflowId,
+    instruction: keep ? old.instruction : input.text,
+    state,
+  });
+  const { start } = await import("workflow/api");
+  const { buildJobWorkflow: correrTrabajo } = await import(
+    "@/lib/agent/build-job.workflow"
+  );
+  await start(correrTrabajo, [job.id]);
+  return job.id;
 }
 
 export async function buildJobFirstStep(
