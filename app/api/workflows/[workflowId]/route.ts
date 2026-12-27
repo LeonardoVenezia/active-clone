@@ -9,6 +9,7 @@ import {
   workflowExecutions,
   workflowShares,
   workflows,
+  workflowVersions,
 } from "@/lib/db/schema";
 import { ensureNodePositions } from "@/lib/workflows/positions";
 
@@ -366,6 +367,11 @@ export async function DELETE(
     await db
       .delete(workflowShares)
       .where(eq(workflowShares.workflowId, workflowId));
+    // Las versiones publicadas también apuntan al flujo: sin esto, borrar un
+    // flujo publicado falla por la clave foránea.
+    await db
+      .delete(workflowVersions)
+      .where(eq(workflowVersions.workflowId, workflowId));
 
     await db.delete(workflows).where(eq(workflows.id, workflowId));
 
