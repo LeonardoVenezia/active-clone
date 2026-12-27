@@ -99,13 +99,12 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Falabella Seller Center**: Get Products
 - **Firecrawl**: Scrape URL, Search Web
 - **GitHub**: Create Issue, List Issues, Get Issue, Update Issue
-- **Google**: Crear planilla, Listar hojas, Leer rango, Escribir rango, Agregar fila, Listar eventos, Crear evento, Leer documento, Crear documento, Agregar texto al final, Reemplazar texto, Subir archivo a Drive, Bajar archivo de Drive, Listar archivos de Drive
+- **Google**: Crear planilla, Listar hojas, Leer rango, Escribir rango, Agregar fila, Listar eventos, Crear evento, Subir archivo a Drive, Bajar archivo de Drive, Listar archivos de Drive
 - **Jumpseller**: Get Store Info, List Products, Get Product, Update Variant Stock, List Orders, Get Order, Update Order
 - **Linear**: Create Ticket, Find Issues
 - **Mercado Libre**: Get Order, Search Orders, Get Question, Answer Question, List Items, Stock Snapshot, Get Listing, Update Listing, Get Shipment, Get Shipping Label, Send Post-Sale Message
 - **Mercado Pago**: Create Payment Link, Get Payment, Search Payments, Refund Payment, Create Customer, Search Customers, List Customer Cards
 - **Microsoft 365**: Listar mails (Outlook), Leer un mail (Outlook), Enviar mail (Outlook), Listar eventos (Microsoft Calendar), Crear evento (Microsoft Calendar), Listar archivos (OneDrive), Subir archivo (OneDrive), Leer rango de Excel, Escribir rango de Excel
-- **Notion**: Crear pagina, Agregar contenido, Consultar base, Leer pagina
 - **Nubefact**: Create Invoice, Get Invoice, Cancel Invoice
 - **PayU LatAm**: Create Payment Link, Get Transaction
 - **Perplexity**: Search Web, Ask Question, Research Topic
@@ -126,7 +125,6 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Webflow**: List Sites, Get Site, Publish Site
 - **WhatsApp Business**: Send Message, Send Template, List Templates, Mark as Read, Send Media
 - **Wompi**: Create Transaction, Get Transaction
-- **WordPress**: Crear post, Editar post, Listar posts
 - **Xubio**: Get Company, List Customers, List Sales Invoices, Get Sales Invoice, Create Customer
 - **Zipnova**: Get Shipping Rates, Create Shipment, Get Shipment, List Shipments, Get Tracking, Get Label, Cancel Shipment
 <!-- PLUGINS:END -->

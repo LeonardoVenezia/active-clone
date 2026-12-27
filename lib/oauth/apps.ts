@@ -24,9 +24,6 @@ export const OAUTH_APPS: Partial<Record<IntegrationType, OAuthApp>> = {
       "https://www.googleapis.com/auth/spreadsheets",
       "https://www.googleapis.com/auth/calendar",
       "https://www.googleapis.com/auth/drive.file",
-      // Docs: sensible, no restringido. Sin auditoria; el usuario ve el permiso
-      // en la pantalla de consentimiento como "Ver, editar y crear tus documentos".
-      "https://www.googleapis.com/auth/documents",
     ],
   },
   microsoft: {
