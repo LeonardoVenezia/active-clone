@@ -23,6 +23,11 @@ async function stepHandler(input: Input, credentials: ChatwootCredentials): Prom
   const conversationId = String(input.conversationId ?? "").trim();
   const content = String(input.content ?? "").trim();
   if (!conversationId) return { success: false, error: "El ID de la conversación es obligatorio" };
+  // Va en la ruta de la API: sólo dígitos, si no un valor con "/" o ".." cambia
+  // de endpoint.
+  if (!/^\d+$/.test(conversationId)) {
+    return { success: false, error: "El ID de la conversación tiene que ser un número" };
+  }
   if (!content) return { success: false, error: "El mensaje no puede estar vacío" };
   const isPrivate = input.private === true || String(input.private ?? "").toLowerCase() === "true";
 
