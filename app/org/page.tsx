@@ -134,6 +134,31 @@ export default function OrgPage() {
     void loadOrgDetail(activeOrgId);
   }, [activeOrgId, loadOrgDetail]);
 
+  const setActive = useCallback(
+    async (id: string | null, silencioso = false) => {
+      setBusy(true);
+      try {
+        const { error } = await authClient.organization.setActive({
+          organizationId: id,
+        });
+        if (error) {
+          throw new Error(error.message || "No se pudo activar.");
+        }
+        setActiveOrgId(id);
+        if (!silencioso) {
+          toast.success(
+            id ? "Empresa activada." : "Volviste a tu espacio personal."
+          );
+        }
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Algo falló.");
+      } finally {
+        setBusy(false);
+      }
+    },
+    []
+  );
+
   // Llegar desde el detalle de un proyecto con ?empresa=<id> tiene que mostrar
   // personas y accesos de esa empresa, no la pantalla de activacion.
   const activadaPorLink = useRef(false);
@@ -150,7 +175,7 @@ export default function OrgPage() {
       return;
     }
     void setActive(pedida, true);
-  }, [signedIn, orgs, activeOrgId]);
+  }, [signedIn, orgs, activeOrgId, setActive]);
 
   async function createOrg() {
     const name = newName.trim();
@@ -169,28 +194,6 @@ export default function OrgPage() {
       toast.success(`Empresa "${name}" creada. Ya quedó activa.`);
       setNewName("");
       await load();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Algo falló.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function setActive(id: string | null, silencioso = false) {
-    setBusy(true);
-    try {
-      const { error } = await authClient.organization.setActive({
-        organizationId: id,
-      });
-      if (error) {
-        throw new Error(error.message || "No se pudo activar.");
-      }
-      setActiveOrgId(id);
-      if (!silencioso) {
-        toast.success(
-          id ? "Empresa activada." : "Volviste a tu espacio personal."
-        );
-      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Algo falló.");
     } finally {
