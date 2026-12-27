@@ -102,7 +102,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Estafeta**: Get Rates, Get Tracking (SOAP), Quote Frequency (SOAP)
 - **Facturama**: Create Invoice, Cancel Invoice, Get Invoice, Download Invoice, List Invoices
 - **fal.ai**: Generate Image, Generate Video, Upscale Image, Remove Background, Image to Image
-- **Falabella Seller Center**: Get Products
+- **Falabella Seller Center**: Get Products, Actualizar stock, Listar ordenes, Leer items de una orden
 - **Firecrawl**: Scrape URL, Search Web
 - **GitHub**: Create Issue, List Issues, Get Issue, Update Issue
 - **Google**: Crear planilla, Listar hojas, Leer rango, Escribir rango, Agregar fila, Listar eventos, Crear evento, Leer documento, Crear documento, Agregar texto al final, Reemplazar texto, Subir archivo a Drive, Bajar archivo de Drive, Listar archivos de Drive
