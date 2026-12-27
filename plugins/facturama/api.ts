@@ -97,11 +97,11 @@ export async function facturamaRequest(
   return parsed;
 }
 
-/** Downloads a PDF/XML from Facturama and returns it base64-encoded. */
+/** Downloads a PDF/XML from Facturama as base64, plus the text itself when it is XML. */
 export async function facturamaDownload(
   credentials: Credentials,
   path: string
-): Promise<{ contentType: string; base64: string; bytes: number }> {
+): Promise<{ contentType: string; base64: string; bytes: number; text?: string }> {
   const url = `${facturamaBaseUrl(credentials)}${path}`;
   const response = await fetch(url, { headers: { Authorization: authHeader(credentials) } });
   if (!response.ok) {
@@ -115,9 +115,12 @@ export async function facturamaDownload(
     throw new Error(errorMessage(response.status, parsed));
   }
   const buffer = Buffer.from(await response.arrayBuffer());
+  const contentType = response.headers.get("content-type") ?? "application/octet-stream";
+  const isXml = contentType.includes("xml");
   return {
-    contentType: response.headers.get("content-type") ?? "application/octet-stream",
+    contentType,
     base64: buffer.toString("base64"),
     bytes: buffer.byteLength,
+    ...(isXml ? { text: buffer.toString("utf8") } : {}),
   };
 }

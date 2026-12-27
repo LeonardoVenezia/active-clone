@@ -84,6 +84,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **ARCA (ex AFIP)**: Lookup Taxpayer, Issue Invoice, Get Voucher, List Sales Points
 - **Blob**: Put Blob, List Blobs
 - **Bsale**: List Products, Get Product, List Documents, Get Document, List Clients
+- **Chatwoot**: Send Message, Create Contact, Create Conversation, List Conversations
 - **Chilexpress**: Get Shipping Rates
 - **Clerk**: Get User, Create User, Update User, Delete User
 - **Composio**: Discover Composio Tools, Read Hacker News, Run Composio Action
@@ -92,6 +93,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Culqi**: Create Charge, Get Charge
 - **Envíopack**: Get Shipping Rates, Create Shipment, Get Shipment, Get Tracking, Get Label, List Branches
 - **Estafeta**: Get Rates
+- **Facturama**: Create Invoice, Cancel Invoice, Get Invoice, Download Invoice, List Invoices
 - **fal.ai**: Generate Image, Generate Video, Upscale Image, Remove Background, Image to Image
 - **Falabella Seller Center**: Get Products
 - **Firecrawl**: Scrape URL, Search Web
@@ -100,6 +102,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Linear**: Create Ticket, Find Issues
 - **Mercado Libre**: Get Order, Search Orders, Get Question, Answer Question, List Items, Stock Snapshot, Get Listing, Update Listing, Get Shipment, Get Shipping Label, Send Post-Sale Message
 - **Mercado Pago**: Create Payment Link, Get Payment, Search Payments, Refund Payment, Create Customer, Search Customers, List Customer Cards
+- **Nubefact**: Create Invoice, Get Invoice, Cancel Invoice
 - **PayU LatAm**: Create Payment Link, Get Transaction
 - **Perplexity**: Search Web, Ask Question, Research Topic
 - **PlacetoPay**: Create Payment Session, Get Session

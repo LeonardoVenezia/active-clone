@@ -29,7 +29,7 @@ async function stepHandler(input: Input, credentials: FacturamaCredentials): Pro
       credentials,
       `/Cfdi/${format}/issued/${encodeURIComponent(cfdiId)}`
     );
-    const xml = format === "xml" ? Buffer.from(file.base64, "base64").toString("utf8") : undefined;
+    const xml = format === "xml" ? file.text : undefined;
     return { success: true, format, ...file, ...(xml ? { xml } : {}) };
   } catch (error) {
     return {
