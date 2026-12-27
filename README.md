@@ -83,6 +83,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Alegra**: Get Company, List Contacts, List Invoices, Get Invoice, Create Contact
 - **ARCA (ex AFIP)**: Lookup Taxpayer, Issue Invoice, Get Voucher, List Sales Points
 - **Blob**: Put Blob, List Blobs
+- **Bsale**: List Products, Get Product, List Documents, Get Document, List Clients
 - **Clerk**: Get User, Create User, Update User, Delete User
 - **Composio**: Discover Composio Tools, Read Hacker News, Run Composio Action
 - **Conekta**: Create Order, Get Order, Refund Order
