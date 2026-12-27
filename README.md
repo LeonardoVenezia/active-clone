@@ -104,8 +104,10 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Falabella Seller Center**: Get Products
 - **Firecrawl**: Scrape URL, Search Web
 - **GitHub**: Create Issue, List Issues, Get Issue, Update Issue
+- **Google Maps**: Validar direccion, Distancia y tiempo
 - **Google**: Crear planilla, Listar hojas, Leer rango, Escribir rango, Agregar fila, Listar eventos, Crear evento, Leer documento, Crear documento, Agregar texto al final, Reemplazar texto, Subir archivo a Drive, Bajar archivo de Drive, Listar archivos de Drive
 - **Jotform**: Listar envios, Listar formularios
+- **HubSpot**: Crear contacto, Buscar contactos
 - **Jumpseller**: Get Store Info, List Products, Get Product, Update Variant Stock, List Orders, Get Order, Update Order
 - **Klaviyo**: Guardar perfil, Registrar evento
 - **Linear**: Create Ticket, Find Issues
@@ -128,6 +130,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Slack**: Send Slack Message, List Channels, Get Channel History, List Users, Update Message, Delete Message
 - **Stripe**: Create Customer, Get Customer, Create Invoice, Search Customers, Get Payment, List Payments, Create Payment Link
 - **Superagent**: Guard, Redact
+- **Supabase**: Leer filas, Insertar fila, Actualizar filas
 - **Telegram**: Enviar mensaje
 - **Tiendanube**: Get Order, List Products, Search Orders, Get Product, Update Stock, Search Customers, Get Customer, Create Customer
 - **Transbank Webpay**: Create Transaction, Confirm Transaction, Get Transaction, Refund Transaction
