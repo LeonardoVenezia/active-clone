@@ -114,12 +114,18 @@ export async function getIntegration(
  * Get a single integration by ID without user check (for system use during workflow execution)
  */
 export async function getIntegrationById(
-  integrationId: string
+  integrationId: string,
+  /** Si viene, sólo devuelve la conexión de ese usuario. */
+  userId?: string
 ): Promise<DecryptedIntegration | null> {
   const result = await db
     .select()
     .from(integrations)
-    .where(eq(integrations.id, integrationId))
+    .where(
+      userId
+        ? and(eq(integrations.id, integrationId), eq(integrations.userId, userId))
+        : eq(integrations.id, integrationId)
+    )
     .limit(1);
 
   if (result.length === 0) {
