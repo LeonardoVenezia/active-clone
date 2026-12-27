@@ -37,6 +37,7 @@ import "./enviacom";
 import "./enviopack";
 import "./estafeta";
 import "./facturama";
+import "./etsy";
 import "./fal";
 import "./falabella";
 import "./firecrawl";
