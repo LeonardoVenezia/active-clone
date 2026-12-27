@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { canRunWithCompanyVariables } from "@/lib/company/run-policy";
@@ -16,6 +16,7 @@ import {
 } from "@/lib/db/schema";
 import {
   buildResumePlan,
+  nodosAlcanzablesDesde,
   type ResumePlan,
 } from "@/lib/reliability/resume-plan";
 import { accionConEfecto } from "@/lib/reliability/side-effects";
@@ -84,6 +85,102 @@ function validarPasoDeReanudacion(
     };
   }
   return { ok: true };
+}
+
+/** Estados que significan "este paso ya se intentó" en la corrida original. */
+const YA_INTENTADO = new Set([
+  "success",
+  "error",
+  "running",
+  "waiting_approval",
+]);
+
+/**
+ * ¿El reintento volvería a correr un paso con efecto que ya se intentó?
+ *
+ * Reanudar desde un nodo hace correr todo lo que sale de él, aunque en la
+ * corrida original ese paso ya hubiera arrancado. Si es un cobro, una factura
+ * o un envío, repetirlo puede duplicarlo. Se rechaza con el nombre del paso
+ * para que la persona sepa qué mirar en el servicio.
+ */
+async function efectoYaIntentadoEnElCamino(params: {
+  executionId: string;
+  nodes: WorkflowNode[];
+  edges: WorkflowEdge[];
+  desde: string;
+}): Promise<string | null> {
+  const alcanzables = nodosAlcanzablesDesde(params.edges, params.desde);
+  const conEfecto = params.nodes.filter(
+    (node) =>
+      alcanzables.has(node.id) &&
+      accionConEfecto(
+        node.data?.config?.actionType as string | undefined,
+        node.data?.config as Record<string, unknown> | undefined
+      )
+  );
+  if (conEfecto.length === 0) {
+    return null;
+  }
+  const logs = await db
+    .select({
+      nodeId: workflowExecutionLogs.nodeId,
+      status: workflowExecutionLogs.status,
+    })
+    .from(workflowExecutionLogs)
+    .where(
+      and(
+        eq(workflowExecutionLogs.executionId, params.executionId),
+        inArray(
+          workflowExecutionLogs.nodeId,
+          conEfecto.map((node) => node.id)
+        )
+      )
+    );
+  const intentado = logs.find(
+    (log) =>
+      YA_INTENTADO.has(log.status) &&
+      conEfecto.some(
+        (node) => log.nodeId === node.id || log.nodeId.startsWith(`${node.id}#`)
+      )
+  );
+  if (!intentado) {
+    return null;
+  }
+  const nodo = conEfecto.find(
+    (candidato) =>
+      intentado.nodeId === candidato.id ||
+      intentado.nodeId.startsWith(`${candidato.id}#`)
+  );
+  return String(nodo?.data?.label ?? nodo?.data?.type ?? intentado.nodeId);
+}
+
+/**
+ * Las razones por las que no se puede reanudar desde ese paso: el paso en sí
+ * (Unir, ya no existe, mueve plata) y los pasos con efecto que volverían a
+ * correr más adelante.
+ */
+async function rechazoDeReanudacion(params: {
+  executionId: string;
+  nodes: WorkflowNode[];
+  edges: WorkflowEdge[];
+  desde: string;
+}): Promise<{ error: NextResponse } | { ok: true }> {
+  const paso = validarPasoDeReanudacion(params.nodes, params.desde);
+  if ("error" in paso) {
+    return paso;
+  }
+  const repetido = await efectoYaIntentadoEnElCamino(params);
+  if (!repetido) {
+    return { ok: true };
+  }
+  return {
+    error: NextResponse.json(
+      {
+        error: `Reanudar desde ahí volvería a correr «${repetido}», que cobra, factura o manda algo, y en esta corrida ya se intentó. Si el intento anterior llegó, se duplica. Revisá en el servicio si llegó; si no llegó, ejecutá el flujo completo.`,
+      },
+      { status: 409 }
+    ),
+  };
 }
 
 /** Datos tiene que estar disponible para este flujo, igual que en Ejecutar. */
@@ -314,7 +411,12 @@ export async function POST(
       workflow,
       execution
     );
-    const reanudable = validarPasoDeReanudacion(nodes, resume.fromNodeId);
+    const reanudable = await rechazoDeReanudacion({
+      executionId,
+      nodes,
+      edges,
+      desde: resume.fromNodeId,
+    });
     if ("error" in reanudable) {
       return reanudable.error;
     }

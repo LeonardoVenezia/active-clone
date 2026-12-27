@@ -164,3 +164,35 @@ function countProcessedLoopItems(
   }
   return items.size;
 }
+
+/** Tipo mínimo de una conexión para recorrer el grafo sin depender del editor. */
+type AristaDelGrafo = { source: string; target: string };
+
+/**
+ * Los pasos que vuelven a correr si se reanuda desde `desde`: ese nodo y todo
+ * lo que sale de él. Sirve para saber si un reintento va a repetir un paso con
+ * efecto que ya se intentó.
+ */
+export function nodosAlcanzablesDesde(
+  edges: AristaDelGrafo[],
+  desde: string
+): Set<string> {
+  const alcanzables = new Set<string>([desde]);
+  const pendientes = [desde];
+  const porOrigen = new Map<string, string[]>();
+  for (const edge of edges) {
+    const lista = porOrigen.get(edge.source) ?? [];
+    lista.push(edge.target);
+    porOrigen.set(edge.source, lista);
+  }
+  while (pendientes.length > 0) {
+    const actual = pendientes.shift() as string;
+    for (const siguiente of porOrigen.get(actual) ?? []) {
+      if (!alcanzables.has(siguiente)) {
+        alcanzables.add(siguiente);
+        pendientes.push(siguiente);
+      }
+    }
+  }
+  return alcanzables;
+}

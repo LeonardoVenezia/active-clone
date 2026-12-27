@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   buildResumePlan,
   isLoopInnerStep,
+  nodosAlcanzablesDesde,
   topLevelNodeId,
 } from "../../lib/reliability/resume-plan";
 
@@ -187,4 +188,25 @@ test("helpers de nodo", () => {
   assert.equal(topLevelNodeId("crear"), "crear");
   assert.equal(isLoopInnerStep("loop#2.crear"), true);
   assert.equal(isLoopInnerStep("crear"), false);
+});
+
+test("el recorrido desde un nodo incluye lo que sale de él", () => {
+  const edges = [
+    { source: "a", target: "b" },
+    { source: "b", target: "c" },
+    { source: "d", target: "c" },
+  ];
+  const desdeB = nodosAlcanzablesDesde(edges, "b");
+  assert.deepEqual([...desdeB].sort(), ["b", "c"]);
+  const desdeA = nodosAlcanzablesDesde(edges, "a");
+  assert.deepEqual([...desdeA].sort(), ["a", "b", "c"]);
+});
+
+test("el recorrido no se cuelga con un ciclo", () => {
+  const edges = [
+    { source: "a", target: "b" },
+    { source: "b", target: "a" },
+  ];
+  const alcanzables = nodosAlcanzablesDesde(edges, "a");
+  assert.deepEqual([...alcanzables].sort(), ["a", "b"]);
 });
