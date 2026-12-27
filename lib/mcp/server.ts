@@ -17,6 +17,7 @@ import {
   workflows,
 } from "@/lib/db/schema";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
+import { runGraphFor } from "@/lib/workflows/published";
 import {
   needsDatosContext,
   prepareManualRun,
@@ -120,6 +121,59 @@ function datosScopeFor(
     ok: true,
     organizationId,
     canDefineFields: canDefineDatosFields(memberRole),
+  };
+}
+
+/**
+ * Todo lo que tiene que estar en orden antes de arrancar una corrida desde
+ * MCP: empresa, Datos, integraciones del dueño y entrada del paso manual.
+ */
+async function compuertasDeEjecucion(params: {
+  nodes: WorkflowNode[];
+  row: Parameters<typeof companyScopeFor>[0];
+  organizationId: string;
+  memberRole: Parameters<typeof datosScopeFor>[2];
+  input: Parameters<typeof prepareManualRun>[1];
+}): Promise<
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      company: {
+        scope: { userId: string; organizationId: string } | undefined;
+      };
+      datos: { organizationId: string | undefined; canDefineFields: boolean };
+      prepared: { input: Record<string, unknown> };
+    }
+> {
+  const { nodes, row, organizationId, memberRole, input } = params;
+  const company = companyScopeFor(row, organizationId);
+  if (!company.ok) {
+    return { ok: false, error: company.error };
+  }
+  const datos = datosScopeFor(nodes, organizationId, memberRole);
+  if (!datos.ok) {
+    return { ok: false, error: datos.error };
+  }
+  const validation = await validateWorkflowIntegrations(nodes, row.ownerId);
+  if (!validation.valid) {
+    return {
+      ok: false,
+      error:
+        "El workflow referencia integraciones que ya no existen: revisalo en el editor.",
+    };
+  }
+  const prepared = prepareManualRun(nodes, input);
+  if (!prepared.ok) {
+    return { ok: false, error: prepared.error };
+  }
+  return {
+    ok: true,
+    company: { scope: company.scope },
+    datos: {
+      organizationId: datos.organizationId,
+      canDefineFields: datos.canDefineFields,
+    },
+    prepared: { input: prepared.input },
   };
 }
 
@@ -415,34 +469,33 @@ export function mcpContext({
         if (!row) {
           return { ok: false, error: "Ese workflow no es de esta empresa." };
         }
-        const nodes = row.nodes as WorkflowNode[];
-        const company = companyScopeFor(row, organizationId);
-        if (!company.ok) {
-          return { ok: false, error: company.error };
-        }
-        const datos = datosScopeFor(nodes, organizationId, memberRole);
-        if (!datos.ok) {
-          return { ok: false, error: datos.error };
-        }
-        const validation = await validateWorkflowIntegrations(
+        // Corre la versión publicada; sin versión publicada, el borrador.
+        const graph = await runGraphFor({
+          id: row.id,
+          nodes: (row.nodes ?? []) as unknown[],
+          edges: (row.edges ?? []) as unknown[],
+          publishedVersionId:
+            (row as { publishedVersionId?: string | null })
+              .publishedVersionId ?? null,
+        });
+        const nodes = graph.nodes as WorkflowNode[];
+        const compuerta = await compuertasDeEjecucion({
           nodes,
-          row.ownerId
-        );
-        if (!validation.valid) {
-          return {
-            ok: false,
-            error:
-              "El workflow referencia integraciones que ya no existen: revisalo en el editor.",
-          };
+          row,
+          organizationId,
+          memberRole,
+          input: request.input,
+        });
+        if (!compuerta.ok) {
+          return { ok: false, error: compuerta.error };
         }
-        const prepared = prepareManualRun(nodes, request.input);
-        if (!prepared.ok) {
-          return { ok: false, error: prepared.error };
-        }
+        const { company, datos, prepared } = compuerta;
         const run = await startWorkflowRun({
           workflowId: row.id,
           nodes,
-          edges: row.edges as WorkflowEdge[],
+          edges: graph.edges as WorkflowEdge[],
+          ...(graph.versionId ? { workflowVersionId: graph.versionId } : {}),
+          ...(graph.version == null ? {} : { workflowVersion: graph.version }),
           runnerUserId: userId,
           input: prepared.input,
           companyScope: company.scope,

@@ -13,6 +13,7 @@ import {
   leoProductionGrant,
 } from "@/lib/demo/console-scope";
 import { hasTriggerNode, NO_TRIGGER_ERROR } from "@/lib/workflow-trigger";
+import { runGraphFor } from "@/lib/workflows/published";
 
 function allowedOrigin(request: Request) {
   return (
@@ -74,6 +75,18 @@ export async function POST(
       ctx.organization.metadata
     );
     const w = workflows.find((x) => x.id === workflowId);
+    // Lo que corre el panel es la versión publicada del flujo; si nunca se
+    // publicó, el borrador (comportamiento de siempre).
+    const runGraph = w
+      ? await runGraphFor({
+          id: w.id,
+          nodes: (w.nodes ?? []) as unknown[],
+          edges: (w.edges ?? []) as unknown[],
+          publishedVersionId:
+            (w as { publishedVersionId?: string | null }).publishedVersionId ??
+            null,
+        })
+      : null;
     const manual = !!w && isManualConsoleWorkflow(w.nodes);
     const demo =
       !!w &&
@@ -150,7 +163,7 @@ export async function POST(
       request,
       workflowId,
       ctx.grant.organizationId,
-      w.nodes
+      runGraph?.nodes ?? w.nodes
     );
     if (!dataScope) {
       return NextResponse.json(
@@ -161,14 +174,14 @@ export async function POST(
         { status: 409 }
       );
     }
-    if (!hasTriggerNode(w.nodes)) {
+    if (!hasTriggerNode(runGraph?.nodes ?? w.nodes)) {
       return NextResponse.json(
         { error: NO_TRIGGER_ERROR, noTrigger: true },
         { status: 409 }
       );
     }
     const validation = await validateWorkflowIntegrations(
-      w.nodes as never,
+      (runGraph?.nodes ?? w.nodes) as never,
       w.userId
     );
     if (!validation.valid) {
@@ -191,8 +204,14 @@ export async function POST(
         await start(executeWorkflow, [
           {
             ...dataScope,
-            nodes: flow.nodes,
-            edges: flow.edges,
+            nodes: runGraph?.nodes ?? flow.nodes,
+            edges: runGraph?.edges ?? flow.edges,
+            ...(runGraph?.versionId
+              ? { workflowVersionId: runGraph.versionId }
+              : {}),
+            ...(runGraph?.version == null
+              ? {}
+              : { workflowVersion: runGraph.version }),
             triggerInput: input,
             executionId: id,
             workflowId: flow.id,

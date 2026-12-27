@@ -28,6 +28,7 @@ import {
   executionLogsAtom,
   selectedExecutionIdAtom,
 } from "@/lib/workflow-store";
+import { runVersionNotice } from "@/lib/workflows/published-graph";
 import { findActionById } from "@/plugins";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
@@ -57,6 +58,8 @@ type WorkflowExecution = {
   error: string | null;
   /** Pasos registrados: 0 en una corrida exitosa significa que no ejecuto nada. */
   pasos?: number;
+  /** Versión publicada que corrió; null = corrió el borrador. */
+  workflowVersion?: number | null;
 };
 
 type WorkflowRunsProps = {
@@ -662,6 +665,7 @@ export function WorkflowRuns({
   );
   const [, setExecutionLogs] = useAtom(executionLogsAtom);
   const [executions, setExecutions] = useState<WorkflowExecution[]>([]);
+  const [publishedVersion, setPublishedVersion] = useState<number | null>(null);
   const [logs, setLogs] = useState<Record<string, ExecutionLog[]>>({});
   const [expandedRuns, setExpandedRuns] = useState<Set<string>>(new Set());
   const [expandedLogs, setExpandedLogs] = useState<Set<string>>(new Set());
@@ -682,7 +686,8 @@ export function WorkflowRuns({
           setLoading(true);
         }
         const data = await api.workflow.getExecutions(currentWorkflowId);
-        setExecutions(data as WorkflowExecution[]);
+        setExecutions(data.executions as WorkflowExecution[]);
+        setPublishedVersion(data.publishedVersion ?? null);
       } catch (error) {
         console.error("Failed to load executions:", error);
         setExecutions([]);
@@ -842,7 +847,8 @@ export function WorkflowRuns({
     const pollExecutions = async () => {
       try {
         const data = await api.workflow.getExecutions(currentWorkflowId);
-        setExecutions(data as WorkflowExecution[]);
+        setExecutions(data.executions as WorkflowExecution[]);
+        setPublishedVersion(data.publishedVersion ?? null);
 
         // Also refresh logs for expanded runs
         for (const executionId of expandedRuns) {
@@ -1019,6 +1025,24 @@ export function WorkflowRuns({
                     ) : null;
                   })()}
                 </div>
+                {(() => {
+                  const aviso = runVersionNotice(
+                    execution.workflowVersion,
+                    publishedVersion
+                  );
+                  return aviso.kind === "draft" ? (
+                    <div
+                      className="mb-1 font-medium text-[11px] text-sky-700"
+                      title="El botón Ejecutar del editor corre el borrador. Lo que corren tus clientes y los disparadores es la versión publicada."
+                    >
+                      {aviso.text}
+                    </div>
+                  ) : (
+                    <div className="mb-1 font-mono text-[11px] text-muted-foreground">
+                      {aviso.text}
+                    </div>
+                  );
+                })()}
                 <div className="flex items-center gap-2 font-mono text-muted-foreground text-xs">
                   <span>{getRelativeTime(execution.startedAt)}</span>
                   {execution.duration && (

@@ -4,8 +4,8 @@ import { and, eq } from "drizzle-orm";
 import { start } from "workflow/api";
 import { canRunWorkflow } from "@/lib/billing/entitlements";
 import { managementWorkflowScopes } from "@/lib/console/schema";
-import { canDefineDatosFields } from "@/lib/datos/frontend";
 import { datosEnabled } from "@/lib/datos/core";
+import { canDefineDatosFields } from "@/lib/datos/frontend";
 import { db } from "@/lib/db";
 import {
   getIntegrationById,
@@ -19,8 +19,10 @@ import {
 } from "@/lib/db/schema";
 import type { IntegrationType } from "@/lib/types/integration";
 import { executeWorkflow } from "@/lib/workflow-executor.workflow";
-import { needsDatosContext } from "@/lib/workflows/start-run";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
+import { runGraphFor } from "@/lib/workflows/published";
+import type { RunGraph } from "@/lib/workflows/published-graph";
+import { needsDatosContext } from "@/lib/workflows/start-run";
 import { getCredentialMapping, getIntegration } from "@/plugins";
 
 import { loadWebhookHandler } from "./integration-webhook-handlers";
@@ -36,6 +38,151 @@ export type IntegrationWebhookResult = {
  * Start every active workflow of the connection's owner whose trigger is
  * this event from this exact connection. Returns how many runs were started.
  */
+/** Arranca una corrida para este evento. Devuelve si llegó a arrancar. */
+async function arrancarCorridaDelEvento(params: {
+  workflow: typeof workflows.$inferSelect;
+  nodes: WorkflowNode[];
+  graph: RunGraph;
+  data: Record<string, unknown>;
+}): Promise<boolean> {
+  const { workflow, nodes, graph, data } = params;
+  try {
+    const allowance = await canRunWorkflow(workflow.id);
+    if (!allowance.ok) {
+      console.error("[Integration Webhook] Plan limit:", allowance.error);
+      return false;
+    }
+    const [execution] = await db
+      .insert(workflowExecutions)
+      .values({
+        workflowId: workflow.id,
+        userId: workflow.userId,
+        status: "running",
+        input: data,
+      })
+      .returning();
+
+    const datos = await contextoDeDatos(nodes, workflow);
+    if ("error" in datos) {
+      await db
+        .update(workflowExecutions)
+        .set({
+          status: "error",
+          error: datos.error,
+          completedAt: new Date(),
+        })
+        .where(eq(workflowExecutions.id, execution.id));
+      return false;
+    }
+
+    try {
+      start(executeWorkflow, [
+        {
+          nodes,
+          edges: graph.edges as WorkflowEdge[],
+          ...(graph.versionId ? { workflowVersionId: graph.versionId } : {}),
+          ...(graph.version == null ? {} : { workflowVersion: graph.version }),
+          triggerInput: data,
+          executionId: execution.id,
+          workflowId: workflow.id,
+          dataOrganizationId: datos.organizationId,
+          dataCanDefineFields: datos.canDefineFields,
+        },
+      ]);
+      return true;
+    } catch (error) {
+      await db
+        .update(workflowExecutions)
+        .set({
+          status: "error",
+          error: error instanceof Error ? error.message : "Failed to start",
+          completedAt: new Date(),
+        })
+        .where(eq(workflowExecutions.id, execution.id));
+      return false;
+    }
+  } catch (error) {
+    console.error("[Integration Webhook] Could not start workflow:", error);
+    return false;
+  }
+}
+
+/**
+ * Datos: la empresa sale del alcance del workflow en el servidor y de la
+ * membresía del dueño (que es quien corre). Sin esto, un paso de Datos en un
+ * flujo disparado por webhook se corta con "Este workflow no pertenece a una
+ * empresa".
+ */
+async function contextoDeDatos(
+  nodes: WorkflowNode[],
+  workflow: { id: string; userId: string }
+): Promise<
+  | { error: string }
+  | { organizationId: string | undefined; canDefineFields: boolean }
+> {
+  if (!(needsDatosContext(nodes) && datosEnabled())) {
+    return { organizationId: undefined, canDefineFields: false };
+  }
+  const [scope] = await db
+    .select({
+      organizationId: managementWorkflowScopes.organizationId,
+      role: members.role,
+    })
+    .from(managementWorkflowScopes)
+    .innerJoin(
+      members,
+      and(
+        eq(members.organizationId, managementWorkflowScopes.organizationId),
+        eq(members.userId, workflow.userId)
+      )
+    )
+    .where(eq(managementWorkflowScopes.workflowId, workflow.id));
+  if (!scope) {
+    console.error(
+      "[Integration Webhook] Workflow has Datos steps but no company scope:",
+      workflow.id
+    );
+    return {
+      error:
+        "Este workflow no pertenece a una empresa: Datos no está disponible.",
+    };
+  }
+  return {
+    organizationId: scope.organizationId,
+    canDefineFields: canDefineDatosFields(scope.role),
+  };
+}
+
+/** ¿Este workflow se dispara con este evento? */
+function disparaEsteEvento(
+  nodes: WorkflowNode[],
+  params: { triggerId: string; integrationId: string }
+): boolean {
+  const trigger = nodes.find((node) => node.data.type === "trigger");
+  const config = trigger?.data.config;
+  return (
+    config?.triggerType === "Integration" &&
+    config.integrationTrigger === params.triggerId &&
+    config.integrationId === params.integrationId
+  );
+}
+
+/** Las integraciones del workflow tienen que ser del dueño y existir. */
+async function integracionesValidas(
+  nodes: WorkflowNode[],
+  workflow: { id: string; userId: string }
+): Promise<boolean> {
+  const validation = await validateWorkflowIntegrations(nodes, workflow.userId);
+  if (validation.valid) {
+    return true;
+  }
+  console.error(
+    "[Integration Webhook] Workflow has invalid integration references:",
+    workflow.id
+  );
+  return false;
+}
+
 async function startWorkflowsForEvent(params: {
   userId: string;
   integrationId: string;
@@ -51,111 +198,32 @@ async function startWorkflowsForEvent(params: {
 
   let started = 0;
   for (const workflow of activeWorkflows) {
-    const nodes = workflow.nodes as WorkflowNode[];
-    const trigger = nodes.find((node) => node.data.type === "trigger");
-    const config = trigger?.data.config;
+    // Dispara y corre la versión publicada; sin versión publicada, el borrador.
+    const graph = await runGraphFor({
+      id: workflow.id,
+      nodes: (workflow.nodes ?? []) as unknown[],
+      edges: (workflow.edges ?? []) as unknown[],
+      publishedVersionId: workflow.publishedVersionId ?? null,
+    });
+    const nodes = graph.nodes as WorkflowNode[];
+    if (!disparaEsteEvento(nodes, params)) {
+      continue;
+    }
+
+    const validas = await integracionesValidas(nodes, workflow);
+    if (!validas) {
+      continue;
+    }
+
     if (
-      config?.triggerType !== "Integration" ||
-      config.integrationTrigger !== params.triggerId ||
-      config.integrationId !== params.integrationId
+      await arrancarCorridaDelEvento({
+        workflow,
+        nodes,
+        graph,
+        data: params.data,
+      })
     ) {
-      continue;
-    }
-
-    const validation = await validateWorkflowIntegrations(
-      nodes,
-      workflow.userId
-    );
-    if (!validation.valid) {
-      console.error(
-        "[Integration Webhook] Workflow has invalid integration references:",
-        workflow.id
-      );
-      continue;
-    }
-
-    try {
-      const allowance = await canRunWorkflow(workflow.id);
-      if (!allowance.ok) {
-        console.error("[Integration Webhook] Plan limit:", allowance.error);
-        continue;
-      }
-      const [execution] = await db
-        .insert(workflowExecutions)
-        .values({
-          workflowId: workflow.id,
-          userId: workflow.userId,
-          status: "running",
-          input: params.data,
-        })
-        .returning();
-
-      // Datos: igual que en una corrida manual, la empresa sale del alcance del
-      // workflow en el servidor y de la membresía del dueño (que es quien corre).
-      // Sin esto, un paso de Datos en un flujo disparado por webhook se corta con
-      // "Este workflow no pertenece a una empresa".
-      let dataOrganizationId: string | undefined;
-      let dataCanDefineFields = false;
-      if (needsDatosContext(nodes) && datosEnabled()) {
-        const [scope] = await db
-          .select({
-            organizationId: managementWorkflowScopes.organizationId,
-            role: members.role,
-          })
-          .from(managementWorkflowScopes)
-          .innerJoin(
-            members,
-            and(
-              eq(members.organizationId, managementWorkflowScopes.organizationId),
-              eq(members.userId, workflow.userId)
-            )
-          )
-          .where(eq(managementWorkflowScopes.workflowId, workflow.id));
-        if (!scope) {
-          console.error(
-            "[Integration Webhook] Workflow has Datos steps but no company scope:",
-            workflow.id
-          );
-          await db
-            .update(workflowExecutions)
-            .set({
-              status: "error",
-              error:
-                "Este workflow no pertenece a una empresa: Datos no está disponible.",
-              completedAt: new Date(),
-            })
-            .where(eq(workflowExecutions.id, execution.id));
-          continue;
-        }
-        dataOrganizationId = scope.organizationId;
-        dataCanDefineFields = canDefineDatosFields(scope.role);
-      }
-
-      try {
-        start(executeWorkflow, [
-          {
-            nodes,
-            edges: workflow.edges as WorkflowEdge[],
-            triggerInput: params.data,
-            executionId: execution.id,
-            workflowId: workflow.id,
-            dataOrganizationId,
-            dataCanDefineFields,
-          },
-        ]);
-        started += 1;
-      } catch (error) {
-        await db
-          .update(workflowExecutions)
-          .set({
-            status: "error",
-            error: error instanceof Error ? error.message : "Failed to start",
-            completedAt: new Date(),
-          })
-          .where(eq(workflowExecutions.id, execution.id));
-      }
-    } catch (error) {
-      console.error("[Integration Webhook] Could not start workflow:", error);
+      started += 1;
     }
   }
   return started;

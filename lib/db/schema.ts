@@ -100,6 +100,11 @@ export const workflows = pgTable("workflows", {
   active: boolean("active").notNull().default(false),
   // Proyecto al que pertenece. Null sólo en filas viejas sin migrar.
   projectId: text("project_id"),
+  // Versión publicada: lo que corren los disparadores. `nodes` y `edges` de
+  // arriba son el borrador. Null = nunca se publicó, y se ejecuta el borrador
+  // como siempre.
+  publishedVersionId: text("published_version_id"),
+  publishedAt: timestamp("published_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -211,6 +216,35 @@ export const integrations = pgTable("integrations", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
+// Versiones publicadas de un flujo. Publicar copia el borrador acá; correr
+// usa la versión publicada, no el lienzo que alguien está editando.
+export const workflowVersions = pgTable(
+  "workflow_versions",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId()),
+    workflowId: text("workflow_id")
+      .notNull()
+      .references(() => workflows.id),
+    // Número visible, 1, 2, 3… por flujo.
+    version: integer("version").notNull(),
+    // biome-ignore lint/suspicious/noExplicitAny: JSONB type - structure validated at application level
+    nodes: jsonb("nodes").notNull().$type<any[]>(),
+    // biome-ignore lint/suspicious/noExplicitAny: JSONB type - structure validated at application level
+    edges: jsonb("edges").notNull().$type<any[]>(),
+    note: text("note"),
+    publishedByUserId: text("published_by_user_id"),
+    publishedAt: timestamp("published_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("workflow_versions_workflow_version_unique").on(
+      table.workflowId,
+      table.version
+    ),
+  ]
+);
+
 // Workflow executions table to track workflow runs
 export const workflowExecutions = pgTable("workflow_executions", {
   id: text("id")
@@ -233,6 +267,9 @@ export const workflowExecutions = pgTable("workflow_executions", {
   // Cómo arrancó la corrida: manual, webhook, horario, evento de integración o
   // un reintento desde un paso. Null en las corridas viejas.
   triggerKind: text("trigger_kind"),
+  // Versión publicada que corrió esta ejecución (null si corrió el borrador).
+  workflowVersionId: text("workflow_version_id"),
+  workflowVersion: integer("workflow_version"),
   // Reintento desde un paso: corrida original y paso por el que arranca.
   retryOfExecutionId: text("retry_of_execution_id"),
   retryFromNodeId: text("retry_from_node_id"),

@@ -32,6 +32,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { PublishControls } from "@/components/workflow/publish-controls";
 import { api } from "@/lib/api-client";
 import { authClient, useSession } from "@/lib/auth-client";
 import { integrationsAtom } from "@/lib/integrations-store";
@@ -1306,6 +1307,13 @@ function ToolbarActions({
         <ImportTemplateButton />
       </ButtonGroup>
 
+      <PublishControls
+        disabled={state.isExecuting || state.isSaving || state.isGenerating}
+        hasUnsavedChanges={state.hasUnsavedChanges}
+        isOwner={state.isOwner}
+        workflowId={state.currentWorkflowId}
+      />
+
       {/* Visibility Toggle */}
       {state.isOwner && <VisibilityButton actions={actions} state={state} />}
 
@@ -1390,14 +1398,22 @@ function ImportTemplateButton() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(archivo),
       });
-      const d = (await r.json().catch(() => ({}))) as { id?: string; nombre?: string; error?: string };
-      if (!r.ok || !d.id) {
+      const d = (await r.json().catch(() => ({}))) as {
+        id?: string;
+        nombre?: string;
+        error?: string;
+      };
+      if (!(r.ok && d.id)) {
         throw new Error(d.error || "No se pudo importar la plantilla.");
       }
       toast.success(`Workflow "${d.nombre}" creado desde la plantilla.`);
       router.push(`/workflows/${d.id}`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo importar la plantilla.");
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "No se pudo importar la plantilla."
+      );
     } finally {
       setImportando(false);
       if (inputRef.current) {
@@ -1414,7 +1430,9 @@ function ImportTemplateButton() {
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) {
-            void importar(file);
+            importar(file).catch((fallo) =>
+              console.error("[toolbar] No se pudo importar el flujo:", fallo)
+            );
           }
         }}
         ref={inputRef}
@@ -1428,7 +1446,11 @@ function ImportTemplateButton() {
         title="Importar plantilla"
         variant="secondary"
       >
-        {importando ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+        {importando ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          <Upload className="size-4" />
+        )}
       </Button>
     </>
   );

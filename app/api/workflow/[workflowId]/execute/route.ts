@@ -12,6 +12,7 @@ import { validateWorkflowIntegrations } from "@/lib/db/integrations";
 import { workflowShares, workflows } from "@/lib/db/schema";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
 import { hasTriggerNode, NO_TRIGGER_ERROR } from "@/lib/workflow-trigger";
+import { runGraphFor } from "@/lib/workflows/published";
 import {
   needsDatosContext,
   prepareManualRun,
@@ -60,8 +61,27 @@ export async function POST(
       }
     }
 
+    // Desde el editor, "Ejecutar" corre lo que la persona está viendo: el
+    // borrador. Lo que corre para un cliente (la consola y su frontend) es la
+    // versión publicada; si el flujo nunca se publicó, corre el borrador.
+    const clientRun = request.headers.get("x-active-clone-run") === "published";
+    const graph = clientRun
+      ? await runGraphFor({
+          id: workflow.id,
+          nodes: (workflow.nodes ?? []) as unknown[],
+          edges: (workflow.edges ?? []) as unknown[],
+          publishedVersionId: workflow.publishedVersionId ?? null,
+        })
+      : {
+          nodes: (workflow.nodes ?? []) as unknown[],
+          edges: (workflow.edges ?? []) as unknown[],
+          versionId: null,
+          version: null,
+          source: "draft" as const,
+        };
+
     let companyScope: { userId: string; organizationId: string } | undefined;
-    if (companyVariableKeys(workflow.nodes).length) {
+    if (companyVariableKeys(graph.nodes).length) {
       // Company references stay closed except for an exact server-configured
       // owner/organization/workflow scope with both runtime flags enabled.
       const [runScope] = await db
@@ -95,7 +115,7 @@ export async function POST(
     // never from the request or the node config. Closed unless enabled.
     let dataOrganizationId: string | undefined;
     let dataCanDefineFields = false;
-    if (needsDatosContext(workflow.nodes)) {
+    if (needsDatosContext(graph.nodes)) {
       // Same server decision as reading: owner/share AND membership of the
       // organization the workflow is scoped to (a share alone is not enough).
       const dataCtx = datosEnabled()
@@ -117,7 +137,7 @@ export async function POST(
     // Validate integration references against the workflow owner (shared
     // editors run with the owner's connections)
     const validation = await validateWorkflowIntegrations(
-      workflow.nodes as WorkflowNode[],
+      graph.nodes as WorkflowNode[],
       workflow.userId
     );
     if (!validation.valid) {
@@ -132,7 +152,7 @@ export async function POST(
     }
 
     // Sin disparador no hay corrida posible: se rechaza antes de crear la fila.
-    if (!hasTriggerNode(workflow.nodes)) {
+    if (!hasTriggerNode(graph.nodes)) {
       return NextResponse.json(
         { error: NO_TRIGGER_ERROR, noTrigger: true },
         { status: 400 }
@@ -142,7 +162,7 @@ export async function POST(
     // Parse request body
     const body = await request.json().catch(() => ({}));
     const prepared = prepareManualRun(
-      workflow.nodes as WorkflowNode[],
+      graph.nodes as WorkflowNode[],
       body.input || {}
     );
     if (!prepared.ok) {
@@ -153,13 +173,15 @@ export async function POST(
     }
     const run = await startWorkflowRun({
       workflowId,
-      nodes: workflow.nodes as WorkflowNode[],
-      edges: workflow.edges as WorkflowEdge[],
+      nodes: graph.nodes as WorkflowNode[],
+      edges: graph.edges as WorkflowEdge[],
       runnerUserId: session.user.id,
       input: prepared.input,
       companyScope,
       dataOrganizationId,
       dataCanDefineFields,
+      ...(graph.versionId ? { workflowVersionId: graph.versionId } : {}),
+      ...(graph.version === null ? {} : { workflowVersion: graph.version }),
     });
     if (!run.ok) {
       return NextResponse.json(

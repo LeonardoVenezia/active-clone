@@ -6,6 +6,7 @@ import {
   workflowExecutionLogs,
   workflowExecutions,
   workflows,
+  workflowVersions,
 } from "@/lib/db/schema";
 
 export async function GET(
@@ -64,9 +65,25 @@ export async function GET(
       );
     }
 
-    return NextResponse.json(
-      executions.map((e) => ({ ...e, pasos: pasosPorCorrida.get(e.id) ?? 0 }))
-    );
+    // Qué versión está publicada hoy: la pantalla de la corrida lo necesita
+    // para decir si lo que se corrió fue el borrador o lo publicado.
+    let publishedVersion: number | null = null;
+    if (workflow.publishedVersionId) {
+      const [version] = await db
+        .select({ version: workflowVersions.version })
+        .from(workflowVersions)
+        .where(eq(workflowVersions.id, workflow.publishedVersionId))
+        .limit(1);
+      publishedVersion = version?.version ?? null;
+    }
+
+    return NextResponse.json({
+      executions: executions.map((e) => ({
+        ...e,
+        pasos: pasosPorCorrida.get(e.id) ?? 0,
+      })),
+      publishedVersion,
+    });
   } catch (error) {
     console.error("Failed to get executions:", error);
     return NextResponse.json(

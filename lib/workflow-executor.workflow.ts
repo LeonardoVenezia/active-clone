@@ -141,6 +141,9 @@ export type WorkflowExecutionInput = {
     fromNodeId: string;
     priorOutputs: Record<string, { label: string; data: unknown }>;
   };
+  /** Versión publicada que corre esta ejecución (null = borrador). */
+  workflowVersionId?: string;
+  workflowVersion?: number;
 };
 
 /**
@@ -1726,6 +1729,12 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
           error: Object.values(results).find((r) => !r.success)?.error,
           startTime: workflowStartTime,
           ...(resume ? { resumedFromNodeId: resume.fromNodeId } : {}),
+          ...(input.workflowVersionId
+            ? { workflowVersionId: input.workflowVersionId }
+            : {}),
+          ...(input.workflowVersion === undefined
+            ? {}
+            : { workflowVersion: input.workflowVersion }),
         });
         console.log("[Workflow Executor] Updated execution record");
       } catch (error) {
@@ -1758,6 +1767,12 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
           error: errorMessage,
           startTime: workflowStartTime,
           ...(resume ? { resumedFromNodeId: resume.fromNodeId } : {}),
+          ...(input.workflowVersionId
+            ? { workflowVersionId: input.workflowVersionId }
+            : {}),
+          ...(input.workflowVersion === undefined
+            ? {}
+            : { workflowVersion: input.workflowVersion }),
         });
       } catch (logError) {
         console.error("[Workflow Executor] Failed to log error:", logError);

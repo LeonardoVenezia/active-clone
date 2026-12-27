@@ -40,6 +40,7 @@ type HistoryRun = {
   completedAt: string | null;
   duration: string | null;
   triggerKind: string | null;
+  workflowVersion: number | null;
   retryOfExecutionId: string | null;
   retryFromNodeId: string | null;
   failure: {
@@ -424,6 +425,7 @@ function RunCard({
           <p className="text-muted-foreground text-xs">
             {STATUS_LABEL[run.status] ?? run.status} · {fmtDate(run.startedAt)}
             {run.duration ? ` · ${fmtDuration(run.duration)}` : ""}
+            {run.workflowVersion ? ` · versión ${run.workflowVersion}` : ""}
             {run.triggerKind === "retry" ? " · reintento desde un paso" : ""}
           </p>
           {run.status === "error" && run.failure && (

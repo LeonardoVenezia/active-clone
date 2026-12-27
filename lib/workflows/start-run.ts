@@ -63,6 +63,9 @@ export type StartRunInput = {
   /** Reintento desde un paso: corrida original y paso por el que arranca. */
   retryOfExecutionId?: string;
   retryFromNodeId?: string;
+  /** Versión publicada que corre (null = borrador). */
+  workflowVersionId?: string;
+  workflowVersion?: number;
   /** Salidas guardadas de los pasos que ya salieron bien (sólo en un reintento). */
   resume?: {
     fromNodeId: string;
@@ -166,6 +169,12 @@ export async function startWorkflowRun(
         dataOrganizationId: request.dataOrganizationId,
         dataCanDefineFields: request.dataCanDefineFields,
         ...(request.resume ? { resume: request.resume } : {}),
+        ...(request.workflowVersionId
+          ? { workflowVersionId: request.workflowVersionId }
+          : {}),
+        ...(request.workflowVersion === undefined
+          ? {}
+          : { workflowVersion: request.workflowVersion }),
       },
     ]);
     return { ok: true, executionId: execution.id };

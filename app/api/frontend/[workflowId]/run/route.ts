@@ -68,6 +68,8 @@ export async function POST(
     }
     const headers = new Headers(request.headers);
     headers.set("content-type", "application/json");
+    // Lo que corre un cliente es la versión publicada, no el borrador.
+    headers.set("x-active-clone-run", "published");
     headers.delete("content-length");
     const forwarded = new Request(
       new URL(

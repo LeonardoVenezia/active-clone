@@ -81,6 +81,7 @@ export async function GET(
         duration: execution.execution.duration,
         error: execution.execution.error,
         triggerKind: execution.execution.triggerKind,
+        workflowVersion: execution.execution.workflowVersion,
         retryOfExecutionId: execution.execution.retryOfExecutionId,
         retryFromNodeId: execution.execution.retryFromNodeId,
         failure: execution.execution.failure ?? null,

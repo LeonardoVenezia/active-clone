@@ -19,6 +19,7 @@ import {
   type ResumePlan,
 } from "@/lib/reliability/resume-plan";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
+import { publishedSnapshot } from "@/lib/workflows/published";
 import { needsDatosContext, startWorkflowRun } from "@/lib/workflows/start-run";
 
 /**
@@ -160,6 +161,60 @@ async function compuertaDeVariablesDeEmpresa(workflow: {
   };
 }
 
+/** La corrida con su flujo, o la respuesta de "no existe". */
+async function corridaConFlujo(executionId: string): Promise<
+  | { error: NextResponse }
+  | {
+      execution: typeof workflowExecutions.$inferSelect;
+      workflow: typeof workflows.$inferSelect;
+    }
+> {
+  const [row] = await db
+    .select({
+      execution: workflowExecutions,
+      workflow: workflows,
+    })
+    .from(workflowExecutions)
+    .innerJoin(workflows, eq(workflows.id, workflowExecutions.workflowId))
+    .where(eq(workflowExecutions.id, executionId))
+    .limit(1);
+  if (!row) {
+    return {
+      error: NextResponse.json(
+        { error: "Corrida no encontrada." },
+        { status: 404 }
+      ),
+    };
+  }
+  return row;
+}
+
+/**
+ * El grafo que corrió la corrida original: su versión publicada si la tiene,
+ * o el borrador si el flujo nunca se publicó. Un reintento no cambia en
+ * silencio lo que se ejecuta.
+ */
+async function grafoDeLaCorrida(
+  workflow: typeof workflows.$inferSelect,
+  execution: typeof workflowExecutions.$inferSelect
+): Promise<{
+  nodes: WorkflowNode[];
+  edges: WorkflowEdge[];
+  versionId?: string;
+  version?: number;
+}> {
+  const originalVersion = execution.workflowVersionId
+    ? await publishedSnapshot(workflow.id, execution.workflowVersionId)
+    : null;
+  return {
+    nodes: (originalVersion?.nodes ?? workflow.nodes ?? []) as WorkflowNode[],
+    edges: (originalVersion?.edges ?? workflow.edges ?? []) as WorkflowEdge[],
+    ...(originalVersion
+      ? { versionId: originalVersion.id, version: originalVersion.version }
+      : {}),
+  };
+}
+
 /** El paso que pidió el cliente, si vino con nombre válido. */
 function nodoPedido(body: unknown): string | undefined {
   const fromNodeId = (body as { fromNodeId?: unknown }).fromNodeId;
@@ -210,24 +265,11 @@ export async function POST(
     const body = await request.json().catch(() => ({}));
     const fromNodeId = nodoPedido(body);
 
-    const [row] = await db
-      .select({
-        execution: workflowExecutions,
-        workflow: workflows,
-      })
-      .from(workflowExecutions)
-      .innerJoin(workflows, eq(workflows.id, workflowExecutions.workflowId))
-      .where(eq(workflowExecutions.id, executionId))
-      .limit(1);
-
-    if (!row) {
-      return NextResponse.json(
-        { error: "Corrida no encontrada." },
-        { status: 404 }
-      );
+    const corrida = await corridaConFlujo(executionId);
+    if ("error" in corrida) {
+      return corrida.error;
     }
-
-    const { execution, workflow } = row;
+    const { execution, workflow } = corrida;
     const conAcceso = await puedeVerCorrida({
       workflowId: workflow.id,
       ownerId: workflow.userId,
@@ -246,7 +288,12 @@ export async function POST(
     }
     const resume = plan.plan;
 
-    const nodes = (workflow.nodes ?? []) as WorkflowNode[];
+    // El reintento corre la misma versión que corrió la corrida original: un
+    // reintento no cambia en silencio lo que se ejecuta.
+    const { nodes, edges, versionId, version } = await grafoDeLaCorrida(
+      workflow,
+      execution
+    );
     const reanudable = validarPasoDeReanudacion(nodes, resume.fromNodeId);
     if ("error" in reanudable) {
       return reanudable.error;
@@ -269,7 +316,9 @@ export async function POST(
     const run = await startWorkflowRun({
       workflowId: workflow.id,
       nodes,
-      edges: (workflow.edges ?? []) as WorkflowEdge[],
+      edges,
+      ...(versionId ? { workflowVersionId: versionId } : {}),
+      ...(version ? { workflowVersion: version } : {}),
       runnerUserId: session.user.id,
       input: (execution.input ?? {}) as Record<string, unknown>,
       companyScope,

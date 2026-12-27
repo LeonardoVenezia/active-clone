@@ -64,7 +64,13 @@ async function apiCall<T>(endpoint: string, options?: RequestInit): Promise<T> {
 // AI API
 
 type StreamMessage = {
-  type: "operation" | "complete" | "error" | "validation" | "summary" | "question";
+  type:
+    | "operation"
+    | "complete"
+    | "error"
+    | "validation"
+    | "summary"
+    | "question";
   text?: string;
   errors?: string[];
   operation?: {
@@ -213,8 +219,14 @@ function applyOperation(
 }
 
 /** Apply one streamed canvas operation to a snapshot (used by the unified chat agent, which streams ops inside the chat stream). */
-export function applyCanvasOperation(op: StreamMessage["operation"], data: WorkflowData): WorkflowData {
-  const state: StreamState = { buffer: "", currentData: { ...data, nodes: [...data.nodes], edges: [...data.edges] } };
+export function applyCanvasOperation(
+  op: StreamMessage["operation"],
+  data: WorkflowData
+): WorkflowData {
+  const state: StreamState = {
+    buffer: "",
+    currentData: { ...data, nodes: [...data.nodes], edges: [...data.edges] },
+  };
   applyOperation(op, state);
   return { ...state.currentData };
 }
@@ -239,8 +251,15 @@ function processStreamLine(
       console.error("[API Client] Error:", message.error);
       state.streamError = message.error || "The AI request failed.";
     } else if ((message as { type?: string }).type === "trace") {
-      console.info("[ai-trace]", JSON.stringify((message as { trace?: unknown }).trace));
-    } else if (message.type === "summary" || message.type === "question" || message.type === "validation") {
+      console.info(
+        "[ai-trace]",
+        JSON.stringify((message as { trace?: unknown }).trace)
+      );
+    } else if (
+      message.type === "summary" ||
+      message.type === "question" ||
+      message.type === "validation"
+    ) {
       onEvent?.(message);
     }
   } catch (error) {
@@ -248,13 +267,14 @@ function processStreamLine(
   }
 }
 
-function processStreamChunk(
-  value: Uint8Array,
-  decoder: TextDecoder,
-  onUpdate: (data: WorkflowData) => void,
-  state: StreamState,
-  onEvent?: (msg: StreamMessage) => void
-): void {
+function processStreamChunk(params: {
+  value: Uint8Array;
+  decoder: TextDecoder;
+  onUpdate: (data: WorkflowData) => void;
+  state: StreamState;
+  onEvent?: (msg: StreamMessage) => void;
+}): void {
+  const { value, decoder, onUpdate, state, onEvent } = params;
   state.buffer += decoder.decode(value, { stream: true });
 
   // Process complete JSONL lines
@@ -264,6 +284,34 @@ function processStreamChunk(
   for (const line of lines) {
     processStreamLine(line, onUpdate, state, onEvent);
   }
+}
+
+/** Cuerpo del pedido de generación: sólo manda lo que vino. */
+function cuerpoDeGenerateStream(params: {
+  prompt: string;
+  existingWorkflow?: {
+    nodes: WorkflowNode[];
+    edges: WorkflowEdge[];
+    name?: string;
+  };
+  toolkits?: string[];
+  model?: string;
+  evalMode?: string;
+}): Record<string, unknown> {
+  const { prompt, existingWorkflow, toolkits, model, evalMode } = params;
+  const ai =
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("ai");
+  return {
+    prompt,
+    existingWorkflow,
+    builder: "tools",
+    ...(toolkits?.length ? { toolkits } : {}),
+    ...(model ? { model } : {}),
+    ...(evalMode ? { evalMode } : {}),
+    ...(ai ? { ai } : {}),
+  };
 }
 
 export const aiApi = {
@@ -282,28 +330,47 @@ export const aiApi = {
   generateStream: async (
     prompt: string,
     onUpdate: (data: WorkflowData) => void,
-    existingWorkflow?: {
-      nodes: WorkflowNode[];
-      edges: WorkflowEdge[];
-      name?: string;
-    },
-    toolkits?: string[],
-    model?: string,
-    evalMode?: string,
-    onEvent?: (msg: StreamMessage) => void
+    opciones?: {
+      existingWorkflow?: {
+        nodes: WorkflowNode[];
+        edges: WorkflowEdge[];
+        name?: string;
+      };
+      toolkits?: string[];
+      model?: string;
+      evalMode?: string;
+      onEvent?: (msg: StreamMessage) => void;
+    }
   ): Promise<WorkflowData> => {
+    const { existingWorkflow, toolkits, model, evalMode, onEvent } =
+      opciones ?? {};
     const response = await fetch("/api/ai/generate", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ prompt, existingWorkflow, builder: "tools", ...(toolkits?.length ? { toolkits } : {}), ...(model ? { model } : {}), ...(evalMode ? { evalMode } : {}), ...(typeof window !== "undefined" && new URLSearchParams(window.location.search).get("ai") ? { ai: new URLSearchParams(window.location.search).get("ai") } : {}) }),
+      body: JSON.stringify(
+        cuerpoDeGenerateStream({
+          prompt,
+          existingWorkflow,
+          toolkits,
+          model,
+          evalMode,
+        })
+      ),
     });
 
     if (!response.ok) {
       let detail = "";
-      try { detail = (await response.json())?.error || ""; } catch { /* no body */ }
-      throw new Error(detail || `The AI request failed (status ${response.status}). Your prompt was kept; try again.`);
+      try {
+        detail = (await response.json())?.error || "";
+      } catch {
+        /* no body */
+      }
+      throw new Error(
+        detail ||
+          `The AI request failed (status ${response.status}). Your prompt was kept; try again.`
+      );
     }
 
     if (!response.body) {
@@ -331,11 +398,13 @@ export const aiApi = {
           break;
         }
 
-        processStreamChunk(value, decoder, onUpdate, state, onEvent);
+        processStreamChunk({ value, decoder, onUpdate, state, onEvent });
       }
 
       // A server-reported failure must reach the caller, not be swallowed by the line parser.
-      if (state.streamError) throw new Error(state.streamError);
+      if (state.streamError) {
+        throw new Error(state.streamError);
+      }
       return state.currentData;
     } finally {
       reader.releaseLock();
@@ -471,7 +540,7 @@ export const workflowApi = {
   getById: (id: string) => apiCall<SavedWorkflow>(`/api/workflows/${id}`),
 
   // Create a new workflow
-  create: (workflow: Omit<WorkflowData, "id"> & {organizationId?:string}) =>
+  create: (workflow: Omit<WorkflowData, "id"> & { organizationId?: string }) =>
     apiCall<SavedWorkflow>("/api/workflows/create", {
       method: "POST",
       body: JSON.stringify(workflow),
@@ -537,8 +606,8 @@ export const workflowApi = {
 
   // Get executions
   getExecutions: (id: string) =>
-    apiCall<
-      Array<{
+    apiCall<{
+      executions: Array<{
         id: string;
         workflowId: string;
         userId: string;
@@ -549,8 +618,12 @@ export const workflowApi = {
         startedAt: Date;
         completedAt: Date | null;
         duration: string | null;
-      }>
-    >(`/api/workflows/${id}/executions`),
+        /** Versión publicada que corrió; null = corrió el borrador. */
+        workflowVersion: number | null;
+      }>;
+      /** Versión publicada hoy del flujo; null = nunca se publicó. */
+      publishedVersion: number | null;
+    }>(`/api/workflows/${id}/executions`),
 
   // Delete executions
   deleteExecutions: (id: string) =>
@@ -588,7 +661,12 @@ export const workflowApi = {
         nodeId: string;
         nodeName: string;
         nodeType: string;
-        status: "pending" | "running" | "success" | "error" | "waiting_approval";
+        status:
+          | "pending"
+          | "running"
+          | "success"
+          | "error"
+          | "waiting_approval";
         warnings?: TemplateDiagnostic[] | null;
         input: unknown;
         output: unknown;
@@ -605,7 +683,12 @@ export const workflowApi = {
       status: string;
       nodeStatuses: Array<{
         nodeId: string;
-        status: "pending" | "running" | "success" | "error" | "waiting_approval";
+        status:
+          | "pending"
+          | "running"
+          | "success"
+          | "error"
+          | "waiting_approval";
       }>;
     }>(`/api/workflows/executions/${executionId}/status`),
 

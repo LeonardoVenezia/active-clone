@@ -9,6 +9,7 @@ import { authenticateMcp } from "@/lib/mcp/auth";
 import { bloqueosParaEjecutar } from "@/lib/mcp/guards";
 import { executeWorkflow } from "@/lib/workflow-executor.workflow";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
+import { runGraphFor } from "@/lib/workflows/published";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -22,7 +23,9 @@ async function executeWorkflowBackground(
   workflowId: string,
   nodes: WorkflowNode[],
   edges: WorkflowEdge[],
-  input: Record<string, unknown>
+  input: Record<string, unknown>,
+  workflowVersionId?: string,
+  workflowVersion?: number
 ) {
   try {
     console.log("[Webhook] Starting execution:", executionId);
@@ -41,6 +44,8 @@ async function executeWorkflowBackground(
         triggerInput: input,
         executionId,
         workflowId,
+        ...(workflowVersionId ? { workflowVersionId } : {}),
+        ...(workflowVersion === undefined ? {} : { workflowVersion }),
       },
     ]);
 
@@ -65,6 +70,99 @@ async function executeWorkflowBackground(
 
 export function OPTIONS() {
   return NextResponse.json({}, { headers: corsHeaders });
+}
+
+/**
+ * Todas las condiciones para que un webhook pueda disparar: proyecto de la
+ * clave, workflow activo, pasos que una clave no puede correr, disparador de
+ * webhook, variables de empresa e integraciones del dueño.
+ */
+async function compuertasDelWebhook(params: {
+  workflow: {
+    id: string;
+    userId: string;
+    projectId: string | null;
+    active: boolean | null;
+    nodes: unknown;
+  };
+  auth: { projectId: string | null };
+  graph: { nodes: unknown };
+}): Promise<{ error: NextResponse } | { ok: true }> {
+  const { workflow, auth, graph } = params;
+  if (workflow.projectId !== auth.projectId) {
+    return {
+      error: NextResponse.json(
+        {
+          error:
+            "Este workflow no es del proyecto de la clave, así que no lo puedo disparar. Usá una clave del proyecto donde está el workflow.",
+        },
+        { status: 403, headers: corsHeaders }
+      ),
+    };
+  }
+  if (!workflow.active) {
+    return {
+      error: NextResponse.json(
+        {
+          error:
+            "El workflow está pausado: un webhook sólo dispara workflows activos. Se activa en la app, /workflows, el workflow, Activar o Pausar.",
+        },
+        { status: 409, headers: corsHeaders }
+      ),
+    };
+  }
+  const bloqueos = bloqueosParaEjecutar(graph.nodes as WorkflowNode[]);
+  if (bloqueos.length > 0) {
+    return {
+      error: NextResponse.json(
+        {
+          error: `Este workflow tiene pasos que una clave no puede correr: ${bloqueos
+            .map((b) => `${b.nodo} (${b.accion})`)
+            .join(", ")}. Lo corre una persona desde la app.`,
+        },
+        { status: 403, headers: corsHeaders }
+      ),
+    };
+  }
+  const triggerNode = (graph.nodes as WorkflowNode[]).find(
+    (node) => node.data.type === "trigger"
+  );
+  if (triggerNode?.data.config?.triggerType !== "Webhook") {
+    return {
+      error: NextResponse.json(
+        { error: "This workflow is not configured for webhook triggers" },
+        { status: 400, headers: corsHeaders }
+      ),
+    };
+  }
+  if (companyVariableKeys(graph.nodes).length) {
+    return {
+      error: NextResponse.json(
+        {
+          error:
+            "Las variables de empresa todavía no están habilitadas para ejecutar. No se inició ningún servicio.",
+        },
+        { status: 409 }
+      ),
+    };
+  }
+  const validation = await validateWorkflowIntegrations(
+    graph.nodes as WorkflowNode[],
+    workflow.userId
+  );
+  if (!validation.valid) {
+    console.error(
+      "[Webhook] Invalid integration references:",
+      validation.invalidIds
+    );
+    return {
+      error: NextResponse.json(
+        { error: "Workflow contains invalid integration references" },
+        { status: 403, headers: corsHeaders }
+      ),
+    };
+  }
+  return { ok: true };
 }
 
 export async function POST(
@@ -105,71 +203,17 @@ export async function POST(
         { status: 403, headers: corsHeaders }
       );
     }
-    if (workflow.projectId !== auth.projectId) {
-      return NextResponse.json(
-        {
-          error:
-            "Este workflow no es del proyecto de la clave, así que no lo puedo disparar. Usá una clave del proyecto donde está el workflow.",
-        },
-        { status: 403, headers: corsHeaders }
-      );
-    }
-    if (!workflow.active) {
-      return NextResponse.json(
-        {
-          error:
-            "El workflow está pausado: un webhook sólo dispara workflows activos. Se activa en la app, /workflows, el workflow, Activar o Pausar.",
-        },
-        { status: 409, headers: corsHeaders }
-      );
-    }
-    const bloqueos = bloqueosParaEjecutar(workflow.nodes as WorkflowNode[]);
-    if (bloqueos.length > 0) {
-      return NextResponse.json(
-        {
-          error: `Este workflow tiene pasos que una clave no puede correr: ${bloqueos
-            .map((b) => `${b.nodo} (${b.accion})`)
-            .join(", ")}. Lo corre una persona desde la app.`,
-        },
-        { status: 403, headers: corsHeaders }
-      );
-    }
+    // Lo que corre es la versión publicada; si nunca se publicó, el borrador.
+    const graph = await runGraphFor({
+      id: workflow.id,
+      nodes: (workflow.nodes ?? []) as unknown[],
+      edges: (workflow.edges ?? []) as unknown[],
+      publishedVersionId: workflow.publishedVersionId ?? null,
+    });
 
-    // Verify this is a webhook-triggered workflow
-    const triggerNode = (workflow.nodes as WorkflowNode[]).find(
-      (node) => node.data.type === "trigger"
-    );
-
-    if (!triggerNode || triggerNode.data.config?.triggerType !== "Webhook") {
-      return NextResponse.json(
-        { error: "This workflow is not configured for webhook triggers" },
-        { status: 400, headers: corsHeaders }
-      );
-    }
-
-    if (companyVariableKeys(workflow.nodes).length) {
-      return NextResponse.json(
-        {
-          error:
-            "Las variables de empresa todavía no están habilitadas para ejecutar. No se inició ningún servicio.",
-        },
-        { status: 409 }
-      );
-    }
-    // Validate that all integrationIds in workflow nodes belong to the workflow owner
-    const validation = await validateWorkflowIntegrations(
-      workflow.nodes as WorkflowNode[],
-      workflow.userId
-    );
-    if (!validation.valid) {
-      console.error(
-        "[Webhook] Invalid integration references:",
-        validation.invalidIds
-      );
-      return NextResponse.json(
-        { error: "Workflow contains invalid integration references" },
-        { status: 403, headers: corsHeaders }
-      );
+    const compuerta = await compuertasDelWebhook({ workflow, auth, graph });
+    if ("error" in compuerta) {
+      return compuerta.error;
     }
 
     // Parse request body
@@ -192,9 +236,11 @@ export async function POST(
     executeWorkflowBackground(
       execution.id,
       workflowId,
-      workflow.nodes as WorkflowNode[],
-      workflow.edges as WorkflowEdge[],
-      body
+      graph.nodes as WorkflowNode[],
+      graph.edges as WorkflowEdge[],
+      body,
+      graph.versionId ?? undefined,
+      graph.version ?? undefined
     );
 
     // Return immediately with the execution ID

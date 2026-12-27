@@ -13,6 +13,7 @@ export type HistoryRun = {
   completedAt: string | null;
   duration: string | null;
   triggerKind: string | null;
+  workflowVersion: number | null;
   retryOfExecutionId: string | null;
   retryFromNodeId: string | null;
   failure: {
@@ -83,6 +84,7 @@ export async function GET(request: Request) {
       completedAt: row.completedAt ? row.completedAt.toISOString() : null,
       duration: row.duration,
       triggerKind: row.triggerKind,
+      workflowVersion: row.workflowVersion,
       retryOfExecutionId: row.retryOfExecutionId,
       retryFromNodeId: row.retryFromNodeId,
       failure: row.failure

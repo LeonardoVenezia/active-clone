@@ -38,6 +38,9 @@ export type RecordRunOutcomeInput = {
   startTime: number;
   /** Nodo por el que arrancó la corrida (reintentos desde un paso). */
   resumedFromNodeId?: string;
+  /** Versión publicada que corrió (null si corrió el borrador). */
+  workflowVersionId?: string;
+  workflowVersion?: number;
 };
 
 export type RecordRunOutcomeResult = {
@@ -185,6 +188,12 @@ export async function recordRunOutcomeStep(
           }
         : {}),
       ...(notified ? { notifiedAt: new Date() } : {}),
+      ...(input.workflowVersionId
+        ? { workflowVersionId: input.workflowVersionId }
+        : {}),
+      ...(input.workflowVersion === undefined
+        ? {}
+        : { workflowVersion: input.workflowVersion }),
       completedAt: new Date(),
       duration: duration.toString(),
     })

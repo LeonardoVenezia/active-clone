@@ -148,7 +148,7 @@ export function AIPrompt({ workflowId, onWorkflowCreated }: AIPromptProps) {
               fitView({ padding: 0.2, duration: 200 });
             }, 0);
           },
-          existingWorkflow
+          { existingWorkflow }
         );
 
         console.log("[AI Prompt] Received final workflow data");
