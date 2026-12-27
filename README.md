@@ -104,6 +104,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **PrestaShop**: List Orders, Get Order, List Products, Update Stock
 - **Redsys**: Create Payment, Verify Notification
 - **Resend**: Send Email, Get Email Status
+- **SEUR**: Get Rates, Create Shipment
 - **Slack**: Send Slack Message, List Channels, Get Channel History, List Users, Update Message, Delete Message
 - **Stripe**: Create Customer, Get Customer, Create Invoice, Search Customers, Get Payment, List Payments, Create Payment Link
 - **Superagent**: Guard, Redact

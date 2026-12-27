@@ -39,6 +39,7 @@ import "./placetopay";
 import "./prestashop";
 import "./redsys";
 import "./resend";
+import "./seur";
 import "./slack";
 import "./stripe";
 import "./superagent";
