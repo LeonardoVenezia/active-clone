@@ -4,7 +4,8 @@ import { eq } from "drizzle-orm";
 import { start } from "workflow/api";
 import { withRunSlot } from "@/lib/billing/entitlements";
 import { db } from "@/lib/db";
-import { workflowExecutions } from "@/lib/db/schema";
+import { validateWorkflowIntegrations } from "@/lib/db/integrations";
+import { workflowExecutions, workflows } from "@/lib/db/schema";
 import {
   MANUAL_INPUT_MAX_VALUE,
   manualInputConfigProblems,
@@ -126,10 +127,34 @@ export function prepareManualRun(
   return { ok: true, input: prepared.input };
 }
 
+/** Dueño del flujo: contra él se validan las conexiones que el flujo referencia. */
+async function workflowOwner(workflowId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ userId: workflows.userId })
+    .from(workflows)
+    .where(eq(workflows.id, workflowId));
+  return row?.userId ?? null;
+}
+
 /** Crea la ejecución y dispara el motor en segundo plano. */
 export async function startWorkflowRun(
   request: StartRunInput
 ): Promise<{ ok: true; executionId: string } | RunRefusal> {
+  // Las conexiones se piden por id en tiempo de corrida (lib/credential-fetcher.ts),
+  // así que antes de arrancar cada integrationId tiene que ser del dueño del flujo:
+  // si no, una corrida podría usar las credenciales de otra persona.
+  const owner = await workflowOwner(request.workflowId);
+  if (owner) {
+    const validation = await validateWorkflowIntegrations(request.nodes, owner);
+    if (!validation.valid) {
+      return {
+        ok: false,
+        status: 403,
+        error:
+          "El flujo usa una conexión que no es de su dueño. No se ejecutó nada: reconectá ese paso.",
+      };
+    }
+  }
   // El plan de la empresa decide si entra otra corrida este mes. El chequeo y
   // el alta de la ejecución van en la misma transacción con lock por empresa:
   // dos pedidos simultáneos en el límite no pasan los dos.
