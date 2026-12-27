@@ -448,10 +448,10 @@ export function createBuildTools(shadow: Shadow, hooks: { onName?: (n: string) =
           },
         }),
         connect: tool({
-          description: "Wire one node's output into another node's input. Both ids must already exist.",
-          inputSchema: z.object({ source: z.string(), target: z.string() }),
-          execute: async ({ source, target }) => {
-            const ok = apply({ op: "addEdge", edge: { source, target } }, shadow);
+          description: "Wire one node's output into another node's input. Both ids must already exist. From a Condition you MUST choose the output: sourceHandle \"true\" for the true branch, \"false\" for the false branch.",
+          inputSchema: z.object({ source: z.string(), target: z.string(), sourceHandle: z.enum(["true", "false"]).optional() }),
+          execute: async ({ source, target, sourceHandle }) => {
+            const ok = apply({ op: "addEdge", edge: { source, target, ...(sourceHandle ? { sourceHandle } : {}) } }, shadow);
             return ok ? { ok: true } : { ok: false, error: `cannot connect ${source} -> ${target}: both nodes must already exist and the edge must not duplicate an existing one` };
           },
         }),
