@@ -1,6 +1,7 @@
 "use client";
 
 import { Key, LogOut, Moon, Plug, Settings, Sun } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import {
@@ -32,6 +33,7 @@ import { signOut, useSession } from "@/lib/auth-client";
 export const UserMenu = () => {
   const { data: session, isPending } = useSession();
   const { theme, setTheme } = useTheme();
+  const router = useRouter();
   const { open: openOverlay } = useOverlay();
   const [providerId, setProviderId] = useState<string | null>(null);
 
@@ -47,6 +49,11 @@ export const UserMenu = () => {
 
   const handleLogout = async () => {
     await signOut();
+    // La home es un componente de servidor: sin esto la sesion cerrada sigue
+    // viendo el cascaron de la app hasta recargar. Volvemos a "/" y pedimos que
+    // se resuelva de nuevo, que es lo que muestra la landing publica.
+    router.push("/");
+    router.refresh();
   };
 
   // OAuth users can't edit their profile
@@ -135,29 +142,29 @@ export const UserMenu = () => {
         {!isOAuthUser && (
           <DropdownMenuItem onClick={() => openOverlay(SettingsOverlay)}>
             <Settings className="size-4" />
-            <span>Settings</span>
+            <span>Configuración</span>
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onClick={() => openOverlay(IntegrationsOverlay)}>
           <Plug className="size-4" />
-          <span>Connections</span>
+          <span>Conexiones</span>
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => openOverlay(ApiKeysOverlay)}>
           <Key className="size-4" />
-          <span>API Keys</span>
+          <span>Claves de API</span>
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <Sun className="size-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
             <Moon className="absolute size-4 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-            <span>Theme</span>
+            <span>Tema</span>
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <DropdownMenuRadioGroup onValueChange={setTheme} value={theme}>
-              <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="light">Claro</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="dark">Oscuro</DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="system">
-                System
+                Sistema
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
           </DropdownMenuSubContent>
@@ -165,7 +172,7 @@ export const UserMenu = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={handleLogout}>
           <LogOut className="size-4" />
-          <span>Logout</span>
+          <span>Cerrar sesión</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
