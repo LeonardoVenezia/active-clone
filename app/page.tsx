@@ -10,6 +10,12 @@ import { SiteShell } from "@/components/public/site-shell";
 import { auth } from "@/lib/auth";
 import { SITE_URL } from "@/lib/site";
 
+// La home decide entre landing y panel según la sesión: no puede servirse
+// desde una copia prerenderizada sin cookies, o se ve la landing y después
+// el panel.
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export const metadata: Metadata = {
   title: TITULO,
   description: DESCRIPCION,
