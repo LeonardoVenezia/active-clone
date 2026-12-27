@@ -436,7 +436,7 @@ export function ActionGrid({
             disabled={disabled}
             id="action-filter"
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="Search actions..."
+            placeholder="Buscar acciones..."
             ref={inputRef}
             value={filter}
           />

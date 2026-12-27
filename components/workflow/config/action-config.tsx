@@ -1547,18 +1547,23 @@ function LoopFields({
         }}
       />
       <Dialog onOpenChange={setPickerOpen} open={pickerOpen}>
-        <DialogContent className="max-h-[80vh] overflow-y-auto">
-          <DialogTitle>Agregar un paso al Loop</DialogTitle>
-          <ActionGrid
-            disabled={disabled}
-            onSelectAction={(actionType, extraConfig) => {
-              insertRef.current?.(
-                actionType,
-                (extraConfig ?? {}) as Record<string, unknown>
-              );
-              setPickerOpen(false);
-            }}
-          />
+        <DialogContent className="flex max-h-[80vh] flex-col gap-0 overflow-hidden p-0">
+          {/* Encabezado fijo: el buscador y la X no se van al scrollear. */}
+          <div className="border-b px-4 py-3">
+            <DialogTitle>Agregar un paso al Loop</DialogTitle>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+            <ActionGrid
+              disabled={disabled}
+              onSelectAction={(actionType, extraConfig) => {
+                insertRef.current?.(
+                  actionType,
+                  (extraConfig ?? {}) as Record<string, unknown>
+                );
+                setPickerOpen(false);
+              }}
+            />
+          </div>
         </DialogContent>
       </Dialog>
     </>

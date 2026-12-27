@@ -60,7 +60,7 @@ export const Controls = () => {
         className="border hover:bg-black/5 disabled:opacity-100 dark:hover:bg-white/5 disabled:[&>svg]:text-muted-foreground"
         onClick={handleToggleMinimap}
         size="icon"
-        title={showMinimap ? "Hide minimap" : "Show minimap"}
+        title={showMinimap ? "Ocultar minimapa" : "Mostrar minimapa"}
         variant="secondary"
       >
         {showMinimap ? (

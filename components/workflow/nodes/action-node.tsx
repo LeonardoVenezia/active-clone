@@ -1,6 +1,6 @@
 "use client";
 
-import type { NodeProps } from "@xyflow/react";
+import { type NodeProps, useReactFlow } from "@xyflow/react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   AlertTriangle,
@@ -35,6 +35,7 @@ import { loopWarnings, readLoopSteps } from "@/lib/loop-steps";
 import { cn } from "@/lib/utils";
 import {
   executionLogsAtom,
+  nodesAtom,
   pendingIntegrationNodesAtom,
   selectedExecutionIdAtom,
   updateNodeDataAtom,
@@ -272,6 +273,11 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
   const integrationsLoaded = useAtomValue(integrationsLoadedAtom);
   const updateNodeData = useSetAtom(updateNodeDataAtom);
   const [loopOpen, setLoopOpen] = useState(false);
+  // Si no hay lugar abajo, el overlay se abre hacia arriba.
+  const [loopOpenUp, setLoopOpenUp] = useState(false);
+  const [loopSelectedStep, setLoopSelectedStep] = useState<string | null>(null);
+  const rf = useReactFlow();
+  const allNodes = useAtomValue(nodesAtom);
 
   if (!data) {
     return null;
@@ -320,7 +326,7 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
               {data.label || "Acción"}
             </NodeTitle>
             <NodeDescription className="text-xs">
-              Select an action
+              Elegí una acción
             </NodeDescription>
           </div>
         </div>
@@ -426,19 +432,34 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
           className="mt-1 flex w-full items-center justify-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
           onClick={(event) => {
             event.stopPropagation();
+            if (!loopOpen) {
+              const position = allNodes.find((n) => n.id === id)?.position;
+              if (position) {
+                const bottom = rf.flowToScreenPosition({
+                  x: position.x,
+                  y: position.y + 192,
+                });
+                setLoopOpenUp(bottom.y > window.innerHeight * 0.55);
+              }
+            }
             setLoopOpen((open) => !open);
           }}
           type="button"
         >
           <span className="truncate">
             {loopSteps.length} {loopSteps.length === 1 ? "paso" : "pasos"}
-            {nestedLoops > 0
+            {nestedLoops > 0 && loopWarningsCount === 0
               ? ` · ${nestedLoops} ${nestedLoops === 1 ? "Loop adentro" : "Loops adentro"}`
               : ""}
-            {loopWarningsCount > 0
-              ? ` · ${loopWarningsCount} ${loopWarningsCount === 1 ? "aviso" : "avisos"}`
-              : ""}
           </span>
+          {/* El conteo de avisos va aparte y no se encoge: es el dato que no se
+              puede perder cuando el resumen no entra. */}
+          {loopWarningsCount > 0 && (
+            <span className="shrink-0 text-amber-500">
+              {loopWarningsCount}{" "}
+              {loopWarningsCount === 1 ? "aviso" : "avisos"}
+            </span>
+          )}
           {loopOpen ? (
             <ChevronUp className="size-3.5 shrink-0" />
           ) : (
@@ -451,7 +472,10 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
         // Overlay: no cambia el tamano del nodo, asi que los handles y las
         // aristas no se mueven. Tapa lo que haya abajo mientras esta abierto.
         <div
-          className="nodrag absolute top-full left-0 z-50 mt-1 w-[340px] rounded-lg border border-border bg-card p-2 shadow-xl"
+          className={cn(
+            "nodrag absolute left-0 z-50 max-h-[min(70vh,420px)] w-[340px] overflow-y-auto rounded-lg border border-border bg-card p-2 shadow-xl",
+            loopOpenUp ? "bottom-full mb-1" : "top-full mt-1"
+          )}
           onPointerDown={(event) => event.stopPropagation()}
         >
           <LoopStepsRows
@@ -461,7 +485,26 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
             labelFor={(step) =>
               findActionById(step.actionType)?.label || step.actionType
             }
-            onChange={(next) => updateNodeData({ id, data: { config: next } })}
+            onChange={(next) => {
+              // Si el paso elegido ya no está (se borró o el chat reescribió la
+              // lista), la selección se resetea sola.
+              const ids = new Set<string>();
+              const collect = (list: ReturnType<typeof readLoopSteps>) => {
+                for (const step of list) {
+                  ids.add(step.id);
+                  if (step.actionType === "Loop") {
+                    collect(readLoopSteps(step.config));
+                  }
+                }
+              };
+              collect(readLoopSteps(next));
+              if (loopSelectedStep && !ids.has(loopSelectedStep)) {
+                setLoopSelectedStep(null);
+              }
+              updateNodeData({ id, data: { config: next } });
+            }}
+            onSelectStep={setLoopSelectedStep}
+            selectedStepId={loopSelectedStep}
           />
         </div>
       )}

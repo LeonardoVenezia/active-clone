@@ -22,6 +22,8 @@ import {
   stepWarnings,
   writeLoopSteps,
 } from "@/lib/loop-steps";
+import { Input } from "@/components/ui/input";
+import { TemplateBadgeInput } from "@/components/ui/template-badge-input";
 import { cn } from "@/lib/utils";
 
 export type LoopStepStatus = "idle" | "running" | "success" | "error";
@@ -270,13 +272,29 @@ function LoopStepRow({
       </div>
 
       {isLoop && (
-        <div className="mt-1 ml-6 rounded-lg border border-border bg-muted/20 p-2">
+        <div className="nodrag mt-1 ml-6 rounded-lg border border-border bg-muted/20 p-2">
           <div className="mb-1 flex items-center gap-2 px-1 text-[10.5px] text-muted-foreground">
-            <Repeat className="size-3" />
-            <span className="truncate">
-              Loop sobre {source || "una lista sin elegir"}
-              {alias ? ` · alias ${alias}` : ""}
-            </span>
+            <Repeat className="size-3 shrink-0" />
+            <span className="truncate">Loop de adentro</span>
+          </div>
+          {/* El Loop anidado se configura acá: su lista y su nombre de ítem. */}
+          <div className="mb-1 space-y-1 px-1">
+            <TemplateBadgeInput
+              disabled={disabled}
+              id={`loop-source-${step.id}`}
+              onChange={(value) => updateStepConfig(step.id, "source", value)}
+              placeholder="Lista a recorrer, p. ej. {{@item:Item.items}}"
+              value={source}
+            />
+            <Input
+              disabled={disabled}
+              id={`loop-alias-${step.id}`}
+              onChange={(event) =>
+                updateStepConfig(step.id, "as", event.target.value)
+              }
+              placeholder="Nombre del ítem (p. ej. item)"
+              value={alias}
+            />
           </div>
           <LoopStepsRows
             chipFor={chipFor}
@@ -314,6 +332,24 @@ export function LoopStepsRows({
   onRequestAddStep,
 }: LoopStepsRowsProps) {
   const steps = readLoopSteps(config);
+
+  // Escribe una clave de la config de un paso (lo usan los campos del Loop
+  // anidado). Vacío borra la clave: `as` no queda como string vacío.
+  const updateStepConfig = (stepId: string, key: string, value: string) => {
+    const next = readLoopSteps(config).map((s) => {
+      if (s.id !== stepId) {
+        return s;
+      }
+      const cfg = { ...s.config };
+      if (value) {
+        cfg[key] = value;
+      } else {
+        delete cfg[key];
+      }
+      return { ...s, config: cfg };
+    });
+    onChange(writeLoopSteps(config, next));
+  };
 
   const requestAdd = () => {
     if (!onRequestAddStep || disabled) {

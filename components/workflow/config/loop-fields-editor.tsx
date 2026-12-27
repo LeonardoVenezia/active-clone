@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChangeEvent } from "react";
+import { type ChangeEvent, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TemplateBadgeInput } from "@/components/ui/template-badge-input";
@@ -52,9 +52,21 @@ export function LoopFieldsEditor({
   selectedStepId,
   onSelectStep,
 }: LoopFieldsEditorProps) {
+  // La selección de fila vive acá si el padre no la maneja. Se resetea sola si
+  // el paso elegido deja de existir (se borró o el chat reescribió los pasos).
+  const [ownSelected, setOwnSelected] = useState<string | null>(null);
+  const selected = selectedStepId === undefined ? ownSelected : selectedStepId;
+  const selectStep = onSelectStep ?? setOwnSelected;
   const steps = readLoopSteps(config);
   const alias = typeof config.as === "string" ? config.as.trim() : "";
   const hasNestedLoop = steps.some((s) => s.actionType === "Loop");
+  const exists = (list: typeof steps, id: string): boolean =>
+    list.some(
+      (step) =>
+        step.id === id ||
+        (step.actionType === "Loop" && exists(readLoopSteps(step.config), id))
+    );
+  const validSelected = selected && exists(steps, selected) ? selected : null;
   const aliasMissing = hasNestedLoop && !alias;
 
   return (
@@ -123,8 +135,8 @@ export function LoopFieldsEditor({
           labelFor={labelFor}
           onChange={onChange}
           onRequestAddStep={onRequestAddStep}
-          onSelectStep={onSelectStep}
-          selectedStepId={selectedStepId}
+          onSelectStep={selectStep}
+          selectedStepId={validSelected}
           statusFor={statusFor}
         />
         <p className="text-muted-foreground text-xs">
