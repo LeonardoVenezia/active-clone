@@ -101,6 +101,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **PayU LatAm**: Create Payment Link, Get Transaction
 - **Perplexity**: Search Web, Ask Question, Research Topic
 - **PlacetoPay**: Create Payment Session, Get Session
+- **PrestaShop**: List Orders, Get Order, List Products, Update Stock
 - **Redsys**: Create Payment, Verify Notification
 - **Resend**: Send Email, Get Email Status
 - **Slack**: Send Slack Message, List Channels, Get Channel History, List Users, Update Message, Delete Message

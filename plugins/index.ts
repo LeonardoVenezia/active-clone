@@ -36,6 +36,7 @@ import "./mercadopago";
 import "./payu";
 import "./perplexity";
 import "./placetopay";
+import "./prestashop";
 import "./redsys";
 import "./resend";
 import "./slack";
