@@ -40,7 +40,6 @@ import "./linear";
 import "./mercadolibre";
 import "./mercadopago";
 import "./microsoft";
-import "./notion";
 import "./nubefact";
 import "./payu";
 import "./perplexity";
@@ -62,7 +61,6 @@ import "./webflow";
 import "./whatsapp";
 import "./wompi";
 import "./xubio";
-import "./wordpress";
 import "./zipnova";
 
 export type {
