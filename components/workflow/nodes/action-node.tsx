@@ -353,6 +353,12 @@ function ResumenDelLoop({
   );
 }
 
+/** Un Condition tiene dos salidas: la rama que corre cuando es verdadera y la de cuando es falsa. */
+const CONDITION_BRANCHES = [
+  { id: "true", label: "Sí" },
+  { id: "false", label: "No" },
+];
+
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Complex UI logic with multiple conditions including disabled state
 export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
   const selectedExecutionId = useAtomValue(selectedExecutionIdAtom);
@@ -472,7 +478,11 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
         isDisabled && "opacity-50"
       )}
       data-testid={`action-node-${id}`}
-      handles={{ target: true, source: true }}
+      handles={{
+        target: true,
+        source: true,
+        branches: actionType === "Condition" ? CONDITION_BRANCHES : undefined,
+      }}
       status={status}
     >
       {/* Disabled badge in top left */}

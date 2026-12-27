@@ -1,3 +1,4 @@
+import { splitConditionEdges } from "./condition-branches";
 import { preValidateConditionExpression } from "./condition-validator";
 import { explicitErrorPolicy } from "./node-error-policy";
 import { generateErrorPolicyRunner } from "./workflow-error-policy-codegen";
@@ -632,30 +633,35 @@ ${stepBody}
   ): string[] {
     const condition = (node.data.config?.condition as string) || "true";
     const convertedCondition = convertTemplateToJS(condition);
-    const nextNodes = edgesBySource.get(nodeId) || [];
+    // Misma regla que el motor (lib/condition-branches.ts).
+    const { legacy, onTrue, onFalse } = splitConditionEdges(edges, nodeId);
     const conditionVarName = `conditionValue_${sanitizeVarName(nodeId)}`;
     const lines: string[] = [];
 
-    if (nextNodes.length > 0) {
+    const bodyLines = (ids: string[]) =>
+      ids.flatMap((id) =>
+        generateWorkflowBody(id, `${indent}  `, visitedLocal)
+      );
+
+    if (legacy) {
+      if (onTrue.length > 0) {
+        lines.push(`${indent}// ${node.data.label}`);
+        lines.push(
+          `${indent}const ${conditionVarName} = \`${escapeForTemplateLiteral(convertedCondition)}\`;`
+        );
+        lines.push(`${indent}if (${conditionVarName}) {`);
+        lines.push(...bodyLines(onTrue));
+        lines.push(`${indent}}`);
+      }
+    } else {
       lines.push(`${indent}// ${node.data.label}`);
       lines.push(
         `${indent}const ${conditionVarName} = \`${escapeForTemplateLiteral(convertedCondition)}\`;`
       );
       lines.push(`${indent}if (${conditionVarName}) {`);
-
-      if (nextNodes[0]) {
-        lines.push(
-          ...generateWorkflowBody(nextNodes[0], `${indent}  `, visitedLocal)
-        );
-      }
-
-      if (nextNodes[1]) {
-        lines.push(`${indent}} else {`);
-        lines.push(
-          ...generateWorkflowBody(nextNodes[1], `${indent}  `, visitedLocal)
-        );
-      }
-
+      lines.push(...bodyLines(onTrue));
+      lines.push(`${indent}} else {`);
+      lines.push(...bodyLines(onFalse));
       lines.push(`${indent}}`);
     }
 

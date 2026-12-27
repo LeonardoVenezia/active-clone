@@ -16,7 +16,14 @@ export type FlowNodeData = {
   config?: Record<string, unknown>;
 };
 export type FlowNode = { id: string; type?: string; data?: FlowNodeData };
-export type FlowEdge = { id?: string; source: string; target: string };
+export type FlowEdge = {
+  id?: string;
+  source: string;
+  target: string;
+  /** Salida del nodo: "true"/"false" en un Condition con dos salidas. */
+  sourceHandle?: string | null;
+  targetHandle?: string | null;
+};
 
 type OutputsMap = Record<string, string[]>;
 
@@ -757,6 +764,15 @@ export function validateFlow(
     };
     for (const n of nodes) {
       if (actionTypeOf(n) !== "Condition") continue;
+      // Con dos salidas declaradas, que las ramas vuelvan a juntarse es lo
+      // esperado: la regla es del idioma viejo, donde la condición apagaba
+      // todo lo que colgaba de ella.
+      const declared = edges.some(
+        (e) =>
+          e.source === n.id &&
+          (e.sourceHandle === "true" || e.sourceHandle === "false")
+      );
+      if (declared) continue;
       const targets = out.get(n.id) ?? [];
       for (const a of targets) {
         for (const b of targets) {

@@ -1,4 +1,5 @@
 import { findActionById, flattenConfigFields } from "@/plugins";
+import { splitConditionEdges } from "./condition-branches";
 import { preValidateConditionExpression } from "./condition-validator";
 import { explicitErrorPolicy } from "./node-error-policy";
 import {
@@ -833,7 +834,6 @@ export function generateWorkflowCode(
     return lines;
   }
 
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Action type routing requires many conditionals
   function generateActionNodeCode(
     node: WorkflowNode,
     nodeId: string,
@@ -1042,29 +1042,29 @@ export function generateWorkflowCode(
     }
 
     const condition = node.data.config?.condition as string;
-    const nextNodes = edgesBySource.get(nodeId) || [];
+    // Misma regla que el motor (lib/condition-branches.ts): sin handles corre
+    // todo lo conectado cuando es verdadera y nada cuando es falsa; con dos
+    // salidas, cada rama corre sólo si su handle coincide.
+    const { legacy, onTrue, onFalse } = splitConditionEdges(edges, nodeId);
 
-    if (nextNodes.length > 0) {
-      const trueNode = nextNodes[0];
-      const falseNode = nextNodes[1];
-
-      // Convert template references in condition to JavaScript expressions (not template literal syntax)
+    if (legacy) {
+      if (onTrue.length > 0) {
+        // Convert template references in condition to JavaScript expressions (not template literal syntax)
+        const convertedCondition = condition
+          ? convertConditionToJS(condition)
+          : "true";
+        lines.push(`${indent}if (${convertedCondition}) {`);
+        lines.push(...generateParallelNodeCode(onTrue, `${indent}  `));
+        lines.push(`${indent}}`);
+      }
+    } else {
       const convertedCondition = condition
         ? convertConditionToJS(condition)
         : "true";
-
       lines.push(`${indent}if (${convertedCondition}) {`);
-      if (trueNode) {
-        const trueNodeCode = generateNodeCode(trueNode, `${indent}  `);
-        lines.push(...trueNodeCode);
-      }
-
-      if (falseNode) {
-        lines.push(`${indent}} else {`);
-        const falseNodeCode = generateNodeCode(falseNode, `${indent}  `);
-        lines.push(...falseNodeCode);
-      }
-
+      lines.push(...generateParallelNodeCode(onTrue, `${indent}  `));
+      lines.push(`${indent}} else {`);
+      lines.push(...generateParallelNodeCode(onFalse, `${indent}  `));
       lines.push(`${indent}}`);
     }
 
@@ -1156,25 +1156,28 @@ export function generateWorkflowCode(
   ): string[] {
     const lines: string[] = [`${indent}// Condition: ${node.data.label}`];
     const condition = node.data.config?.condition as string;
-    const nextNodes = edgesBySource.get(nodeId) || [];
+    const { legacy, onTrue, onFalse } = splitConditionEdges(edges, nodeId);
 
-    if (nextNodes.length > 0) {
+    const branchLines = (ids: string[]) =>
+      ids.flatMap((id) => generateBranchCode(id, `${indent}  `, branchVisited));
+
+    if (legacy) {
+      if (onTrue.length > 0) {
+        const convertedCondition = condition
+          ? convertConditionToJS(condition)
+          : "true";
+        lines.push(`${indent}if (${convertedCondition}) {`);
+        lines.push(...branchLines(onTrue));
+        lines.push(`${indent}}`);
+      }
+    } else {
       const convertedCondition = condition
         ? convertConditionToJS(condition)
         : "true";
-
       lines.push(`${indent}if (${convertedCondition}) {`);
-      if (nextNodes[0]) {
-        lines.push(
-          ...generateBranchCode(nextNodes[0], `${indent}  `, branchVisited)
-        );
-      }
-      if (nextNodes[1]) {
-        lines.push(`${indent}} else {`);
-        lines.push(
-          ...generateBranchCode(nextNodes[1], `${indent}  `, branchVisited)
-        );
-      }
+      lines.push(...branchLines(onTrue));
+      lines.push(`${indent}} else {`);
+      lines.push(...branchLines(onFalse));
       lines.push(`${indent}}`);
     }
 

@@ -7,6 +7,7 @@ import { companyVariableKeys } from "@/lib/company-variables";
  */
 
 import { createHook, sleep } from "workflow";
+import { conditionTargets } from "@/lib/condition-branches";
 import {
   preValidateConditionExpression,
   validateConditionExpression,
@@ -698,6 +699,28 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
     const children = [...new Set(edgesBySource.get(nodeId) || [])];
     await Promise.all(
       children.map((child) => arrive(nodeId, child, active, visited))
+    );
+  }
+  // Una Condition con dos salidas manda a cada hijo por su rama: los de la
+  // rama que salió corren, los otros se enteran de que este padre no entrega.
+  // Con aristas sin handle (idioma viejo) activeTargets son todos los hijos o
+  // ninguno, así que el comportamiento es el de siempre.
+  async function resolveBranchChildren(
+    nodeId: string,
+    activeTargets: string[],
+    inactiveTargets: string[],
+    visited: Set<string>
+  ) {
+    if (propagated.has(nodeId)) {
+      return;
+    }
+    propagated.add(nodeId);
+    const activeSet = new Set(activeTargets);
+    const children = [...new Set([...activeTargets, ...inactiveTargets])];
+    await Promise.all(
+      children.map((child) =>
+        arrive(nodeId, child, activeSet.has(child), visited)
+      )
     );
   }
   const isJoinNode = (id: string) => {
@@ -1620,43 +1643,48 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
           node.data.config?.actionType === "Condition";
 
         if (isConditionNode) {
-          // For condition nodes, only execute next nodes if condition is true
           const conditionResult = (result.data as { condition?: boolean })
             ?.condition;
           console.log(
             "[Workflow Executor] Condition node result:",
             conditionResult
           );
-
-          if (conditionResult === true) {
-            const nextNodes = edgesBySource.get(nodeId) || [];
-            console.log(
-              "[Workflow Executor] Condition is true, executing",
-              nextNodes.length,
-              "next nodes in parallel"
-            );
-            // Execute all next nodes in parallel
-            await resolveChildren(nodeId, true, visited);
-          } else {
-            console.log(
-              "[Workflow Executor] Condition is false, skipping next nodes"
-            );
-            {
-              const seen = new Set<string>();
-              const walk = (id: string) => {
-                for (const t of edgesBySource.get(id) || []) {
-                  if (!seen.has(t)) {
-                    seen.add(t);
-                    walk(t);
-                  }
+          // Dos idiomas: aristas sin handle = el viejo (corren todos los hijos
+          // si es verdadera, ninguno si es falsa); aristas que salen por
+          // "true"/"false" = corre sólo la rama que coincide.
+          const branches = conditionTargets(
+            edges,
+            nodeId,
+            conditionResult === true
+          );
+          console.log("[Workflow Executor] Condition branches:", {
+            idioma: branches.legacy ? "viejo" : "dos salidas",
+            run: branches.active.length,
+            skip: branches.inactive.length,
+          });
+          await resolveBranchChildren(
+            nodeId,
+            branches.active,
+            branches.inactive,
+            visited
+          );
+          if (branches.inactive.length > 0) {
+            const seen = new Set<string>();
+            const walk = (id: string) => {
+              for (const t of edgesBySource.get(id) || []) {
+                if (!seen.has(t)) {
+                  seen.add(t);
+                  walk(t);
                 }
-              };
-              walk(nodeId);
-              // Merge semantics: nodes with another active parent still run
-              // (any-parent, once). Record candidates now; count as actually
-              // skipped only the ones that never executed (checked at the end).
-              skipCandidates.push({ label: getNodeName(node), nodes: seen });
+              }
+            };
+            for (const seed of branches.inactive) {
+              walk(seed);
             }
+            // Merge semantics: nodes with another active parent still run
+            // (any-parent, once). Record candidates now; count as actually
+            // skipped only the ones that never executed (checked at the end).
+            skipCandidates.push({ label: getNodeName(node), nodes: seen });
           }
         } else {
           // For non-condition nodes, execute all next nodes in parallel

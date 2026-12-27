@@ -25,15 +25,28 @@ import {
 import type { ComponentProps, MouseEvent as ReactMouseEvent } from "react";
 import { AnimatedBorder } from "@/components/ui/animated-border";
 
+/** Salida con nombre: un Condition tiene "true" y "false". */
+export type NodeBranch = { id: string; label: string };
+
+/** Altura de cada salida con nombre sobre el borde derecho del nodo. */
+const BRANCH_TOPS = ["36%", "64%"];
+
 export type NodeProps = ComponentProps<typeof Card> & {
   handles: {
     target: boolean;
     source: boolean;
+    branches?: NodeBranch[];
   };
   status?: "idle" | "running" | "success" | "error";
 };
 
-export const Node = ({ handles, className, status, ...props }: NodeProps) => {
+export const Node = ({
+  handles,
+  className,
+  status,
+  ...props
+}: NodeProps) => {
+  const branches = handles.branches ?? [];
   const nodeId = useNodeId();
   const rf = useReactFlow();
   const nodes = useAtomValue(nodesAtom);
@@ -44,7 +57,7 @@ export const Node = ({ handles, className, status, ...props }: NodeProps) => {
   const setHasUnsavedChanges = useSetAtom(hasUnsavedChangesAtom);
   const triggerAutosave = useSetAtom(autosaveAtom);
 
-  const addStepAfter = (event: ReactMouseEvent) => {
+  const addStepAfter = (event: ReactMouseEvent, sourceHandle?: string) => {
     event.stopPropagation();
     const source = nodes.find((n) => n.id === nodeId);
     if (!source) {
@@ -75,7 +88,13 @@ export const Node = ({ handles, className, status, ...props }: NodeProps) => {
     addNode(newNode);
     setEdges([
       ...edges,
-      { id: nanoid(), source: source.id, target: newNode.id, type: "animated" },
+      {
+        id: nanoid(),
+        source: source.id,
+        target: newNode.id,
+        type: "animated",
+        ...(sourceHandle ? { sourceHandle } : {}),
+      },
     ]);
     setSelectedNode(newNode.id);
     setActiveTab("properties");
@@ -98,7 +117,7 @@ export const Node = ({ handles, className, status, ...props }: NodeProps) => {
   >
     {status === "running" && <AnimatedBorder />}
     {handles.target && <Handle position={Position.Left} type="target" />}
-    {handles.source && (
+    {handles.source && branches.length === 0 && (
       <Handle
         className="!size-6 !border-2 !border-primary !bg-primary !text-primary-foreground flex cursor-pointer items-center justify-center text-sm font-bold leading-none"
         onClick={addStepAfter}
@@ -109,6 +128,30 @@ export const Node = ({ handles, className, status, ...props }: NodeProps) => {
         +
       </Handle>
     )}
+    {/* Las conexiones de antes salen sin handle: siguen ancladas al centro
+        derecho del nodo, donde estuvieron siempre. */}
+    {handles.source && branches.length > 0 && (
+      <Handle
+        className="pointer-events-none !size-2 !border-0 !bg-transparent"
+        position={Position.Right}
+        type="source"
+      />
+    )}
+    {handles.source &&
+      branches.map((branch, index) => (
+        <Handle
+          className="!size-6 !border-2 !border-primary !bg-primary !text-primary-foreground flex cursor-pointer items-center justify-center font-bold text-[10px] leading-none"
+          id={branch.id}
+          key={branch.id}
+          onClick={(event) => addStepAfter(event, branch.id)}
+          position={Position.Right}
+          style={{ top: BRANCH_TOPS[index] ?? "50%" }}
+          title={`Salida "${branch.label}": clic para agregar un paso, o arrastrá hasta otro paso`}
+          type="source"
+        >
+          {branch.label}
+        </Handle>
+      ))}
     {props.children}
   </Card>
   );
