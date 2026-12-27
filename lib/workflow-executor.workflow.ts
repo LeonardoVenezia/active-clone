@@ -147,7 +147,6 @@ export type WorkflowExecutionInput = {
  * Helper to replace template variables in conditions
  */
 // biome-ignore lint/nursery/useMaxParams: Helper function needs all parameters for template replacement
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Template variable replacement requires nested logic for standardized outputs
 function replaceTemplateVariable(
   match: string,
   nodeId: string,
@@ -281,7 +280,6 @@ const SOURCE_PATTERN = /^\s*\{\{@([^:]+):([^}]+)\}\}\s*$/;
  * IMPORTANT: Steps receive only the integration ID as a reference to fetch credentials.
  * This prevents credentials from being logged in Vercel's workflow observability.
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: orquestador con ramas por tipo de paso; refactor fuera de alcance
 async function executeActionStep(input: {
   actionType: string;
   config: Record<string, unknown>;
@@ -485,7 +483,6 @@ function processTemplates(
       const templatePattern = /\{\{@([^:]+):([^}]+)\}\}/g;
       processedValue = processedValue.replace(
         templatePattern,
-        // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Template processing requires nested logic
         // biome-ignore lint/nursery/useMaxParams: firma fija del callback de String.replace
         (match, nodeId, rest, offset, whole) => {
           // Is the template inside a JSON string literal? Scan the original
@@ -561,7 +558,6 @@ function processTemplates(
 /**
  * Main workflow executor function
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: orquestador principal con ramas por tipo de paso; refactor fuera de alcance
 export async function executeWorkflow(input: WorkflowExecutionInput) {
   "use workflow";
 
@@ -745,7 +741,6 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
     }
     return Math.min(Math.round(secs), 24 * 60 * 60) * 1000;
   }
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: lógica de join con ramas de timeout/llegada tardía; refactor fuera de alcance
   async function arriveAtJoin(
     parentId: string,
     childId: string,
@@ -792,7 +787,6 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
       await resolveChildren(childId, false, visited);
     }
   }
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: recorrido de ejecución con ramas de back-edge/join; refactor fuera de alcance
   async function arrive(
     parentId: string,
     childId: string,
@@ -857,7 +851,6 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
    * Without an explicit policy, preserve legacy continue-per-item behavior.
    * An explicit policy controls inner failures and keeps the Loop failed.
    */
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Loop execution requires nested iteration and error handling
   async function executeLoopNode(
     node: WorkflowNode,
     config: Record<string, unknown>,
@@ -1091,7 +1084,6 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
                     `Inner step "${stepAction}" failed`,
             });
             itemFailed = true;
-            // biome-ignore lint/style/noNonNullAssertion: el loop garantiza al menos un paso fallido en esta rama
             const errorOutput = failedStepOutput(failed.at(-1)!.error);
             if (loopPolicy === "continue" && stepAction !== "Approval") {
               stepOutputs[stepId] = errorOutput;
@@ -1132,7 +1124,6 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
           });
           itemFailed = true;
           if (loopPolicy === "continue" && stepAction !== "Approval") {
-            // biome-ignore lint/style/noNonNullAssertion: el loop garantiza al menos un paso fallido en esta rama
             const errorOutput = failedStepOutput(failed.at(-1)!.error);
             stepOutputs[stepId] = errorOutput;
             itemOutputs[stepId] = { label: stepAction, data: errorOutput };
@@ -1213,7 +1204,6 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
   }
 
   // Helper to execute a single node
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Node execution requires type checking and error handling
   async function executeNode(nodeId: string, visited: Set<string> = new Set()) {
     if (visited.has(nodeId)) return; // Prevent cycles and double runs
     await runNode(nodeId, visited);

@@ -1011,7 +1011,9 @@ export const PanelInner = () => {
                       htmlFor="node-retry-enabled"
                     >
                       <input
-                        checked={selectedNode.data.config?.retryEnabled === true}
+                        checked={
+                          selectedNode.data.config?.retryEnabled === true
+                        }
                         disabled={isGenerating || !canEdit}
                         id="node-retry-enabled"
                         onChange={(event) =>
@@ -1027,14 +1029,16 @@ export const PanelInner = () => {
                     <p className="text-muted-foreground text-xs">
                       Sólo se reintentan fallas pasajeras: sin conexión, tiempo
                       agotado, límite del servicio o error del proveedor. Nunca
-                      un dato inválido, una credencial vencida ni una
-                      aprobación rechazada. Apagado, el paso se comporta como
-                      siempre.
+                      un dato inválido, una credencial vencida ni una aprobación
+                      rechazada. Apagado, el paso se comporta como siempre.
                     </p>
                     {selectedNode.data.config?.retryEnabled === true && (
                       <div className="grid grid-cols-2 gap-2">
                         <div className="space-y-1">
-                          <Label className="text-xs" htmlFor="node-retry-attempts">
+                          <Label
+                            className="text-xs"
+                            htmlFor="node-retry-attempts"
+                          >
                             Intentos
                           </Label>
                           <select

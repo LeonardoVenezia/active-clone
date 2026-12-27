@@ -104,7 +104,9 @@ function StatusDot({ status }: { status: string }) {
         : status === "running"
           ? "bg-amber-500"
           : "bg-muted-foreground/40";
-  return <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${color}`} />;
+  return (
+    <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${color}`} />
+  );
 }
 
 function CopyTechnical({ failure }: { failure: StepFailure }) {
@@ -134,8 +136,18 @@ function CopyTechnical({ failure }: { failure: StepFailure }) {
     }
   };
   return (
-    <Button className="h-8 gap-1.5 px-2.5" onClick={copy} size="sm" type="button" variant="outline">
-      {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+    <Button
+      className="h-8 gap-1.5 px-2.5"
+      onClick={copy}
+      size="sm"
+      type="button"
+      variant="outline"
+    >
+      {copied ? (
+        <Check className="h-3.5 w-3.5" />
+      ) : (
+        <Copy className="h-3.5 w-3.5" />
+      )}
       {copied ? "Copiado" : "Copiar error técnico"}
     </Button>
   );
@@ -184,11 +196,15 @@ function StepRow({ step }: { step: HistoryStep }) {
           {failure ? (
             <>
               <p className="text-sm">{failure.business.detail}</p>
-              <p className="text-muted-foreground text-sm">{failure.business.hint}</p>
+              <p className="text-muted-foreground text-sm">
+                {failure.business.hint}
+              </p>
               <dl className="grid gap-2 text-xs sm:grid-cols-2">
                 <div className="rounded-md border bg-muted/30 p-2">
                   <dt className="text-muted-foreground">Acción</dt>
-                  <dd className="break-words font-mono">{failure.actionType || "—"}</dd>
+                  <dd className="break-words font-mono">
+                    {failure.actionType || "—"}
+                  </dd>
                 </div>
                 <div className="rounded-md border bg-muted/30 p-2">
                   <dt className="text-muted-foreground">Dato que falló</dt>
@@ -201,9 +217,13 @@ function StepRow({ step }: { step: HistoryStep }) {
                 <div className="rounded-md border bg-muted/30 p-2 sm:col-span-2">
                   <dt className="text-muted-foreground">
                     Respuesta del servicio
-                    {failure.provider?.status ? ` (HTTP ${failure.provider.status})` : ""}
+                    {failure.provider?.status
+                      ? ` (HTTP ${failure.provider.status})`
+                      : ""}
                   </dt>
-                  <dd className="break-words font-mono">{failure.provider?.message ?? "—"}</dd>
+                  <dd className="break-words font-mono">
+                    {failure.provider?.message ?? "—"}
+                  </dd>
                 </div>
               </dl>
               <div className="flex flex-wrap items-center gap-2">
@@ -246,7 +266,9 @@ function RunCard({
   const loadSteps = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/history/${run.id}`, { cache: "no-store" });
+      const response = await fetch(`/api/history/${run.id}`, {
+        cache: "no-store",
+      });
       const data = await response.json();
       setSteps(response.ok ? (data.steps as HistoryStep[]) : []);
       if (!response.ok) {
@@ -281,17 +303,22 @@ function RunCard({
     setRetrying(true);
     setMessage(null);
     try {
-      const response = await fetch(`/api/workflows/executions/${run.id}/retry`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fromNodeId }),
-      });
+      const response = await fetch(
+        `/api/workflows/executions/${run.id}/retry`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fromNodeId }),
+        }
+      );
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         setMessage(data.error ?? "No se pudo reintentar.");
         return;
       }
-      setMessage("Reintento lanzado desde ese paso. Los pasos anteriores no se volvieron a correr.");
+      setMessage(
+        "Reintento lanzado desde ese paso. Los pasos anteriores no se volvieron a correr."
+      );
       onRetried();
     } catch {
       setMessage("No se pudo reintentar.");
@@ -306,7 +333,11 @@ function RunCard({
     <article className="rounded-xl border p-4">
       <div className="flex items-start gap-3">
         <StatusDot status={run.status} />
-        <button className="min-w-0 flex-1 text-left" onClick={toggle} type="button">
+        <button
+          className="min-w-0 flex-1 text-left"
+          onClick={toggle}
+          type="button"
+        >
           <p className="truncate font-semibold">{run.workflowName}</p>
           <p className="text-muted-foreground text-xs">
             {STATUS_LABEL[run.status] ?? run.status} · {fmtDate(run.startedAt)}
@@ -317,14 +348,26 @@ function RunCard({
             <p className="mt-1 flex items-start gap-1.5 text-sm">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-500" />
               <span>
-                <span className="font-medium">{run.failure.business.title}.</span>{" "}
+                <span className="font-medium">
+                  {run.failure.business.title}.
+                </span>{" "}
                 Paso: {run.failure.nodeName}.
               </span>
             </p>
           )}
         </button>
-        <Button className="h-8 px-2" onClick={toggle} size="sm" type="button" variant="ghost">
-          {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+        <Button
+          className="h-8 px-2"
+          onClick={toggle}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          {open ? (
+            <ChevronDown className="h-4 w-4" />
+          ) : (
+            <ChevronRight className="h-4 w-4" />
+          )}
         </Button>
       </div>
 
@@ -351,7 +394,9 @@ function RunCard({
           {run.status === "error" && run.failure && (
             <div className="rounded-lg border bg-muted/30 p-3 text-sm">
               <p>{run.failure.business.detail}</p>
-              <p className="mt-1 text-muted-foreground">{run.failure.business.hint}</p>
+              <p className="mt-1 text-muted-foreground">
+                {run.failure.business.hint}
+              </p>
               <p className="mt-2 text-muted-foreground text-xs">
                 {run.failure.streak && run.failure.streak > 1
                   ? `${run.failure.streak} corridas seguidas con error. `
@@ -396,7 +441,9 @@ export default function History() {
   const { data: session, isPending } = useSession();
   const signedIn = !!session?.user && !session.user.isAnonymous;
   const [runs, setRuns] = useState<HistoryRun[] | null>(null);
-  const [workflows, setWorkflows] = useState<{ id: string; name: string }[]>([]);
+  const [workflows, setWorkflows] = useState<{ id: string; name: string }[]>(
+    []
+  );
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -404,7 +451,9 @@ export default function History() {
     setError(null);
     try {
       const query = filter ? `?workflowId=${encodeURIComponent(filter)}` : "";
-      const response = await fetch(`/api/history${query}`, { cache: "no-store" });
+      const response = await fetch(`/api/history${query}`, {
+        cache: "no-store",
+      });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         setError(data.error ?? "No pudimos cargar el historial.");
@@ -445,7 +494,8 @@ export default function History() {
             <div>
               <h1 className="text-2xl font-bold">Historial</h1>
               <p className="text-muted-foreground text-sm">
-                Qué corrió, qué salió bien y, cuando algo falla, qué paso falló y por qué.
+                Qué corrió, qué salió bien y, cuando algo falla, qué paso falló
+                y por qué.
               </p>
             </div>
             {workflows.length > 0 && (
@@ -482,9 +532,7 @@ export default function History() {
               {error && <p className="text-destructive text-sm">{error}</p>}
               {runs === null && <p>Cargando…</p>}
               {runs?.length === 0 && (
-                <p className="text-muted-foreground">
-                  Todavía no corrió nada.
-                </p>
+                <p className="text-muted-foreground">Todavía no corrió nada.</p>
               )}
               <section className="space-y-3">
                 {runs?.map((run) => (
@@ -511,7 +559,13 @@ export default function History() {
 /** Historial viejo del flujo de mails: se mantiene tal cual funcionaba. */
 function MailFlowRuns() {
   const [rows, setRows] = useState<
-    { message_id: string; row_number: number; status: string; error: string | null; updated_at: string }[]
+    {
+      message_id: string;
+      row_number: number;
+      status: string;
+      error: string | null;
+      updated_at: string;
+    }[]
   >([]);
   useEffect(() => {
     fetch("/api/mail-flow", { cache: "no-store" })
@@ -526,8 +580,12 @@ function MailFlowRuns() {
     <ul className="mt-2 space-y-2 text-sm">
       {rows.map((row) => (
         <li className="rounded-lg border p-3" key={row.message_id}>
-          Outlook → Google Sheets · {STATUS_LABEL[row.status] ?? row.status} · fila {row.row_number}
-          <span className="text-muted-foreground"> · {fmtDate(row.updated_at)}</span>
+          Outlook → Google Sheets · {STATUS_LABEL[row.status] ?? row.status} ·
+          fila {row.row_number}
+          <span className="text-muted-foreground">
+            {" "}
+            · {fmtDate(row.updated_at)}
+          </span>
           {row.error && <p className="text-destructive">{row.error}</p>}
         </li>
       ))}

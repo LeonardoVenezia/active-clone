@@ -159,93 +159,15 @@ export async function recordRunOutcomeStep(
       ? await failureSummaryFor(executionId, error)
       : undefined;
 
-  let notified = false;
-  let noticeSkipped: string | undefined;
-
-  if (status === "error" && failure) {
-    // Racha: cuántas corridas seguidas fallaron (incluida ésta).
-    const recent = await db
-      .select({ status: workflowExecutions.status })
-      .from(workflowExecutions)
-      .where(eq(workflowExecutions.workflowId, execution.workflowId))
-      .orderBy(desc(workflowExecutions.startedAt))
-      .limit(20);
-    failure.streak = Math.max(1, consecutiveFailures(recent));
-
-    // Un aviso por racha: si hubo un éxito después del último aviso, la racha
-    // es nueva y corresponde avisar.
-    const [lastNotice] = await db
-      .select({ notifiedAt: workflowExecutions.notifiedAt })
-      .from(workflowExecutions)
-      .where(
-        and(
-          eq(workflowExecutions.workflowId, execution.workflowId),
-          isNotNull(workflowExecutions.notifiedAt)
-        )
-      )
-      .orderBy(desc(workflowExecutions.notifiedAt))
-      .limit(1);
-    const [lastSuccess] = await db
-      .select({ startedAt: workflowExecutions.startedAt })
-      .from(workflowExecutions)
-      .where(
-        and(
-          eq(workflowExecutions.workflowId, execution.workflowId),
-          eq(workflowExecutions.status, "success")
-        )
-      )
-      .orderBy(desc(workflowExecutions.startedAt))
-      .limit(1);
-
-    const lastNoticeAt = lastNotice?.notifiedAt ?? null;
-    const streakIsNew =
-      !lastNoticeAt ||
-      (lastSuccess?.startedAt ? lastSuccess.startedAt > lastNoticeAt : false);
-
-    const now = new Date();
-    const decision = shouldSendFailureNotice({
-      lastNotifiedAt: streakIsNew ? null : lastNoticeAt,
-      now,
-      windowMinutes: FAILURE_NOTICE_WINDOW_MINUTES,
-    });
-
-    if (decision.send) {
-      const recipients = await noticeRecipients(execution.workflowId);
-      if (recipients.length === 0) {
-        noticeSkipped = "El flujo no tiene un dueño con mail.";
-      } else {
-        const [workflow] = await db
-          .select({ name: workflows.name })
-          .from(workflows)
-          .where(eq(workflows.id, execution.workflowId))
-          .limit(1);
-        const content = failureNoticeContent({
-          workflowName: workflow?.name ?? "Flujo",
-          stepName: failure.nodeName,
-          business: failure.business,
-          when: now,
-          streak: failure.streak,
-          runUrl: runUrl(executionId),
-        });
-        try {
-          await sendRunFailureEmail({
-            to: recipients,
-            subject: content.subject,
-            text: content.text,
-          });
-          notified = true;
-        } catch (sendError) {
-          noticeSkipped =
-            sendError instanceof Error
-              ? `No se pudo mandar el aviso: ${sendError.message}`
-              : "No se pudo mandar el aviso.";
-          console.error("[run-outcome] Failure notice not sent:", sendError);
-        }
-      }
-    } else {
-      noticeSkipped = "Ya se avisó por esta racha hace poco.";
-    }
-  }
+  const aviso =
+    status === "error" && failure
+      ? await avisarFallaDeCorrida({
+          executionId,
+          workflowId: execution.workflowId,
+          failure,
+        })
+      : { notified: false, noticeSkipped: undefined };
+  const { notified, noticeSkipped } = aviso;
 
   await db
     .update(workflowExecutions)
@@ -269,6 +191,106 @@ export async function recordRunOutcomeStep(
     .where(eq(workflowExecutions.id, executionId));
 
   return { notified, ...(noticeSkipped ? { noticeSkipped } : {}) };
+}
+
+/** Avisa al dueño cuando una corrida falla, una vez por racha. */
+async function avisarFallaDeCorrida(params: {
+  executionId: string;
+  workflowId: string;
+  failure: RunFailureSummary;
+}): Promise<{ notified: boolean; noticeSkipped?: string }> {
+  const { executionId, workflowId, failure } = params;
+
+  // Racha: cuántas corridas seguidas fallaron (incluida ésta).
+  const recent = await db
+    .select({ status: workflowExecutions.status })
+    .from(workflowExecutions)
+    .where(eq(workflowExecutions.workflowId, workflowId))
+    .orderBy(desc(workflowExecutions.startedAt))
+    .limit(20);
+  failure.streak = Math.max(1, consecutiveFailures(recent));
+
+  // Un aviso por racha: si hubo un éxito después del último aviso, la racha
+  // es nueva y corresponde avisar.
+  const [lastNotice] = await db
+    .select({ notifiedAt: workflowExecutions.notifiedAt })
+    .from(workflowExecutions)
+    .where(
+      and(
+        eq(workflowExecutions.workflowId, workflowId),
+        isNotNull(workflowExecutions.notifiedAt)
+      )
+    )
+    .orderBy(desc(workflowExecutions.notifiedAt))
+    .limit(1);
+  const [lastSuccess] = await db
+    .select({ startedAt: workflowExecutions.startedAt })
+    .from(workflowExecutions)
+    .where(
+      and(
+        eq(workflowExecutions.workflowId, workflowId),
+        eq(workflowExecutions.status, "success")
+      )
+    )
+    .orderBy(desc(workflowExecutions.startedAt))
+    .limit(1);
+
+  const lastNoticeAt = lastNotice?.notifiedAt ?? null;
+  const streakIsNew =
+    !lastNoticeAt ||
+    (lastSuccess?.startedAt ? lastSuccess.startedAt > lastNoticeAt : false);
+
+  const now = new Date();
+  const decision = shouldSendFailureNotice({
+    lastNotifiedAt: streakIsNew ? null : lastNoticeAt,
+    now,
+    windowMinutes: FAILURE_NOTICE_WINDOW_MINUTES,
+  });
+  if (!decision.send) {
+    return {
+      notified: false,
+      noticeSkipped: "Ya se avisó por esta racha hace poco.",
+    };
+  }
+
+  const recipients = await noticeRecipients(workflowId);
+  if (recipients.length === 0) {
+    return {
+      notified: false,
+      noticeSkipped: "El flujo no tiene un dueño con mail.",
+    };
+  }
+
+  const [workflow] = await db
+    .select({ name: workflows.name })
+    .from(workflows)
+    .where(eq(workflows.id, workflowId))
+    .limit(1);
+  const content = failureNoticeContent({
+    workflowName: workflow?.name ?? "Flujo",
+    stepName: failure.nodeName,
+    business: failure.business,
+    when: now,
+    streak: failure.streak,
+    runUrl: runUrl(executionId),
+  });
+  try {
+    await sendRunFailureEmail({
+      to: recipients,
+      subject: content.subject,
+      text: content.text,
+    });
+    return { notified: true };
+  } catch (sendError) {
+    console.error("[run-outcome] Failure notice not sent:", sendError);
+    return {
+      notified: false,
+      noticeSkipped:
+        sendError instanceof Error
+          ? `No se pudo mandar el aviso: ${sendError.message}`
+          : "No se pudo mandar el aviso.",
+    };
+  }
 }
 
 /** Link a la corrida dentro de la app (relativo: el mail no inventa dominios). */

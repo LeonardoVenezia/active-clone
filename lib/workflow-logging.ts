@@ -3,12 +3,12 @@
  * These replace the HTTP endpoint for better security
  */
 import "server-only";
-import type { RunFailureSummary, StepFailureDetail } from "./reliability/types";
-import type { TemplateDiagnostic } from "./template-diagnostics";
 
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { workflowExecutionLogs, workflowExecutions } from "@/lib/db/schema";
+import type { RunFailureSummary, StepFailureDetail } from "./reliability/types";
+import type { TemplateDiagnostic } from "./template-diagnostics";
 
 export type LogStepStartParams = {
   executionId: string;

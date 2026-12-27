@@ -171,7 +171,7 @@ export function failingParameter(
   // Claves propias del paso que el mensaje menciona (las más largas primero,
   // para no confundir "email" con "customerEmail").
   const keys = Object.keys(config)
-    .filter((key) => !INTERNAL_KEYS.has(key) && key.length > 2)
+    .filter((clave) => !INTERNAL_KEYS.has(clave) && clave.length > 2)
     .sort((a, b) => b.length - a.length);
   for (const clave of keys) {
     const readable = clave.replace(RE_CAMEL_A_ESPACIOS, "$1 $2");
@@ -223,88 +223,162 @@ export function businessFailure(params: {
       } no fue aceptado.`
     : "";
 
-  const build = (
-    title: string,
-    detail: string,
-    hint: string
-  ): StepFailureBusiness => ({
+  const ctx: ContextoDeFalla = { text, status, service, step, param };
+  return (
+    fallaPorDatoFaltante(ctx) ??
+    fallaPorCredenciales(ctx) ??
+    fallaPorLimiteDePedidos(ctx) ??
+    fallaPorNoEncontrado(ctx) ??
+    fallaPorDatoInvalido(ctx) ??
+    fallaPorTimeout(ctx) ??
+    fallaPorErrorDelServicio(ctx) ??
+    fallaPorRed(ctx) ??
+    fallaDesconocida(ctx)
+  );
+}
+
+type ContextoDeFalla = {
+  text: string;
+  status: number | undefined;
+  service: string | undefined;
+  step: string;
+  param: string;
+};
+
+/** Arma la falla en lenguaje de negocio, con el detalle en una sola línea. */
+function build(
+  title: string,
+  detail: string,
+  hint: string
+): StepFailureBusiness {
+  return {
     title,
     detail: detail.replace(RE_ESPACIOS, " ").trim(),
     hint,
-  });
+  };
+}
 
-  if (RE_DATO_FALTANTE.test(text)) {
+function fallaPorDatoFaltante(
+  ctx: ContextoDeFalla
+): StepFailureBusiness | undefined {
+  if (RE_DATO_FALTANTE.test(ctx.text)) {
     return build(
-      `A "${step}" le faltó un dato de un paso anterior`,
+      `A "${ctx.step}" le faltó un dato de un paso anterior`,
       "El paso que debía entregar ese dato no se ejecutó o no lo devolvió.",
       "Revisá el orden del flujo y que el paso anterior haya terminado bien; después reintentá."
     );
   }
-  if (RE_LISTA_FALTANTE.test(text)) {
+  if (RE_LISTA_FALTANTE.test(ctx.text)) {
     return build(
-      `La lista que recorre "${step}" no llegó`,
+      `La lista que recorre "${ctx.step}" no llegó`,
       "El paso anterior no devolvió una lista en el campo que usa este Loop.",
       "Revisá que el paso anterior devuelva una lista y que el campo elegido sea el correcto."
     );
   }
+  return;
+}
 
-  if (status === 401 || status === 403 || RE_CREDENCIALES.test(text)) {
-    return build(
-      `La conexión con ${service ?? "el servicio"} no autoriza el pedido`,
-      `En "${step}", ${service ?? "el servicio"} rechazó las credenciales o los permisos de la conexión.`,
-      "Revisá la conexión en Conexiones y volvé a conectarla. Después reintentá este paso."
-    );
-  }
-  if (status === 429 || RE_RATE_LIMIT.test(text)) {
-    return build(
-      `${service ?? "El servicio"} pidió esperar antes de seguir`,
-      `En "${step}", ${service ?? "el servicio"} recibió demasiados pedidos seguidos y cortó la respuesta.`,
-      "Esperá unos minutos y reintentá el paso. Si se repite seguido, conviene espaciar el disparador del flujo."
-    );
-  }
-  if (status === 404 || RE_NO_ENCONTRADO.test(text)) {
-    return build(
-      `${service ?? "El servicio"} no encontró lo que se le pidió`,
-      `En "${step}", ${service ?? "el servicio"} no encontró el recurso indicado. ${param}`,
-      "Revisá el identificador que usa este paso: puede que ya no exista o que venga de un paso anterior con otro formato."
-    );
-  }
-  if (status === 400 || status === 422 || RE_DATO_INVALIDO.test(text)) {
-    return build(
-      `Un dato de "${step}" no es válido`,
-      `${param || "El servicio rechazó los datos del paso."} ${service ? `${service} respondió que no puede procesarlos.` : ""}`,
-      "Corregí ese dato en el paso y volvé a intentar. Reintentar sin corregirlo va a fallar otra vez."
-    );
-  }
-  if (status === 408 || status === 504 || RE_TIMEOUT.test(text)) {
-    return build(
-      `${service ?? "El servicio"} tardó demasiado en responder`,
-      `En "${step}" se agotó el tiempo de espera. No sabemos si el servicio llegó a hacer algo.`,
-      "Reintentá el paso en unos minutos y revisá en el servicio si la operación quedó hecha."
-    );
-  }
+function fallaPorCredenciales(
+  ctx: ContextoDeFalla
+): StepFailureBusiness | undefined {
   if (
-    status === 500 ||
-    status === 502 ||
-    status === 503 ||
-    RE_ERROR_DEL_SERVICIO.test(text)
+    ctx.status !== 401 &&
+    ctx.status !== 403 &&
+    !RE_CREDENCIALES.test(ctx.text)
   ) {
-    return build(
-      `${service ?? "El servicio"} tuvo un problema propio`,
-      `En "${step}", ${service ?? "el servicio"} respondió con un error de su lado (${status ?? "sin código"}).`,
-      "Suele ser pasajero: reintentá el paso en unos minutos. Si sigue, avisale al proveedor."
-    );
-  }
-  if (RE_RED.test(text)) {
-    return build(
-      `No se pudo llegar ${service ? `a ${service}` : "al servicio"}`,
-      `En "${step}" la conexión se cortó o no resolvió.`,
-      "Revisá que el servicio esté en línea y reintentá el paso."
-    );
+    return;
   }
   return build(
-    `"${step}" no se pudo completar`,
-    `${service ? `${service} no completó la operación.` : "El paso falló."} ${param}`,
+    `La conexión con ${ctx.service ?? "el servicio"} no autoriza el pedido`,
+    `En "${ctx.step}", ${ctx.service ?? "el servicio"} rechazó las credenciales o los permisos de la conexión.`,
+    "Revisá la conexión en Conexiones y volvé a conectarla. Después reintentá este paso."
+  );
+}
+
+function fallaPorLimiteDePedidos(
+  ctx: ContextoDeFalla
+): StepFailureBusiness | undefined {
+  if (ctx.status !== 429 && !RE_RATE_LIMIT.test(ctx.text)) {
+    return;
+  }
+  return build(
+    `${ctx.service ?? "El servicio"} pidió esperar antes de seguir`,
+    `En "${ctx.step}", ${ctx.service ?? "el servicio"} recibió demasiados pedidos seguidos y cortó la respuesta.`,
+    "Esperá unos minutos y reintentá el paso. Si se repite seguido, conviene espaciar el disparador del flujo."
+  );
+}
+
+function fallaPorNoEncontrado(
+  ctx: ContextoDeFalla
+): StepFailureBusiness | undefined {
+  if (ctx.status !== 404 && !RE_NO_ENCONTRADO.test(ctx.text)) {
+    return;
+  }
+  return build(
+    `${ctx.service ?? "El servicio"} no encontró lo que se le pidió`,
+    `En "${ctx.step}", ${ctx.service ?? "el servicio"} no encontró el recurso indicado. ${ctx.param}`,
+    "Revisá el identificador que usa este paso: puede que ya no exista o que venga de un paso anterior con otro formato."
+  );
+}
+
+function fallaPorDatoInvalido(
+  ctx: ContextoDeFalla
+): StepFailureBusiness | undefined {
+  const esStatusDeDato = ctx.status === 400 || ctx.status === 422;
+  if (!(esStatusDeDato || RE_DATO_INVALIDO.test(ctx.text))) {
+    return;
+  }
+  return build(
+    `Un dato de "${ctx.step}" no es válido`,
+    `${ctx.param || "El servicio rechazó los datos del paso."} ${ctx.service ? `${ctx.service} respondió que no puede procesarlos.` : ""}`,
+    "Corregí ese dato en el paso y volvé a intentar. Reintentar sin corregirlo va a fallar otra vez."
+  );
+}
+
+function fallaPorTimeout(
+  ctx: ContextoDeFalla
+): StepFailureBusiness | undefined {
+  const esStatusDeTimeout = ctx.status === 408 || ctx.status === 504;
+  if (!(esStatusDeTimeout || RE_TIMEOUT.test(ctx.text))) {
+    return;
+  }
+  return build(
+    `${ctx.service ?? "El servicio"} tardó demasiado en responder`,
+    `En "${ctx.step}" se agotó el tiempo de espera. No sabemos si el servicio llegó a hacer algo.`,
+    "Reintentá el paso en unos minutos y revisá en el servicio si la operación quedó hecha."
+  );
+}
+
+function fallaPorErrorDelServicio(
+  ctx: ContextoDeFalla
+): StepFailureBusiness | undefined {
+  const esStatusDelServicio =
+    ctx.status === 500 || ctx.status === 502 || ctx.status === 503;
+  if (!(esStatusDelServicio || RE_ERROR_DEL_SERVICIO.test(ctx.text))) {
+    return;
+  }
+  return build(
+    `${ctx.service ?? "El servicio"} tuvo un problema propio`,
+    `En "${ctx.step}", ${ctx.service ?? "el servicio"} respondió con un error de su lado (${ctx.status ?? "sin código"}).`,
+    "Suele ser pasajero: reintentá el paso en unos minutos. Si sigue, avisale al proveedor."
+  );
+}
+
+function fallaPorRed(ctx: ContextoDeFalla): StepFailureBusiness | undefined {
+  if (!RE_RED.test(ctx.text)) {
+    return;
+  }
+  return build(
+    `No se pudo llegar ${ctx.service ? `a ${ctx.service}` : "al servicio"}`,
+    `En "${ctx.step}" la conexión se cortó o no resolvió.`,
+    "Revisá que el servicio esté en línea y reintentá el paso."
+  );
+}
+
+function fallaDesconocida(ctx: ContextoDeFalla): StepFailureBusiness {
+  return build(
+    `"${ctx.step}" no se pudo completar`,
+    `${ctx.service ? `${ctx.service} no completó la operación.` : "El paso falló."} ${ctx.param}`,
     "Mirá el error técnico para ver la respuesta del servicio y reintentá el paso."
   );
 }

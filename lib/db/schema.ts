@@ -11,7 +11,10 @@ import {
   unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { RunFailureSummary, StepFailureDetail } from "../reliability/types";
+import type {
+  RunFailureSummary,
+  StepFailureDetail,
+} from "../reliability/types";
 import type { TemplateDiagnostic } from "../template-diagnostics";
 import type { IntegrationType } from "../types/integration";
 import { generateId } from "../utils/id";

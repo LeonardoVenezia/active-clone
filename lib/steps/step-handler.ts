@@ -5,7 +5,10 @@
  */
 import "server-only";
 import { buildStepFailure } from "../reliability/failure-detail";
-import { decideRetry, retrySettingsFromConfig } from "../reliability/retry-policy";
+import {
+  decideRetry,
+  retrySettingsFromConfig,
+} from "../reliability/retry-policy";
 import type { StepFailureDetail } from "../reliability/types";
 import type { TemplateDiagnostic } from "../template-diagnostics";
 
@@ -238,7 +241,10 @@ export async function withStepLogging<TInput extends StepInput, TOutput>(
         typeof result === "object" &&
         "success" in result &&
         typeof (result as { success: unknown }).success === "boolean";
-      if (isStandardized && (result as { success: boolean }).success === false) {
+      if (
+        isStandardized &&
+        (result as { success: boolean }).success === false
+      ) {
         const errorResult = result as {
           success: false;
           error?: string | { message: string };
@@ -253,8 +259,7 @@ export async function withStepLogging<TInput extends StepInput, TOutput>(
     } catch (error) {
       return {
         ok: false,
-        errorMessage:
-          error instanceof Error ? error.message : "Unknown error",
+        errorMessage: error instanceof Error ? error.message : "Unknown error",
         error,
       };
     }
@@ -326,7 +331,8 @@ export async function withStepLogging<TInput extends StepInput, TOutput>(
       });
       if (logInfo.logId) {
         await logStepAttemptDb({ logId: logInfo.logId, attempts }).catch(
-          (error) => console.error("[stepHandler] Failed to log attempt:", error)
+          (error) =>
+            console.error("[stepHandler] Failed to log attempt:", error)
         );
       }
       await sleep(decision.delayMs);

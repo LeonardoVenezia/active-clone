@@ -14,7 +14,10 @@ import {
   workflowShares,
   workflows,
 } from "@/lib/db/schema";
-import { buildResumePlan } from "@/lib/reliability/resume-plan";
+import {
+  buildResumePlan,
+  type ResumePlan,
+} from "@/lib/reliability/resume-plan";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
 import { needsDatosContext, startWorkflowRun } from "@/lib/workflows/start-run";
 
@@ -27,6 +30,172 @@ import { needsDatosContext, startWorkflowRun } from "@/lib/workflows/start-run";
  * autorizaciones que el botón Ejecutar: dueño del flujo o alguien con acceso
  * compartido.
  */
+/**
+ * El paso desde el que se reanuda tiene que existir y no puede ser un Unir:
+ * Unir arma su salida con lo que entregó cada rama, y en un reintento esas
+ * ramas no corren, así que siempre fallaría.
+ */
+function validarPasoDeReanudacion(
+  nodes: WorkflowNode[],
+  fromNodeId: string
+): { error: NextResponse } | { ok: true } {
+  const targetNode = nodes.find((node) => node.id === fromNodeId);
+  if (targetNode?.data?.config?.actionType === "Unir") {
+    return {
+      error: NextResponse.json(
+        {
+          error:
+            "El paso que falló es un Unir: junta lo que entregan sus ramas y esas ramas no corren en un reintento. Ejecutá el flujo completo.",
+        },
+        { status: 409 }
+      ),
+    };
+  }
+  if (!targetNode) {
+    return {
+      error: NextResponse.json(
+        {
+          error:
+            "Ese paso ya no existe en el flujo: el flujo cambió desde esta corrida. Ejecutalo completo.",
+        },
+        { status: 409 }
+      ),
+    };
+  }
+  return { ok: true };
+}
+
+/** Datos tiene que estar disponible para este flujo, igual que en Ejecutar. */
+async function compuertaDeDatos(
+  request: Request,
+  workflow: { id: string; nodes: unknown }
+): Promise<
+  | { error: NextResponse }
+  | { organizationId: string | undefined; canDefineFields: boolean }
+> {
+  if (!needsDatosContext(workflow.nodes)) {
+    return { organizationId: undefined, canDefineFields: false };
+  }
+  const dataCtx = datosEnabled()
+    ? await orgForWorkflowRead(request, workflow.id)
+    : null;
+  if (!dataCtx) {
+    return {
+      error: NextResponse.json(
+        {
+          error:
+            "Datos no está disponible para este workflow todavía. No se inició ningún servicio.",
+        },
+        { status: 409 }
+      ),
+    };
+  }
+  return {
+    organizationId: dataCtx.organizationId,
+    canDefineFields: canDefineDatosFields(dataCtx.memberRole),
+  };
+}
+
+/** Dueño del flujo o alguien con acceso compartido: el mismo criterio que Ejecutar. */
+async function puedeVerCorrida(params: {
+  workflowId: string;
+  ownerId: string;
+  userId: string;
+}): Promise<boolean> {
+  if (params.ownerId === params.userId) {
+    return true;
+  }
+  const [share] = await db
+    .select({ id: workflowShares.id })
+    .from(workflowShares)
+    .where(
+      and(
+        eq(workflowShares.workflowId, params.workflowId),
+        eq(workflowShares.sharedWithUserId, params.userId)
+      )
+    )
+    .limit(1);
+  return Boolean(share);
+}
+
+/**
+ * Las variables de empresa tienen que estar habilitadas para ejecutar, igual
+ * que en el botón Ejecutar. Sin eso no se inicia nada.
+ */
+async function compuertaDeVariablesDeEmpresa(workflow: {
+  id: string;
+  userId: string;
+  nodes: unknown;
+}): Promise<
+  | { error: NextResponse }
+  | { scope: { userId: string; organizationId: string } | undefined }
+> {
+  if (companyVariableKeys(workflow.nodes).length === 0) {
+    return { scope: undefined };
+  }
+  const [runScope] = await db
+    .select({ organizationId: managementWorkflowScopes.organizationId })
+    .from(managementWorkflowScopes)
+    .where(eq(managementWorkflowScopes.workflowId, workflow.id));
+  const habilitadas =
+    runScope &&
+    canRunWithCompanyVariables({
+      userId: workflow.userId,
+      organizationId: runScope.organizationId,
+      workflowId: workflow.id,
+    });
+  if (!habilitadas) {
+    return {
+      error: NextResponse.json(
+        {
+          error:
+            "Las variables de empresa todavía no están habilitadas para ejecutar. No se inició ningún servicio.",
+        },
+        { status: 409 }
+      ),
+    };
+  }
+  return {
+    scope: { userId: workflow.userId, organizationId: runScope.organizationId },
+  };
+}
+
+/** El paso que pidió el cliente, si vino con nombre válido. */
+function nodoPedido(body: unknown): string | undefined {
+  const fromNodeId = (body as { fromNodeId?: unknown }).fromNodeId;
+  return typeof fromNodeId === "string" && fromNodeId ? fromNodeId : undefined;
+}
+
+/** Arma el plan de reanudación desde los registros de la corrida. */
+async function planDeReanudacion(
+  executionId: string,
+  fromNodeId: string | undefined
+): Promise<
+  { error: NextResponse } | { plan: Extract<ResumePlan, { ok: true }> }
+> {
+  const logs = await db
+    .select({
+      nodeId: workflowExecutionLogs.nodeId,
+      nodeName: workflowExecutionLogs.nodeName,
+      status: workflowExecutionLogs.status,
+      output: workflowExecutionLogs.output,
+      startedAt: workflowExecutionLogs.startedAt,
+    })
+    .from(workflowExecutionLogs)
+    .where(eq(workflowExecutionLogs.executionId, executionId));
+
+  const plan = buildResumePlan({
+    logs,
+    ...(fromNodeId ? { fromNodeId } : {}),
+  });
+  if (!plan.ok) {
+    return {
+      error: NextResponse.json({ error: plan.reason }, { status: 400 }),
+    };
+  }
+  return { plan };
+}
+
 export async function POST(
   request: Request,
   context: { params: Promise<{ executionId: string }> }
@@ -39,10 +208,7 @@ export async function POST(
     }
 
     const body = await request.json().catch(() => ({}));
-    const fromNodeId =
-      typeof body.fromNodeId === "string" && body.fromNodeId
-        ? body.fromNodeId
-        : undefined;
+    const fromNodeId = nodoPedido(body);
 
     const [row] = await db
       .select({
@@ -62,123 +228,43 @@ export async function POST(
     }
 
     const { execution, workflow } = row;
-    if (workflow.userId !== session.user.id) {
-      const [share] = await db
-        .select({ id: workflowShares.id })
-        .from(workflowShares)
-        .where(
-          and(
-            eq(workflowShares.workflowId, workflow.id),
-            eq(workflowShares.sharedWithUserId, session.user.id)
-          )
-        )
-        .limit(1);
-      if (!share) {
-        return NextResponse.json(
-          { error: "Sin acceso a esta corrida." },
-          { status: 403 }
-        );
-      }
-    }
-
-    const logs = await db
-      .select({
-        nodeId: workflowExecutionLogs.nodeId,
-        nodeName: workflowExecutionLogs.nodeName,
-        status: workflowExecutionLogs.status,
-        output: workflowExecutionLogs.output,
-        startedAt: workflowExecutionLogs.startedAt,
-      })
-      .from(workflowExecutionLogs)
-      .where(eq(workflowExecutionLogs.executionId, executionId));
-
-    const plan = buildResumePlan({
-      logs: logs.map((log) => ({
-        nodeId: log.nodeId,
-        nodeName: log.nodeName,
-        status: log.status,
-        output: log.output,
-        startedAt: log.startedAt,
-      })),
-      ...(fromNodeId ? { fromNodeId } : {}),
+    const conAcceso = await puedeVerCorrida({
+      workflowId: workflow.id,
+      ownerId: workflow.userId,
+      userId: session.user.id,
     });
-
-    if (!plan.ok) {
-      return NextResponse.json({ error: plan.reason }, { status: 400 });
+    if (!conAcceso) {
+      return NextResponse.json(
+        { error: "Sin acceso a esta corrida." },
+        { status: 403 }
+      );
     }
+
+    const plan = await planDeReanudacion(executionId, fromNodeId);
+    if ("error" in plan) {
+      return plan.error;
+    }
+    const resume = plan.plan;
 
     const nodes = (workflow.nodes ?? []) as WorkflowNode[];
-    // Unir arma su salida con lo que entregó cada rama: si se reanuda ahí, no
-    // hay ramas que hayan llegado en esta corrida y siempre fallaría.
-    const targetNode = nodes.find((node) => node.id === plan.fromNodeId);
-    if (targetNode?.data?.config?.actionType === "Unir") {
-      return NextResponse.json(
-        {
-          error:
-            "El paso que falló es un Unir: junta lo que entregan sus ramas y esas ramas no corren en un reintento. Ejecutá el flujo completo.",
-        },
-        { status: 409 }
-      );
-    }
-    if (!targetNode) {
-      return NextResponse.json(
-        {
-          error:
-            "Ese paso ya no existe en el flujo: el flujo cambió desde esta corrida. Ejecutalo completo.",
-        },
-        { status: 409 }
-      );
+    const reanudable = validarPasoDeReanudacion(nodes, resume.fromNodeId);
+    if ("error" in reanudable) {
+      return reanudable.error;
     }
 
     // Mismas compuertas que el botón Ejecutar: variables de empresa y Datos.
-    let companyScope: { userId: string; organizationId: string } | undefined;
-    if (companyVariableKeys(workflow.nodes).length) {
-      const [runScope] = await db
-        .select({ organizationId: managementWorkflowScopes.organizationId })
-        .from(managementWorkflowScopes)
-        .where(eq(managementWorkflowScopes.workflowId, workflow.id));
-      if (
-        !(
-          runScope &&
-          canRunWithCompanyVariables({
-            userId: workflow.userId,
-            organizationId: runScope.organizationId,
-            workflowId: workflow.id,
-          })
-        )
-      ) {
-        return NextResponse.json(
-          {
-            error:
-              "Las variables de empresa todavía no están habilitadas para ejecutar. No se inició ningún servicio.",
-          },
-          { status: 409 }
-        );
-      }
-      companyScope = {
-        userId: workflow.userId,
-        organizationId: runScope.organizationId,
-      };
+    const compuerta = await compuertaDeVariablesDeEmpresa(workflow);
+    if ("error" in compuerta) {
+      return compuerta.error;
     }
+    const companyScope = compuerta.scope;
 
-    let dataOrganizationId: string | undefined;
-    let dataCanDefineFields = false;
-    if (needsDatosContext(workflow.nodes)) {
-      const dataCtx = datosEnabled()
-        ? await orgForWorkflowRead(request, workflow.id)
-        : null;
-      if (!dataCtx) {
-        return NextResponse.json(
-          {
-            error:
-              "Datos no está disponible para este workflow todavía. No se inició ningún servicio.",
-          },
-          { status: 409 }
-        );
-      }
-      dataOrganizationId = dataCtx.organizationId;
-      dataCanDefineFields = canDefineDatosFields(dataCtx.memberRole);
+    const datos = await compuertaDeDatos(request, workflow);
+    if ("error" in datos) {
+      return datos.error;
     }
+    const dataOrganizationId = datos.organizationId;
+    const dataCanDefineFields = datos.canDefineFields;
 
     const run = await startWorkflowRun({
       workflowId: workflow.id,
@@ -191,10 +277,10 @@ export async function POST(
       dataCanDefineFields,
       triggerKind: "retry",
       retryOfExecutionId: executionId,
-      retryFromNodeId: plan.fromNodeId,
+      retryFromNodeId: resume.fromNodeId,
       resume: {
-        fromNodeId: plan.fromNodeId,
-        priorOutputs: plan.priorOutputs,
+        fromNodeId: resume.fromNodeId,
+        priorOutputs: resume.priorOutputs,
       },
     });
 
@@ -208,8 +294,8 @@ export async function POST(
     return NextResponse.json({
       executionId: run.executionId,
       status: "running",
-      fromNodeId: plan.fromNodeId,
-      repeatsLoopItems: plan.repeatsLoopItems,
+      fromNodeId: resume.fromNodeId,
+      repeatsLoopItems: resume.repeatsLoopItems,
     });
   } catch (error) {
     console.error("Failed to retry run:", error);

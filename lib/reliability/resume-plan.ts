@@ -102,25 +102,7 @@ export function buildResumePlan(params: {
   // Sólo se reutilizan salidas de pasos de primer nivel que terminaron bien
   // ANTES de la falla. Los pasos internos de un Loop no se reutilizan: si el
   // Loop se repite, se repite entero.
-  const priorOutputs: Record<string, PriorOutput> = {};
-  const seen = new Set<string>();
-  const ordered = [...logs].sort((a, b) => time(a) - time(b));
-  for (const log of ordered) {
-    if (log.status !== "success" || isLoopInnerStep(log.nodeId)) {
-      continue;
-    }
-    if (log.nodeId === topNodeId || seen.has(log.nodeId)) {
-      continue;
-    }
-    if (time(log) > failedAt) {
-      continue;
-    }
-    seen.add(log.nodeId);
-    priorOutputs[log.nodeId] = {
-      label: log.nodeName,
-      data: log.output ?? null,
-    };
-  }
+  const priorOutputs = salidasAnteriores(logs, topNodeId, failedAt);
 
   const processedLoopItems = repeatsLoopItems
     ? countProcessedLoopItems(logs, topNodeId)
@@ -134,6 +116,34 @@ export function buildResumePlan(params: {
     repeatsLoopItems,
     ...(processedLoopItems === undefined ? {} : { processedLoopItems }),
   };
+}
+
+/** Salidas de los pasos de primer nivel que terminaron bien antes de la falla. */
+function salidasAnteriores(
+  logs: ResumeLog[],
+  topNodeId: string,
+  failedAt: number
+): Record<string, PriorOutput> {
+  const priorOutputs: Record<string, PriorOutput> = {};
+  const seen = new Set<string>();
+  const ordered = [...logs].sort((a, b) => time(a) - time(b));
+  for (const log of ordered) {
+    const reutilizable =
+      log.status === "success" &&
+      !isLoopInnerStep(log.nodeId) &&
+      log.nodeId !== topNodeId &&
+      !seen.has(log.nodeId) &&
+      time(log) <= failedAt;
+    if (!reutilizable) {
+      continue;
+    }
+    seen.add(log.nodeId);
+    priorOutputs[log.nodeId] = {
+      label: log.nodeName,
+      data: log.output ?? null,
+    };
+  }
+  return priorOutputs;
 }
 
 /** Cuántos ítems del Loop alcanzaron a completarse antes de la falla. */
