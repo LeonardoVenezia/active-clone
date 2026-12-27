@@ -93,6 +93,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Envíopack**: Get Shipping Rates, Create Shipment, Get Shipment, Get Tracking, Get Label, List Branches
 - **Estafeta**: Get Rates
 - **fal.ai**: Generate Image, Generate Video, Upscale Image, Remove Background, Image to Image
+- **Falabella Seller Center**: Get Products
 - **Firecrawl**: Scrape URL, Search Web
 - **GitHub**: Create Issue, List Issues, Get Issue, Update Issue
 - **Jumpseller**: Get Store Info, List Products, Get Product, Update Variant Stock, List Orders, Get Order, Update Order

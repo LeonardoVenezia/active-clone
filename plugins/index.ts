@@ -28,6 +28,7 @@ import "./culqi";
 import "./enviopack";
 import "./estafeta";
 import "./fal";
+import "./falabella";
 import "./firecrawl";
 import "./github";
 import "./jumpseller";
