@@ -1,5 +1,6 @@
 import type { IntegrationPlugin } from "../registry";
 import { registerIntegration } from "../registry";
+import { docsActions } from "./docs-actions";
 import { driveActions } from "./drive-actions";
 import { GoogleIcon } from "./icon";
 
@@ -16,7 +17,7 @@ const googlePlugin: IntegrationPlugin = {
   type: "google",
   label: "Google",
   description:
-    "Sheets, Calendar y Drive de tu cuenta de Google, con una sola conexión",
+    "Sheets, Calendar, Drive y Docs de tu cuenta de Google, con una sola conexión",
 
   icon: GoogleIcon,
 
@@ -299,6 +300,7 @@ const googlePlugin: IntegrationPlugin = {
         },
       ],
     },
+    ...docsActions,
     ...driveActions,
   ],
 };
