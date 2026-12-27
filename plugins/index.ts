@@ -44,6 +44,7 @@ import "./googlemaps";
 import "./hubspot";
 import "./jotform";
 import "./jumpseller";
+import "./kommo";
 import "./klaviyo";
 import "./linear";
 import "./mailchimp";
