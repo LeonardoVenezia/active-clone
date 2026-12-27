@@ -84,13 +84,25 @@ test("el texto de negocio no repite el JSON del proveedor", () => {
 
 test("traduce una caída del proveedor como algo pasajero", () => {
   const failure = buildStepFailure({
-    actionType: "zipnova/create-shipment",
-    actionLabel: "Crear envío",
+    actionType: "mercadopago/get-payment",
+    actionLabel: "Consultar pago",
     error: "HTTP request failed with status 503: service unavailable",
   });
   assert.equal(failure.retryable, true);
   assert.match(failure.business.title, /problema propio|tardó|problema/i);
   assert.match(failure.business.hint, /reintentá/i);
+});
+
+test("crear un envío no se marca reintentable aunque la caída sea pasajera", () => {
+  // Antes este caso esperaba lo contrario: el 503 es pasajero, pero un
+  // create-shipment reintentado puede crear dos envíos y cobrar dos veces.
+  const failure = buildStepFailure({
+    actionType: "zipnova/create-shipment",
+    actionLabel: "Crear envío",
+    error: "HTTP request failed with status 503: service unavailable",
+  });
+  assert.equal(failure.retryable, false);
+  assert.match(failure.business.title, /problema propio|tardó|problema/i);
 });
 
 test("traduce un dato faltante de un paso anterior", () => {
@@ -126,4 +138,28 @@ test("una falla de DNS se cuenta como red, no como dato inválido", () => {
   assert.match(failure.business.hint, /reintentá/i);
   // El técnico conserva el mensaje original, con el dominio.
   assert.match(failure.technical, /falla\.invalid/);
+});
+
+test("un paso con efecto no se marca como reintentable", () => {
+  // El chip "Es una falla pasajera: se puede reintentar" no puede aparecer
+  // al lado del aviso que dice que no se reintenta.
+  const cobro = buildStepFailure({
+    actionType: "mercadopago/create-payment-link",
+    error: "ETIMEDOUT",
+    stepInput: { title: "x", unitPrice: "10" },
+  });
+  assert.equal(cobro.retryable, false);
+
+  const post = buildStepFailure({
+    actionType: "HTTP Request",
+    error: "HTTP request failed with status 500:",
+    stepInput: { endpoint: "https://example.test/x", httpMethod: "POST" },
+  });
+  assert.equal(post.retryable, false);
+
+  const lectura = buildStepFailure({
+    actionType: "mercadopago/get-payment",
+    error: "ETIMEDOUT",
+  });
+  assert.equal(lectura.retryable, true);
 });

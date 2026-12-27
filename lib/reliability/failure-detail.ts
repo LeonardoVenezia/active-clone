@@ -8,6 +8,7 @@
  */
 import { redactSensitiveData } from "../utils/redact";
 import { isRetryableError, sanitizeErrorText } from "./retry-policy";
+import { accionConEfecto } from "./side-effects";
 import type {
   StepFailureBusiness,
   StepFailureDetail,
@@ -408,7 +409,11 @@ export function buildStepFailure(input: BuildFailureInput): StepFailureDetail {
     actionLabel: input.actionLabel ?? "",
     ...(service ? { service } : {}),
     attempts: Math.max(1, input.attempts ?? 1),
-    retryable: isRetryableError(errorText),
+    // "Se puede reintentar" tiene que ser cierto para la política: un paso
+    // que cobra o manda algo no se reintenta aunque el error sea pasajero.
+    retryable:
+      isRetryableError(errorText) &&
+      !accionConEfecto(input.actionType, input.stepInput),
     ...(parameter ? { parameter } : {}),
     provider,
     business: businessFailure({
