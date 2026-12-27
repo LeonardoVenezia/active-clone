@@ -60,7 +60,7 @@ export default function Proyecto({
       <AppHeader />
       <div className="mx-auto w-full max-w-5xl space-y-8 p-4 sm:p-6">
         <div>
-          <Link className="text-sm underline" href="/">
+          <Link className="text-sm underline" href="/projects">
             ← Proyectos
           </Link>
           {error ? (
