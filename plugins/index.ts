@@ -27,6 +27,7 @@ import "./clerk";
 import "./composio";
 import "./conekta";
 import "./correoargentino";
+import "./clickup";
 import "./culqi";
 import "./deepl";
 import "./dlocal";
