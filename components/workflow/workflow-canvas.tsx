@@ -111,6 +111,9 @@ export function WorkflowCanvas() {
 
   const connectingNodeId = useRef<string | null>(null);
   const connectingHandleType = useRef<"source" | "target" | null>(null);
+  // Qué salida se está arrastrando ("true"/"false" en un Condition). Sin esto,
+  // soltar en un nodo o en el lienzo creaba la arista sin rama.
+  const connectingHandleId = useRef<string | null>(null);
   const justCreatedNodeFromConnection = useRef(false);
   const viewportInitialized = useRef(false);
   const [isCanvasReady, setIsCanvasReady] = useState(false);
@@ -281,6 +284,16 @@ export function WorkflowCanvas() {
 
   const onConnect: OnConnect = useCallback(
     (connection: XYFlowConnection) => {
+      // Red de seguridad final: una Condition nunca se conecta sin decir por
+      // qué salida, venga el evento de donde venga.
+      const sourceNode = nodes.find((n) => n.id === connection.source);
+      if (
+        sourceNode?.data.type === "action" &&
+        sourceNode.data.config?.actionType === "Condition" &&
+        !connection.sourceHandle
+      ) {
+        return;
+      }
       const newEdge = {
         id: nanoid(),
         ...connection,
@@ -291,7 +304,7 @@ export function WorkflowCanvas() {
       // Trigger immediate autosave when nodes are connected
       triggerAutosave({ immediate: true });
     },
-    [edges, setEdges, setHasUnsavedChanges, triggerAutosave]
+    [edges, nodes, setEdges, setHasUnsavedChanges, triggerAutosave]
   );
 
   const onNodeClick: NodeMouseHandler = useCallback(
@@ -305,6 +318,7 @@ export function WorkflowCanvas() {
     (_event: MouseEvent | TouchEvent, params: OnConnectStartParams) => {
       connectingNodeId.current = params.nodeId;
       connectingHandleType.current = params.handleType;
+      connectingHandleId.current = params.handleId ?? null;
     },
     []
   );
@@ -357,8 +371,8 @@ export function WorkflowCanvas() {
         onConnect({
           source: sourceId,
           target: targetId,
-          sourceHandle: null,
-          targetHandle: null,
+          sourceHandle: fromSource ? connectingHandleId.current : null,
+          targetHandle: fromSource ? null : connectingHandleId.current,
         });
       }
     },
@@ -432,6 +446,12 @@ export function WorkflowCanvas() {
         source: fromSource ? sourceNodeId : newNode.id,
         target: fromSource ? newNode.id : sourceNodeId,
         type: "animated",
+        ...(fromSource && connectingHandleId.current
+          ? { sourceHandle: connectingHandleId.current }
+          : {}),
+        ...(!fromSource && connectingHandleId.current
+          ? { targetHandle: connectingHandleId.current }
+          : {}),
       };
       setEdges([...edges, newEdge]);
       setHasUnsavedChanges(true);
