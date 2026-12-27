@@ -56,7 +56,7 @@ export default function Proyecto({
   }, [projectId]);
 
   return (
-    <main className="min-h-screen bg-background">
+    <main className="pointer-events-auto min-h-screen bg-background">
       <AppHeader />
       <div className="mx-auto w-full max-w-5xl space-y-8 p-4 sm:p-6">
         <div>
