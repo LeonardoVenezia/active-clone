@@ -50,6 +50,26 @@ const googlePlugin: IntegrationPlugin = {
     },
   ],
 
+  triggers: [
+    {
+      slug: "event-changed",
+      label: "Evento de Calendar cambió",
+      description:
+        "Se dispara cuando se crea, mueve o cancela un evento en el calendario principal. Trae el ID, el título y las fechas.",
+      category: "Google Calendar",
+      configFields: [],
+      outputFields: [
+        { field: "eventId", description: "ID del evento" },
+        { field: "summary", description: "Título" },
+        { field: "start", description: "Inicio" },
+        { field: "end", description: "Fin" },
+        { field: "status", description: "confirmed o cancelled" },
+      ],
+    },
+  ],
+
+  webhook: {},
+
   testConfig: {
     getTestFunction: async () => {
       const { testGoogle } = await import("./test");

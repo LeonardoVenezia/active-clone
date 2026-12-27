@@ -10,6 +10,10 @@
     {
       "path": "/api/integrations/microsoft/renew",
       "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/integrations/google/renew",
+      "schedule": "0 6 * * *"
     }
   ]
 }

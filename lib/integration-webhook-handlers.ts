@@ -11,6 +11,7 @@ export async function loadWebhookHandler(type: string): Promise<IntegrationWebho
     case "telegram": return (await import("@/plugins/telegram/webhook")).telegramWebhook;
     case "chatwoot": return (await import("@/plugins/chatwoot/webhook")).chatwootWebhook;
     case "microsoft": return (await import("@/plugins/microsoft/webhook")).microsoftWebhook;
+    case "google": return (await import("@/plugins/google/webhook")).googleWebhook;
     default: throw new Error("Webhooks not supported");
   }
 }

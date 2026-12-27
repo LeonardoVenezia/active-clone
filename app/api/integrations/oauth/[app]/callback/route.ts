@@ -105,6 +105,12 @@ export async function GET(
       );
       await ensureMailSubscription(created);
     }
+    if (created.type === "google") {
+      // El push del calendario necesita el canal creado; si el dominio todavia
+      // no esta verificado, Google lo rechaza y la conexion igual queda.
+      const { ensureCalendarWatch } = await import("@/plugins/google/calendar-watch");
+      await ensureCalendarWatch(created);
+    }
     return redirectWithResult("connected");
   } catch (error) {
     console.error(`[OAuth ${appType}] Token exchange failed:`, error);
