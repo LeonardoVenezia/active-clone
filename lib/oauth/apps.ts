@@ -54,10 +54,11 @@ export type ClientCredentials = { clientId: string; clientSecret: string };
  */
 export function appCredentials(provider: OAuthProvider): ClientCredentials | null {
   if (provider === "google") {
-    const clientId =
-      process.env.GOOGLE_OAUTH_CLIENT_ID || process.env.GOOGLE_CLIENT_ID;
-    const clientSecret =
-      process.env.GOOGLE_OAUTH_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET;
+    // Cliente propio de las integraciones. No se reusa el del login: si falta,
+    // conviene el error claro de "falta el cliente OAuth" y no un
+    // redirect_uri_mismatch que manda a buscar en el lugar equivocado.
+    const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID;
+    const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET;
     return clientId && clientSecret ? { clientId, clientSecret } : null;
   }
   const clientId = process.env.MICROSOFT_OAUTH_CLIENT_ID;

@@ -85,7 +85,7 @@ export async function GET(
     if (!plugin) {
       return redirectWithResult("unknown-app");
     }
-    await createIntegration(
+    const created = await createIntegration(
       session.user.id,
       identity.email ? `${plugin.label} ${identity.email}` : plugin.label,
       plugin.type,
@@ -97,6 +97,14 @@ export async function GET(
         scope: token.scope ?? app.scopes.join(" "),
       }
     );
+    if (created.type === "microsoft") {
+      // Sin suscripcion no hay trigger de mail nuevo: se crea al conectar y
+      // el cron la renueva despues.
+      const { ensureMailSubscription } = await import(
+        "@/plugins/microsoft/subscriptions"
+      );
+      await ensureMailSubscription(created);
+    }
     return redirectWithResult("connected");
   } catch (error) {
     console.error(`[OAuth ${appType}] Token exchange failed:`, error);

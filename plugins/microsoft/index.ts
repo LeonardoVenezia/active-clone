@@ -40,6 +40,26 @@ const microsoftPlugin: IntegrationPlugin = {
     },
   ],
 
+  triggers: [
+    {
+      slug: "message-received",
+      label: "Mail nuevo",
+      description:
+        "Se dispara cuando llega un mail a la bandeja de Outlook. Trae el ID del mensaje, remitente, asunto y resumen.",
+      category: "Outlook",
+      configFields: [],
+      outputFields: [
+        { field: "messageId", description: "ID del mensaje (sirve para Leer un mail)" },
+        { field: "from", description: "Remitente" },
+        { field: "subject", description: "Asunto" },
+        { field: "receivedAt", description: "Fecha de recepcion" },
+        { field: "preview", description: "Resumen del cuerpo" },
+      ],
+    },
+  ],
+
+  webhook: {},
+
   testConfig: {
     getTestFunction: async () => {
       const { testMicrosoft } = await import("./test");

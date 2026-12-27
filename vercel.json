@@ -1,4 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "git": { "deploymentEnabled": { "main": true, "*": false } }
+  "git": {
+    "deploymentEnabled": {
+      "main": true,
+      "*": false
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/integrations/microsoft/renew",
+      "schedule": "0 5 * * *"
+    }
+  ]
 }

@@ -10,6 +10,7 @@ export async function loadWebhookHandler(type: string): Promise<IntegrationWebho
     case "mercadolibre": return (await import("@/plugins/mercadolibre/webhook")).mercadolibreWebhook;
     case "telegram": return (await import("@/plugins/telegram/webhook")).telegramWebhook;
     case "chatwoot": return (await import("@/plugins/chatwoot/webhook")).chatwootWebhook;
+    case "microsoft": return (await import("@/plugins/microsoft/webhook")).microsoftWebhook;
     default: throw new Error("Webhooks not supported");
   }
 }
