@@ -483,7 +483,7 @@ export async function runFirstPass(
       ? [
           {
             role: "user" as const,
-            content: `[App step, not from the user] The user approved this structure. Build exactly this shape, in this order, with these blocks:\n${JSON.stringify(state.skeleton)}\n\nOutline the user saw:\n${state.outline ?? ""}\n\nDo not re-plan: no steps added, none left out.`,
+            content: `[App step, not from the user] The user approved this structure. Build exactly this shape, in this order, with these blocks:\n${JSON.stringify(state.skeleton)}\n\nOutline the user saw:\n${state.outline ?? ""}\n\nDo not re-plan: no steps added, none left out. Build it now with the tools in this turn; do not ask for confirmation.`,
           },
         ]
       : []),
@@ -497,6 +497,31 @@ export async function runFirstPass(
   state.usage.modelCalls += r.calls;
   state.interrupted = r.failed;
   state.stepCapped = r.capHit;
+  // Vuelta desde un esqueleto aprobado: si no armó nada, una sola insistencia.
+  // El usuario ya dijo que sí; preguntar otra vez sería devolverle el trabajo.
+  if (state.approvalFrom && !state.touched && !r.failed && !r.capHit) {
+    const retry = await runPass(
+      ctx,
+      state,
+      [
+        ...messages,
+        {
+          role: "user",
+          content:
+            "[App step, not from the user] You did not build anything. The user already approved this structure, so do not ask anything and do not re-plan: build it now with add_node and connect, following the approved blocks in order.",
+        },
+      ],
+      {
+        visible: false,
+        tools: toolsFor(ctx, state) as unknown as ToolSet,
+        maxSteps: 20,
+      }
+    );
+    state.usage.passes += 1;
+    state.usage.modelCalls += retry.calls;
+    state.interrupted = retry.failed;
+    state.stepCapped = retry.capHit;
+  }
   state.errors = computeErrors(ctx, state);
   if (!state.touched && state.errors.length) {
     state.closeReason = "no-build";
