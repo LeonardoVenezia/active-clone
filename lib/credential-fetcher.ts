@@ -15,11 +15,10 @@
  */
 import "server-only";
 
-import { withFreshOAuthToken } from "@/lib/oauth/tokens";
 import { getCredentialMapping, getIntegration } from "@/plugins";
 import { withFreshMercadoPagoToken } from "@/plugins/mercadopago/refresh";
-import { getIntegrationById } from "./db/integrations";
 import { rememberCredentialValues } from "./steps/credential-scrub";
+import { getIntegrationById } from "./db/integrations";
 import type { IntegrationConfig, IntegrationType } from "./types/integration";
 
 // WorkflowCredentials is now a generic record since plugins define their own keys
@@ -89,7 +88,7 @@ export async function fetchCredentials(
   const fresh =
     integration.type === "mercadopago"
       ? await withFreshMercadoPagoToken(integration)
-      : await withFreshOAuthToken(integration);
+      : integration;
 
   const credentials = mapIntegrationConfig(fresh.type, fresh.config);
 
