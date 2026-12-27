@@ -19,6 +19,7 @@ import "./alegra";
 import "./arca";
 import "./blob";
 import "./bsale";
+import "./chilexpress";
 import "./clerk";
 import "./composio";
 import "./conekta";
