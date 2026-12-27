@@ -141,16 +141,17 @@ export function PublishControls({
     <div className="flex items-center gap-1.5">
       <Dialog
         onOpenChange={(next) => {
-          if (!next) {
-            setOpen(false);
-            return;
+          // El diálogo es controlado: si no guardamos el "abrir", el chip no
+          // abre nunca y publicar queda inalcanzable.
+          setOpen(next);
+          if (next) {
+            load().catch((fallo) =>
+              console.error(
+                "[publish] No se pudieron cargar las versiones:",
+                fallo
+              )
+            );
           }
-          load().catch((fallo) =>
-            console.error(
-              "[publish] No se pudieron cargar las versiones:",
-              fallo
-            )
-          );
         }}
         open={open}
       >
