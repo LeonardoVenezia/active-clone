@@ -39,7 +39,10 @@ export async function GET(
       .limit(1);
 
     if (!execution) {
-      return NextResponse.json({ error: "Corrida no encontrada." }, { status: 404 });
+      return NextResponse.json(
+        { error: "Corrida no encontrada." },
+        { status: 404 }
+      );
     }
 
     if (execution.workflowOwnerId !== session.user.id) {
@@ -54,7 +57,10 @@ export async function GET(
         )
         .limit(1);
       if (!share) {
-        return NextResponse.json({ error: "Sin acceso a esta corrida." }, { status: 403 });
+        return NextResponse.json(
+          { error: "Sin acceso a esta corrida." },
+          { status: 403 }
+        );
       }
     }
 

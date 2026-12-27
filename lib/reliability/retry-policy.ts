@@ -61,7 +61,9 @@ const RETRYABLE: RegExp[] = [
   /temporarily unavailable|service unavailable|internal server error|bad gateway/i,
 ];
 
-export function isRetryableError(errorText: string | undefined | null): boolean {
+export function isRetryableError(
+  errorText: string | undefined | null
+): boolean {
   const text = (errorText ?? "").trim();
   if (!text) {
     return false;
@@ -95,7 +97,9 @@ export function retrySettingsFromConfig(
       ? positiveNumber(raw.retryMaxAttempts, 1) > 1
       : false);
   const maxAttempts = Math.min(
-    Math.round(positiveNumber(raw.retryMaxAttempts, RETRY_DEFAULTS.maxAttempts)),
+    Math.round(
+      positiveNumber(raw.retryMaxAttempts, RETRY_DEFAULTS.maxAttempts)
+    ),
     RETRY_MAX_ATTEMPTS_CAP
   );
   const delaySeconds = positiveNumber(
@@ -133,7 +137,10 @@ export function retryDelayMs(settings: RetrySettings, attempt: number): number {
 }
 
 /** Suma de esperas ya hechas después de `failedAttempts` intentos fallidos. */
-export function totalWaitMs(settings: RetrySettings, failedAttempts: number): number {
+export function totalWaitMs(
+  settings: RetrySettings,
+  failedAttempts: number
+): number {
   let total = 0;
   for (let attempt = 2; attempt <= failedAttempts + 1; attempt++) {
     total += retryDelayMs(settings, attempt);

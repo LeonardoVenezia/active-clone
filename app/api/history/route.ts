@@ -2,11 +2,7 @@ import { desc, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import {
-  workflowExecutions,
-  workflowShares,
-  workflows,
-} from "@/lib/db/schema";
+import { workflowExecutions, workflowShares, workflows } from "@/lib/db/schema";
 
 export type HistoryRun = {
   id: string;
@@ -59,10 +55,11 @@ export async function GET(request: Request) {
       visible.set(row.id, row.name);
     }
 
-    if (workflowId) {
-      if (!visible.has(workflowId)) {
-        return NextResponse.json({ error: "Flujo no encontrado." }, { status: 404 });
-      }
+    if (workflowId && !visible.has(workflowId)) {
+      return NextResponse.json(
+        { error: "Flujo no encontrado." },
+        { status: 404 }
+      );
     }
 
     const ids = workflowId ? [workflowId] : [...visible.keys()];

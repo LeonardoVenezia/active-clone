@@ -28,6 +28,8 @@ import {
 import type { RunFailureSummary } from "@/lib/reliability/types";
 import { redactSensitiveData } from "@/lib/utils/redact";
 
+const RE_1 = /\/$/;
+
 export type RecordRunOutcomeInput = {
   executionId: string;
   status: "success" | "error";
@@ -67,12 +69,11 @@ async function failureSummaryFor(
       nodeName: log.nodeName,
       ...(detail?.actionType ? { actionType: detail.actionType } : {}),
       attempts: log.attempts,
-      business:
-        detail?.business ?? {
-          title: `"${log.nodeName}" no se pudo completar`,
-          detail: "El paso falló y no dejó detalle del proveedor.",
-          hint: "Mirá el error técnico del paso y reintentá desde ahí.",
-        },
+      business: detail?.business ?? {
+        title: `"${log.nodeName}" no se pudo completar`,
+        detail: "El paso falló y no dejó detalle del proveedor.",
+        hint: "Mirá el error técnico del paso y reintentá desde ahí.",
+      },
     };
   }
 
@@ -208,9 +209,7 @@ export async function recordRunOutcomeStep(
       windowMinutes: FAILURE_NOTICE_WINDOW_MINUTES,
     });
 
-    if (!decision.send) {
-      noticeSkipped = "Ya se avisó por esta racha hace poco.";
-    } else {
+    if (decision.send) {
       const recipients = await noticeRecipients(execution.workflowId);
       if (recipients.length === 0) {
         noticeSkipped = "El flujo no tiene un dueño con mail.";
@@ -243,6 +242,8 @@ export async function recordRunOutcomeStep(
           console.error("[run-outcome] Failure notice not sent:", sendError);
         }
       }
+    } else {
+      noticeSkipped = "Ya se avisó por esta racha hace poco.";
     }
   }
 
@@ -276,5 +277,5 @@ function runUrl(executionId: string): string | undefined {
   if (!base) {
     return;
   }
-  return `${base.replace(/\/$/, "")}/history?run=${executionId}`;
+  return `${base.replace(RE_1, "")}/history?run=${executionId}`;
 }

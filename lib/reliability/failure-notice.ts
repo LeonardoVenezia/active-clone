@@ -12,7 +12,9 @@ import type { StepFailureBusiness } from "./types";
 export const FAILURE_NOTICE_WINDOW_MINUTES = 60;
 
 /** Cuántas corridas seguidas fallaron, contando la primera de la lista. */
-export function consecutiveFailures(statuses: Array<{ status: string }>): number {
+export function consecutiveFailures(
+  statuses: Array<{ status: string }>
+): number {
   let count = 0;
   for (const row of statuses) {
     if (row.status === "error") {
@@ -26,7 +28,11 @@ export function consecutiveFailures(statuses: Array<{ status: string }>): number
 
 export type NoticeDecision = {
   send: boolean;
-  reason: "first-failure" | "window-passed" | "recently-notified" | "already-succeeded";
+  reason:
+    | "first-failure"
+    | "window-passed"
+    | "recently-notified"
+    | "already-succeeded";
 };
 
 /**
@@ -102,7 +108,9 @@ export function failureNoticeContent(params: {
     `Qué hacer: ${business.hint}`,
     "",
     `${repeated} Última falla: ${fmt(when)}.`,
-    runUrl ? `Ver la corrida: ${runUrl}` : "Podés ver el detalle en Historial, dentro de la app.",
+    runUrl
+      ? `Ver la corrida: ${runUrl}`
+      : "Podés ver el detalle en Historial, dentro de la app.",
     "",
     `No vas a recibir otro aviso de este flujo por los próximos ${windowMinutes} minutos, aunque vuelva a fallar. Si el problema sigue, vas a recibir un solo mail más cuando pase ese tiempo.`,
   ];

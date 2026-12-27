@@ -52,7 +52,8 @@ test("el error técnico completo se guarda sin recortar lo importante", () => {
   const failure = buildStepFailure({
     actionType: "tiendanube/create-order",
     actionLabel: "Crear pedido",
-    error: 'HTTP request failed with status 400: {"message":"invalid email","param":"customerEmail"}',
+    error:
+      'HTTP request failed with status 400: {"message":"invalid email","param":"customerEmail"}',
     stepInput: { customerEmail: "mal", total: 1500 },
     attempts: 2,
   });
@@ -96,7 +97,8 @@ test("traduce un dato faltante de un paso anterior", () => {
   const failure = buildStepFailure({
     actionType: "HTTP Request",
     actionLabel: "Avisar al cliente",
-    error: 'Loop "Enviar avisos": the step "abc" that produces the list was not found or did not run.',
+    error:
+      'Loop "Enviar avisos": the step "abc" that produces the list was not found or did not run.',
   });
   assert.match(failure.business.title, /faltó un dato|no llegó/i);
 });

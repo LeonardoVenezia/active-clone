@@ -77,23 +77,39 @@ test("no se reintenta un dato inválido ni una credencial vencida", () => {
     isRetryableError("HTTP request failed with status 400: invalid email"),
     false
   );
-  assert.equal(isRetryableError("HTTP request failed with status 401: unauthorized"), false);
-  assert.equal(isRetryableError("La conexión no autoriza: credencial vencida"), false);
+  assert.equal(
+    isRetryableError("HTTP request failed with status 401: unauthorized"),
+    false
+  );
+  assert.equal(
+    isRetryableError("La conexión no autoriza: credencial vencida"),
+    false
+  );
   assert.equal(isRetryableError("Aprobación rechazada."), false);
   assert.equal(
-    isRetryableError("No se pudo confirmar el resultado remoto. No reintentar automáticamente."),
+    isRetryableError(
+      "No se pudo confirmar el resultado remoto. No reintentar automáticamente."
+    ),
     false
   );
   // Un 400 con la palabra timeout sigue siendo un dato inválido.
   assert.equal(
-    isRetryableError("HTTP request failed with status 400: timeout field invalid"),
+    isRetryableError(
+      "HTTP request failed with status 400: timeout field invalid"
+    ),
     false
   );
 });
 
 test("sí se reintenta una falla pasajera", () => {
-  assert.equal(isRetryableError("HTTP request failed with status 503: unavailable"), true);
-  assert.equal(isRetryableError("HTTP request failed with status 429: too many requests"), true);
+  assert.equal(
+    isRetryableError("HTTP request failed with status 503: unavailable"),
+    true
+  );
+  assert.equal(
+    isRetryableError("HTTP request failed with status 429: too many requests"),
+    true
+  );
   assert.equal(isRetryableError("fetch failed: ETIMEDOUT"), true);
   assert.equal(isRetryableError("socket hang up"), true);
   assert.equal(isRetryableError(""), false);

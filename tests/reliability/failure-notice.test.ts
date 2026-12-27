@@ -58,8 +58,8 @@ test("el mail dice qué pasó, en qué paso y qué hacer, sin JSON", () => {
     workflowName: "Pedidos a planilla",
     stepName: "Crear pedido en Tiendanube",
     business: {
-      title: "Un dato de \"Crear pedido\" no es válido",
-      detail: "El dato que se mandó en \"customerEmail\" no fue aceptado.",
+      title: 'Un dato de "Crear pedido" no es válido',
+      detail: 'El dato que se mandó en "customerEmail" no fue aceptado.',
       hint: "Corregí ese dato en el paso y volvé a intentar.",
     },
     when: new Date("2026-12-26T22:00:00-03:00"),

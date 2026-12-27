@@ -12,10 +12,34 @@ const t = (seconds: number) => new Date(Date.UTC(2026, 11, 26, 12, 0, seconds));
 test("arranca en el paso que falló y reutiliza lo anterior", () => {
   const plan = buildResumePlan({
     logs: [
-      { nodeId: "trigger", nodeName: "Cuando llega un mail", status: "success", output: { from: "a@b.com" }, startedAt: t(0) },
-      { nodeId: "buscar", nodeName: "Buscar pedido", status: "success", output: { id: 7 }, startedAt: t(1) },
-      { nodeId: "crear", nodeName: "Crear pedido", status: "error", output: null, startedAt: t(2) },
-      { nodeId: "avisar", nodeName: "Avisar", status: "pending", output: null, startedAt: t(3) },
+      {
+        nodeId: "trigger",
+        nodeName: "Cuando llega un mail",
+        status: "success",
+        output: { from: "a@b.com" },
+        startedAt: t(0),
+      },
+      {
+        nodeId: "buscar",
+        nodeName: "Buscar pedido",
+        status: "success",
+        output: { id: 7 },
+        startedAt: t(1),
+      },
+      {
+        nodeId: "crear",
+        nodeName: "Crear pedido",
+        status: "error",
+        output: null,
+        startedAt: t(2),
+      },
+      {
+        nodeId: "avisar",
+        nodeName: "Avisar",
+        status: "pending",
+        output: null,
+        startedAt: t(3),
+      },
     ],
   });
   assert.equal(plan.ok, true);
@@ -24,16 +48,37 @@ test("arranca en el paso que falló y reutiliza lo anterior", () => {
   }
   assert.equal(plan.fromNodeId, "crear");
   assert.equal(plan.repeatsLoopItems, false);
-  assert.deepEqual(Object.keys(plan.priorOutputs).sort(), ["buscar", "trigger"]);
+  assert.deepEqual(Object.keys(plan.priorOutputs).sort(), [
+    "buscar",
+    "trigger",
+  ]);
   assert.deepEqual(plan.priorOutputs.buscar.data, { id: 7 });
 });
 
 test("no reutiliza pasos posteriores a la falla", () => {
   const plan = buildResumePlan({
     logs: [
-      { nodeId: "a", nodeName: "A", status: "success", output: 1, startedAt: t(0) },
-      { nodeId: "b", nodeName: "B", status: "error", output: null, startedAt: t(1) },
-      { nodeId: "c", nodeName: "C", status: "success", output: 3, startedAt: t(2) },
+      {
+        nodeId: "a",
+        nodeName: "A",
+        status: "success",
+        output: 1,
+        startedAt: t(0),
+      },
+      {
+        nodeId: "b",
+        nodeName: "B",
+        status: "error",
+        output: null,
+        startedAt: t(1),
+      },
+      {
+        nodeId: "c",
+        nodeName: "C",
+        status: "success",
+        output: 3,
+        startedAt: t(2),
+      },
     ],
   });
   assert.equal(plan.ok, true);
@@ -46,10 +91,34 @@ test("no reutiliza pasos posteriores a la falla", () => {
 test("una falla dentro de un Loop se reintenta desde el Loop, avisando que repite ítems", () => {
   const plan = buildResumePlan({
     logs: [
-      { nodeId: "traer", nodeName: "Traer pedidos", status: "success", output: [1, 2, 3], startedAt: t(0) },
-      { nodeId: "loop", nodeName: "Recorrer pedidos", status: "running", output: null, startedAt: t(1) },
-      { nodeId: "loop#1.crear", nodeName: "Recorrer pedidos item 1 - Crear", status: "success", output: { ok: 1 }, startedAt: t(2) },
-      { nodeId: "loop#2.crear", nodeName: "Recorrer pedidos item 2 - Crear", status: "error", output: null, startedAt: t(3) },
+      {
+        nodeId: "traer",
+        nodeName: "Traer pedidos",
+        status: "success",
+        output: [1, 2, 3],
+        startedAt: t(0),
+      },
+      {
+        nodeId: "loop",
+        nodeName: "Recorrer pedidos",
+        status: "running",
+        output: null,
+        startedAt: t(1),
+      },
+      {
+        nodeId: "loop#1.crear",
+        nodeName: "Recorrer pedidos item 1 - Crear",
+        status: "success",
+        output: { ok: 1 },
+        startedAt: t(2),
+      },
+      {
+        nodeId: "loop#2.crear",
+        nodeName: "Recorrer pedidos item 2 - Crear",
+        status: "error",
+        output: null,
+        startedAt: t(3),
+      },
     ],
   });
   assert.equal(plan.ok, true);
@@ -65,7 +134,13 @@ test("una falla dentro de un Loop se reintenta desde el Loop, avisando que repit
 test("sin fallas no hay nada que reintentar", () => {
   const plan = buildResumePlan({
     logs: [
-      { nodeId: "a", nodeName: "A", status: "success", output: 1, startedAt: t(0) },
+      {
+        nodeId: "a",
+        nodeName: "A",
+        status: "success",
+        output: 1,
+        startedAt: t(0),
+      },
     ],
   });
   assert.equal(plan.ok, false);
@@ -84,8 +159,20 @@ test("un paso indicado que no falló se rechaza", () => {
   const plan = buildResumePlan({
     fromNodeId: "a",
     logs: [
-      { nodeId: "a", nodeName: "A", status: "success", output: 1, startedAt: t(0) },
-      { nodeId: "b", nodeName: "B", status: "error", output: null, startedAt: t(1) },
+      {
+        nodeId: "a",
+        nodeName: "A",
+        status: "success",
+        output: 1,
+        startedAt: t(0),
+      },
+      {
+        nodeId: "b",
+        nodeName: "B",
+        status: "error",
+        output: null,
+        startedAt: t(1),
+      },
     ],
   });
   assert.equal(plan.ok, false);

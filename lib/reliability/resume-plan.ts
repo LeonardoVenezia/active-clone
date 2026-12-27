@@ -46,7 +46,10 @@ export function isLoopInnerStep(nodeId: string): boolean {
 }
 
 function time(log: ResumeLog): number {
-  const value = log.startedAt instanceof Date ? log.startedAt.getTime() : new Date(log.startedAt).getTime();
+  const value =
+    log.startedAt instanceof Date
+      ? log.startedAt.getTime()
+      : new Date(log.startedAt).getTime();
   return Number.isNaN(value) ? 0 : value;
 }
 
@@ -72,7 +75,9 @@ export function buildResumePlan(params: {
       (log) => log.nodeId === params.fromNodeId && log.status === "error"
     ) ??
     logs.find((log) => log.status === "error") ??
-    (params.fromNodeId ? logs.find((log) => log.nodeId === params.fromNodeId) : undefined);
+    (params.fromNodeId
+      ? logs.find((log) => log.nodeId === params.fromNodeId)
+      : undefined);
 
   if (!failed) {
     return {
@@ -132,7 +137,10 @@ export function buildResumePlan(params: {
 }
 
 /** Cuántos ítems del Loop alcanzaron a completarse antes de la falla. */
-function countProcessedLoopItems(logs: ResumeLog[], loopNodeId: string): number {
+function countProcessedLoopItems(
+  logs: ResumeLog[],
+  loopNodeId: string
+): number {
   const items = new Set<string>();
   for (const log of logs) {
     if (!log.nodeId.startsWith(`${loopNodeId}#`)) {

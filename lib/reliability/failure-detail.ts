@@ -15,6 +15,40 @@ import type {
   StepFailureProvider,
 } from "./types";
 
+const RE_SIN_LETRAS = /[^a-z]/g;
+const RE_PREFIJO_HTTP = /^HTTP request failed with status \d{3}:\s*/i;
+const RE_FALLO_GENERICO = /^El paso falló\.?$/i;
+const RE_CAMEL_A_ESPACIOS = /([a-z0-9])([A-Z])/g;
+const RE_ESCAPAR_REGEX = /[.*+?^${}()|[\]\\]/g;
+const RE_ESPACIOS = /\s+/g;
+const RE_DATO_FALTANTE =
+  /no existe|no se ejecut|no se encontró el campo|did not run|was not found or did not run/i;
+const RE_LISTA_FALTANTE = /is not a list|no es una lista/i;
+const RE_CREDENCIALES =
+  /unauthorized|forbidden|credencial|credential|invalid[_ ]?(api[_ ]?key|grant|token)/i;
+const RE_RATE_LIMIT = /rate limit|too many requests|demasiadas solicitudes/i;
+const RE_NO_ENCONTRADO = /not found|no encontrad/i;
+const RE_DATO_INVALIDO =
+  /invalid|inv[aá]lid|required|obligatori|mal definid|no es v[aá]lid/i;
+const RE_TIMEOUT = /timeout|timed out|etimedout|esockettimedout/i;
+const RE_ERROR_DEL_SERVICIO =
+  /internal server error|bad gateway|service unavailable|temporarily unavailable/i;
+const RE_RED = /network|fetch failed|econn|enotfound|eai_again|socket|dns/i;
+
+/** Los status HTTP que puedan venir escritos en el mensaje del proveedor. */
+const RE_PATRONES_DE_STATUS = [
+  /status(?:\s*code)?\D{0,3}(\d{3})/i,
+  /\bHTTP\/?\s?1\.[01]\D{0,3}(\d{3})/i,
+  /\((\d{3})\)/,
+  /\b(4\d{2}|5\d{2})\b/,
+];
+/** Error de nuestro propio código sin mensaje del proveedor. */
+const RE_PASO_SIN_MENSAJE =
+  /^Step "[^"]*" in node "[^"]*" failed without a specific error message\.?$/i;
+/** El proveedor nombra el parámetro que rechazó. */
+const RE_PARAMETRO_NOMBRADO =
+  /"(?:param|parameter|field|property|attribute|invalid_field)"\s*:\s*"([^"]{1,80})"/i;
+
 const MAX_PARAM_VALUE = 160;
 const MAX_PROVIDER_MESSAGE = 600;
 const MAX_TECHNICAL = 4000;
@@ -48,7 +82,10 @@ export function serviceLabel(actionType?: string | null): string | undefined {
   if (!actionType) {
     return;
   }
-  const head = actionType.split("/")[0]?.toLowerCase().replace(/[^a-z]/g, "");
+  const head = actionType
+    .split("/")[0]
+    ?.toLowerCase()
+    .replace(RE_SIN_LETRAS, "");
   if (!head) {
     return;
   }
@@ -79,13 +116,7 @@ function previewValue(value: unknown): string {
 
 /** Status HTTP que aparezca en el mensaje, venga como venga. */
 export function httpStatusFromError(errorText: string): number | undefined {
-  const patterns = [
-    /status(?:\s*code)?\D{0,3}(\d{3})/i,
-    /\bHTTP\/?\s?1\.[01]\D{0,3}(\d{3})/i,
-    /\((\d{3})\)/,
-    /\b(4\d{2}|5\d{2})\b/,
-  ];
-  for (const pattern of patterns) {
+  for (const pattern of RE_PATRONES_DE_STATUS) {
     const match = errorText.match(pattern);
     if (match) {
       const status = Number(match[1]);
@@ -100,12 +131,9 @@ export function httpStatusFromError(errorText: string): number | undefined {
 /** Texto del proveedor, sin el prefijo que agrega nuestro propio código. */
 function providerMessage(errorText: string): string {
   const cleaned = errorText
-    .replace(/^HTTP request failed with status \d{3}:\s*/i, "")
-    .replace(
-      /^Step "[^"]*" in node "[^"]*" failed without a specific error message\.?$/i,
-      ""
-    )
-    .replace(/^El paso falló\.?$/i, "")
+    .replace(RE_PREFIJO_HTTP, "")
+    .replace(RE_PASO_SIN_MENSAJE, "")
+    .replace(RE_FALLO_GENERICO, "")
     .trim();
   return truncate(cleaned || errorText.trim(), MAX_PROVIDER_MESSAGE);
 }
@@ -135,9 +163,7 @@ export function failingParameter(
   stepInput?: Record<string, unknown> | null
 ): StepFailureParameter | undefined {
   const config = stepInput ?? {};
-  const named = errorText.match(
-    /"(?:param|parameter|field|property|attribute|invalid_field)"\s*:\s*"([^"]{1,80})"/i
-  );
+  const named = errorText.match(RE_PARAMETRO_NOMBRADO);
   const candidates: string[] = [];
   if (named?.[1]) {
     candidates.push(named[1]);
@@ -147,16 +173,16 @@ export function failingParameter(
   const keys = Object.keys(config)
     .filter((key) => !INTERNAL_KEYS.has(key) && key.length > 2)
     .sort((a, b) => b.length - a.length);
-  for (const key of keys) {
-    const readable = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
-    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const clave of keys) {
+    const readable = clave.replace(RE_CAMEL_A_ESPACIOS, "$1 $2");
+    const escaped = clave.replace(RE_ESCAPAR_REGEX, "\\$&");
     if (
       new RegExp(`(^|[^a-zA-Z0-9_])${escaped}([^a-zA-Z0-9_]|$)`, "i").test(
         errorText
       ) ||
       new RegExp(`\\b${readable}\\b`, "i").test(errorText)
     ) {
-      candidates.push(key);
+      candidates.push(clave);
       break;
     }
   }
@@ -169,7 +195,10 @@ export function failingParameter(
     return { key };
   }
   // Una clave sensible nunca se muestra, ni siquiera recortada.
-  const redacted = redactSensitiveData({ [key]: value }) as Record<string, unknown>;
+  const redacted = redactSensitiveData({ [key]: value }) as Record<
+    string,
+    unknown
+  >;
   return { key, value: previewValue(redacted[key]) };
 }
 
@@ -200,106 +229,83 @@ export function businessFailure(params: {
     hint: string
   ): StepFailureBusiness => ({
     title,
-    detail: detail.replace(/\s+/g, " ").trim(),
+    detail: detail.replace(RE_ESPACIOS, " ").trim(),
     hint,
   });
 
-  if (
-    /no existe|no se ejecut|no se encontró el campo|did not run|was not found or did not run/i.test(
-      text
-    )
-  ) {
+  if (RE_DATO_FALTANTE.test(text)) {
     return build(
       `A "${step}" le faltó un dato de un paso anterior`,
-      `El paso que debía entregar ese dato no se ejecutó o no lo devolvió.`,
-      `Revisá el orden del flujo y que el paso anterior haya terminado bien; después reintentá.`
+      "El paso que debía entregar ese dato no se ejecutó o no lo devolvió.",
+      "Revisá el orden del flujo y que el paso anterior haya terminado bien; después reintentá."
     );
   }
-  if (/is not a list|no es una lista/i.test(text)) {
+  if (RE_LISTA_FALTANTE.test(text)) {
     return build(
       `La lista que recorre "${step}" no llegó`,
-      `El paso anterior no devolvió una lista en el campo que usa este Loop.`,
-      `Revisá que el paso anterior devuelva una lista y que el campo elegido sea el correcto.`
+      "El paso anterior no devolvió una lista en el campo que usa este Loop.",
+      "Revisá que el paso anterior devuelva una lista y que el campo elegido sea el correcto."
     );
   }
 
-  if (
-    status === 401 ||
-    status === 403 ||
-    /unauthorized|forbidden|credencial|credential|invalid[_ ]?(api[_ ]?key|grant|token)/i.test(
-      text
-    )
-  ) {
+  if (status === 401 || status === 403 || RE_CREDENCIALES.test(text)) {
     return build(
       `La conexión con ${service ?? "el servicio"} no autoriza el pedido`,
       `En "${step}", ${service ?? "el servicio"} rechazó las credenciales o los permisos de la conexión.`,
-      `Revisá la conexión en Conexiones y volvé a conectarla. Después reintentá este paso.`
+      "Revisá la conexión en Conexiones y volvé a conectarla. Después reintentá este paso."
     );
   }
-  if (
-    status === 429 ||
-    /rate limit|too many requests|demasiadas solicitudes/i.test(text)
-  ) {
+  if (status === 429 || RE_RATE_LIMIT.test(text)) {
     return build(
       `${service ?? "El servicio"} pidió esperar antes de seguir`,
       `En "${step}", ${service ?? "el servicio"} recibió demasiados pedidos seguidos y cortó la respuesta.`,
-      `Esperá unos minutos y reintentá el paso. Si se repite seguido, conviene espaciar el disparador del flujo.`
+      "Esperá unos minutos y reintentá el paso. Si se repite seguido, conviene espaciar el disparador del flujo."
     );
   }
-  if (status === 404 || /not found|no encontrad/i.test(text)) {
+  if (status === 404 || RE_NO_ENCONTRADO.test(text)) {
     return build(
       `${service ?? "El servicio"} no encontró lo que se le pidió`,
       `En "${step}", ${service ?? "el servicio"} no encontró el recurso indicado. ${param}`,
-      `Revisá el identificador que usa este paso: puede que ya no exista o que venga de un paso anterior con otro formato.`
+      "Revisá el identificador que usa este paso: puede que ya no exista o que venga de un paso anterior con otro formato."
     );
   }
-  if (
-    status === 400 ||
-    status === 422 ||
-    /invalid|inv[aá]lid|required|obligatori|mal definid|no es v[aá]lid/i.test(text)
-  ) {
+  if (status === 400 || status === 422 || RE_DATO_INVALIDO.test(text)) {
     return build(
       `Un dato de "${step}" no es válido`,
       `${param || "El servicio rechazó los datos del paso."} ${service ? `${service} respondió que no puede procesarlos.` : ""}`,
-      `Corregí ese dato en el paso y volvé a intentar. Reintentar sin corregirlo va a fallar otra vez.`
+      "Corregí ese dato en el paso y volvé a intentar. Reintentar sin corregirlo va a fallar otra vez."
     );
   }
-  if (
-    status === 408 ||
-    status === 504 ||
-    /timeout|timed out|etimedout|esockettimedout/i.test(text)
-  ) {
+  if (status === 408 || status === 504 || RE_TIMEOUT.test(text)) {
     return build(
       `${service ?? "El servicio"} tardó demasiado en responder`,
       `En "${step}" se agotó el tiempo de espera. No sabemos si el servicio llegó a hacer algo.`,
-      `Reintentá el paso en unos minutos y revisá en el servicio si la operación quedó hecha.`
+      "Reintentá el paso en unos minutos y revisá en el servicio si la operación quedó hecha."
     );
   }
   if (
     status === 500 ||
     status === 502 ||
     status === 503 ||
-    /internal server error|bad gateway|service unavailable|temporarily unavailable/i.test(
-      text
-    )
+    RE_ERROR_DEL_SERVICIO.test(text)
   ) {
     return build(
       `${service ?? "El servicio"} tuvo un problema propio`,
       `En "${step}", ${service ?? "el servicio"} respondió con un error de su lado (${status ?? "sin código"}).`,
-      `Suele ser pasajero: reintentá el paso en unos minutos. Si sigue, avisale al proveedor.`
+      "Suele ser pasajero: reintentá el paso en unos minutos. Si sigue, avisale al proveedor."
     );
   }
-  if (/network|fetch failed|econn|enotfound|eai_again|socket|dns/i.test(text)) {
+  if (RE_RED.test(text)) {
     return build(
       `No se pudo llegar ${service ? `a ${service}` : "al servicio"}`,
       `En "${step}" la conexión se cortó o no resolvió.`,
-      `Revisá que el servicio esté en línea y reintentá el paso.`
+      "Revisá que el servicio esté en línea y reintentá el paso."
     );
   }
   return build(
     `"${step}" no se pudo completar`,
     `${service ? `${service} no completó la operación.` : "El paso falló."} ${param}`,
-    `Mirá el error técnico para ver la respuesta del servicio y reintentá el paso.`
+    "Mirá el error técnico para ver la respuesta del servicio y reintentá el paso."
   );
 }
 

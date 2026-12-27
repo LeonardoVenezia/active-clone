@@ -55,7 +55,10 @@ export async function POST(
       .limit(1);
 
     if (!row) {
-      return NextResponse.json({ error: "Corrida no encontrada." }, { status: 404 });
+      return NextResponse.json(
+        { error: "Corrida no encontrada." },
+        { status: 404 }
+      );
     }
 
     const { execution, workflow } = row;
@@ -71,7 +74,10 @@ export async function POST(
         )
         .limit(1);
       if (!share) {
-        return NextResponse.json({ error: "Sin acceso a esta corrida." }, { status: 403 });
+        return NextResponse.json(
+          { error: "Sin acceso a esta corrida." },
+          { status: 403 }
+        );
       }
     }
 
