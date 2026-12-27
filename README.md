@@ -97,6 +97,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **DeepL**: Traducir texto, Ver consumo
 - **dLocal**: Create Payment, Get Payment
 - **Envíopack**: Get Shipping Rates, Create Shipment, Get Shipment, Get Tracking, Get Label, List Branches
+- **ElevenLabs**: Texto a audio, Listar voces
 - **Estafeta**: Get Rates, Get Tracking (SOAP), Quote Frequency (SOAP)
 - **Facturama**: Create Invoice, Cancel Invoice, Get Invoice, Download Invoice, List Invoices
 - **fal.ai**: Generate Image, Generate Video, Upscale Image, Remove Background, Image to Image

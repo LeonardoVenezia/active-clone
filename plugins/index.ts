@@ -31,6 +31,7 @@ import "./clickup";
 import "./culqi";
 import "./deepl";
 import "./dlocal";
+import "./elevenlabs";
 import "./enviopack";
 import "./estafeta";
 import "./facturama";
