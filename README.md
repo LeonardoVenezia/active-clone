@@ -93,7 +93,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Culqi**: Create Charge, Get Charge
 - **dLocal**: Create Payment, Get Payment
 - **Envíopack**: Get Shipping Rates, Create Shipment, Get Shipment, Get Tracking, Get Label, List Branches
-- **Estafeta**: Get Rates
+- **Estafeta**: Get Rates, Get Tracking (SOAP), Quote Frequency (SOAP)
 - **Facturama**: Create Invoice, Cancel Invoice, Get Invoice, Download Invoice, List Invoices
 - **fal.ai**: Generate Image, Generate Video, Upscale Image, Remove Background, Image to Image
 - **Falabella Seller Center**: Get Products
@@ -110,6 +110,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **PrestaShop**: List Orders, Get Order, List Products, Update Stock
 - **Redsys**: Create Payment, Verify Notification
 - **Resend**: Send Email, Get Email Status
+- **Servientrega**: Query Guides, Generate Sticker, Void Guides, Create Shipment
 - **SEUR**: Get Rates, Create Shipment
 - **Slack**: Send Slack Message, List Channels, Get Channel History, List Users, Update Message, Delete Message
 - **Stripe**: Create Customer, Get Customer, Create Invoice, Search Customers, Get Payment, List Payments, Create Payment Link
