@@ -155,7 +155,9 @@ test("un 4xx sigue sin reintentarse aunque la URL traiga números o palabras rar
     false
   );
   assert.equal(
-    isRetryableError("HTTP request failed with status 404: /api/falla.invalid/503"),
+    isRetryableError(
+      "HTTP request failed with status 404: /api/falla.invalid/503"
+    ),
     false
   );
 });

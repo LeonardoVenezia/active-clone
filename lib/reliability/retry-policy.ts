@@ -50,6 +50,11 @@ export function sanitizeErrorText(text: string): string {
     .trim();
 }
 
+/** Un pedido que ya se hizo y no sabemos si llegó no se repite solo. */
+const NO_REINTENTAR = /no reintentar|aprobaci[oó]n rechazada/i;
+/** Un 4xx es una respuesta: salvo 408 y 429, el mismo pedido va a fallar igual. */
+const STATUS_DURO = /\b(?:status\D{0,3}|http\/1\.[01]\D{0,3})(4\d{2})\b/i;
+
 /** Fallas de red: se reintentan siempre, sin importar qué otra palabra traiga el mensaje. */
 const NETWORK_CODES =
   /enotfound|eai_again|econnrefused|econnreset|etimedout|esockettimedout|epipe|socket hang up|getaddrinfo|fetch failed|networkerror|network error/i;
@@ -87,16 +92,13 @@ export function isRetryableError(
     return false;
   }
   const text = sanitizeErrorText(raw);
-  // Un pedido que ya se hizo y no sabemos si llegó no se repite solo.
-  if (/no reintentar/i.test(text) || /aprobaci[oó]n rechazada/i.test(text)) {
+  if (NO_REINTENTAR.test(text)) {
     return false;
   }
   // Un 4xx del servicio es una respuesta: el mismo pedido va a fallar igual,
   // aunque el cuerpo diga "timeout" o venga de una URL rara. Salvo 408 y 429,
   // que son justamente "volvé a intentar".
-  const hardStatus = text.match(
-    /\b(?:status\D{0,3}|http\/1\.[01]\D{0,3})(4\d{2})\b/i
-  )?.[1];
+  const hardStatus = text.match(STATUS_DURO)?.[1];
   if (hardStatus && hardStatus !== "408" && hardStatus !== "429") {
     return false;
   }
