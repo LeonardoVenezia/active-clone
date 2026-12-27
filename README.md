@@ -101,9 +101,9 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Envia.com**: Cotizar envio, Generar guia, Rastrear envio, Cancelar guia
 - **Envíopack**: Get Shipping Rates, Create Shipment, Get Shipment, Get Tracking, Get Label, List Branches
 - **Estafeta**: Get Rates, Get Tracking (SOAP), Quote Frequency (SOAP)
+- **Etsy**: Listar listings activos, Leer listing
 - **Facturama**: Create Invoice, Cancel Invoice, Get Invoice, Download Invoice, List Invoices
 - **fal.ai**: Generate Image, Generate Video, Upscale Image, Remove Background, Image to Image
-- **Etsy**: Listar listings activos, Leer listing
 - **Falabella Seller Center**: Get Products, Actualizar stock, Listar ordenes, Leer items de una orden
 - **Firecrawl**: Scrape URL, Search Web
 - **GitHub**: Create Issue, List Issues, Get Issue, Update Issue
