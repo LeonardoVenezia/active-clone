@@ -566,6 +566,10 @@ export function WorkflowCanvas() {
         <Panel
           className="workflow-controls-panel border-none bg-transparent p-0"
           position="bottom-left"
+          // Con el chat abierto tapa la franja izquierda del lienzo (z-10,
+          // opaco): sin este corrimiento los controles de zoom y del minimapa
+          // quedaban debajo y el click no llegaba.
+          style={{ left: chatOpen ? "min(22rem, 85vw)" : undefined }}
         >
           <Controls />
         </Panel>

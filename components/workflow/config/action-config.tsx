@@ -1552,9 +1552,10 @@ function LoopFields({
           <div className="border-b px-4 py-3">
             <DialogTitle>Agregar un paso al Loop</DialogTitle>
           </div>
-          {/* Alto acotado y sin scroll propio: el buscador del grid queda fijo
-              y scrollea la lista de acciones. */}
-          <div className="h-[60vh] min-h-0 px-4 py-3">
+          {/* Alto acotado y en columna: el buscador del grid queda fijo y
+              scrollea la lista de acciones. Sin flex el grid crecía con su
+              contenido (6.300 px) y el diálogo recortaba las acciones de abajo. */}
+          <div className="flex h-[60vh] min-h-0 flex-col overflow-hidden px-4 py-3">
             <ActionGrid
               disabled={disabled}
               onSelectAction={(actionType, extraConfig) => {
