@@ -11,8 +11,8 @@ import {
   Database,
   EyeOff,
   GitBranch,
-  Repeat,
   GitMerge,
+  Repeat,
   Sigma,
   Timer,
   UserCheck,
@@ -265,6 +265,94 @@ type ActionNodeProps = NodeProps & {
   id: string;
 };
 
+/**
+ * Dónde abrir el overlay del Loop y con qué alto. Se mide contra el lienzo y no
+ * contra la ventana: así no tapa la barra de herramientas ni se sale del canvas.
+ */
+function medirOverlayDeLoop(
+  rf: {
+    flowToScreenPosition: (punto: { x: number; y: number }) => {
+      x: number;
+      y: number;
+    };
+  },
+  position: { x: number; y: number } | undefined
+): { up: boolean; maxHeight: number } | null {
+  if (!position) {
+    return null;
+  }
+  const top = rf.flowToScreenPosition({ x: position.x, y: position.y });
+  const bottom = rf.flowToScreenPosition({
+    x: position.x,
+    y: position.y + 192,
+  });
+  const canvas = (
+    document.querySelector(".react-flow") as HTMLElement | null
+  )?.getBoundingClientRect();
+  const limitTop = canvas ? canvas.top : 0;
+  const limitBottom = canvas ? canvas.bottom : window.innerHeight;
+  const roomAbove = top.y - limitTop - 16;
+  const roomBelow = limitBottom - bottom.y - 16;
+  const up = roomBelow < Math.min(320, roomAbove);
+  return {
+    up,
+    maxHeight: Math.max(160, Math.min(420, up ? roomAbove : roomBelow)),
+  };
+}
+
+/** Resumen del Loop: pasos, Loops anidados y avisos, sin perder ninguno. */
+function ResumenDelLoop({
+  pasos,
+  anidados,
+  avisos,
+  abierto,
+  onToggle,
+}: {
+  pasos: number;
+  anidados: number;
+  avisos: number;
+  abierto: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      className="mt-1 flex w-full items-center justify-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+      onClick={(event) => {
+        event.stopPropagation();
+        onToggle();
+      }}
+      type="button"
+    >
+      <span className="truncate">
+        {pasos} {pasos === 1 ? "paso" : "pasos"}
+        {anidados > 0 && avisos === 0
+          ? ` · ${anidados} ${anidados === 1 ? "Loop adentro" : "Loops adentro"}`
+          : ""}
+      </span>
+      {/* Con avisos no hay ancho para la frase: un icono avisa que hay un Loop
+          adentro sin gastar lugar. */}
+      {anidados > 0 && avisos > 0 && (
+        <Repeat
+          aria-label={`${anidados} Loop adentro`}
+          className="size-3 shrink-0 text-muted-foreground"
+        />
+      )}
+      {/* El conteo de avisos va aparte y no se encoge: es el dato que no se
+          puede perder cuando el resumen no entra. */}
+      {avisos > 0 && (
+        <span className="shrink-0 text-amber-500">
+          {avisos} {avisos === 1 ? "aviso" : "avisos"}
+        </span>
+      )}
+      {abierto ? (
+        <ChevronUp className="size-3.5 shrink-0" />
+      ) : (
+        <ChevronDown className="size-3.5 shrink-0" />
+      )}
+    </button>
+  );
+}
+
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Complex UI logic with multiple conditions including disabled state
 export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
   const selectedExecutionId = useAtomValue(selectedExecutionIdAtom);
@@ -430,68 +518,25 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
       </div>
 
       {isLoop && (
-        <button
-          className="mt-1 flex w-full items-center justify-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
-          onClick={(event) => {
-            event.stopPropagation();
+        <ResumenDelLoop
+          abierto={loopOpen}
+          anidados={nestedLoops}
+          avisos={loopWarningsCount}
+          onToggle={() => {
             if (!loopOpen) {
-              const position = allNodes.find((n) => n.id === id)?.position;
-              if (position) {
-                const top = rf.flowToScreenPosition({
-                  x: position.x,
-                  y: position.y,
-                });
-                const bottom = rf.flowToScreenPosition({
-                  x: position.x,
-                  y: position.y + 192,
-                });
-                // Se mide contra el lienzo, no contra la ventana: así no tapa
-                // la barra de herramientas ni se sale del canvas.
-                const canvas = (
-                  document.querySelector(".react-flow") as HTMLElement | null
-                )?.getBoundingClientRect();
-                const limitTop = canvas ? canvas.top : 0;
-                const limitBottom = canvas ? canvas.bottom : window.innerHeight;
-                const roomAbove = top.y - limitTop - 16;
-                const roomBelow = limitBottom - bottom.y - 16;
-                const up = roomBelow < Math.min(320, roomAbove);
-                setLoopOpenUp(up);
-                setLoopMaxHeight(
-                  Math.max(160, Math.min(420, up ? roomAbove : roomBelow))
-                );
+              const medida = medirOverlayDeLoop(
+                rf,
+                allNodes.find((n) => n.id === id)?.position
+              );
+              if (medida) {
+                setLoopOpenUp(medida.up);
+                setLoopMaxHeight(medida.maxHeight);
               }
             }
             setLoopOpen((open) => !open);
           }}
-          type="button"
-        >
-          <span className="truncate">
-            {loopSteps.length} {loopSteps.length === 1 ? "paso" : "pasos"}
-            {nestedLoops > 0 && loopWarningsCount === 0
-              ? ` · ${nestedLoops} ${nestedLoops === 1 ? "Loop adentro" : "Loops adentro"}`
-              : ""}
-          </span>
-          {/* Con avisos no hay ancho para la frase: un icono avisa que hay un
-              Loop adentro sin gastar lugar. */}
-          {nestedLoops > 0 && loopWarningsCount > 0 && (
-            <Repeat
-              aria-label={`${nestedLoops} Loop adentro`}
-              className="size-3 shrink-0 text-muted-foreground"
-            />
-          )}
-          {/* El conteo de avisos va aparte y no se encoge: es el dato que no se
-              puede perder cuando el resumen no entra. */}
-          {loopWarningsCount > 0 && (
-            <span className="shrink-0 text-amber-500">
-              {loopWarningsCount} {loopWarningsCount === 1 ? "aviso" : "avisos"}
-            </span>
-          )}
-          {loopOpen ? (
-            <ChevronUp className="size-3.5 shrink-0" />
-          ) : (
-            <ChevronDown className="size-3.5 shrink-0" />
-          )}
-        </button>
+          pasos={loopSteps.length}
+        />
       )}
 
       {isLoop && loopOpen && (
@@ -502,8 +547,8 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
             "nodrag absolute left-0 z-50 w-[340px] overflow-y-auto rounded-lg border border-border bg-card p-2 shadow-xl",
             loopOpenUp ? "bottom-full mb-1" : "top-full mt-1"
           )}
-          style={{ maxHeight: loopMaxHeight }}
           onPointerDown={(event) => event.stopPropagation()}
+          style={{ maxHeight: loopMaxHeight }}
         >
           <LoopStepsRows
             config={loopConfig}
