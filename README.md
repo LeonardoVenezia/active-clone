@@ -104,7 +104,9 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **GitHub**: Create Issue, List Issues, Get Issue, Update Issue
 - **Google**: Crear planilla, Listar hojas, Leer rango, Escribir rango, Agregar fila, Listar eventos, Crear evento, Leer documento, Crear documento, Agregar texto al final, Reemplazar texto, Subir archivo a Drive, Bajar archivo de Drive, Listar archivos de Drive
 - **Jumpseller**: Get Store Info, List Products, Get Product, Update Variant Stock, List Orders, Get Order, Update Order
+- **Klaviyo**: Guardar perfil, Registrar evento
 - **Linear**: Create Ticket, Find Issues
+- **Mailchimp**: Sumar contacto, Listar contactos
 - **Mercado Libre**: Get Order, Search Orders, Get Question, Answer Question, List Items, Stock Snapshot, Get Listing, Update Listing, Get Shipment, Get Shipping Label, Send Post-Sale Message
 - **Mercado Pago**: Create Payment Link, Get Payment, Search Payments, Refund Payment, Create Customer, Search Customers, List Customer Cards
 - **Microsoft 365**: Listar mails (Outlook), Leer un mail (Outlook), Enviar mail (Outlook), Listar eventos (Microsoft Calendar), Crear evento (Microsoft Calendar), Listar archivos (OneDrive), Subir archivo (OneDrive), Leer rango de Excel, Escribir rango de Excel
