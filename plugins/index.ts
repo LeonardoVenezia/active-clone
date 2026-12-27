@@ -14,10 +14,10 @@
  * 2. Run: pnpm discover-plugins (or it runs automatically on build)
  */
 
-import "./amazon";
 import "./ai-gateway";
 import "./airtable";
 import "./alegra";
+import "./amazon";
 import "./arca";
 import "./blob";
 import "./brevo";
