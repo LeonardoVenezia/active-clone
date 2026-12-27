@@ -2,7 +2,9 @@
 // Auth: every request is signed. The API key never travels: the signature is the
 // HMAC-SHA256 of the request parameters sorted by name, sent as the Signature parameter.
 // There is no sandbox: the environment is production only.
-import { createHmac } from "node:crypto";
+// The signature uses Web Crypto (lib/steps/signatures) so this file carries no
+// Node modules, the same way dlocal, redsys and placetopay sign their steps.
+import { hmacSha256Hex } from "@/lib/steps/signatures";
 
 export const FALABELLA_BASE = "https://sellercenter-api.falabella.com/";
 
@@ -15,12 +17,15 @@ export function hasFalabellaCredentials(credentials: CredentialsLike): boolean {
   return Boolean(credentials.FALABELLA_USER_ID && credentials.FALABELLA_API_KEY);
 }
 
-export function signParams(params: Record<string, string>, apiKey: string): string {
+export async function signParams(
+  params: Record<string, string>,
+  apiKey: string
+): Promise<string> {
   const payload = Object.keys(params)
     .sort()
     .map((key) => `${key}=${params[key]}`)
     .join("&");
-  return createHmac("sha256", apiKey).update(payload).digest("hex");
+  return hmacSha256Hex(new TextEncoder().encode(apiKey), payload);
 }
 
 export async function falabellaRequest(
@@ -37,7 +42,7 @@ export async function falabellaRequest(
     Version: "1.0",
     ...params,
   };
-  const signature = signParams(base, credentials.FALABELLA_API_KEY ?? "");
+  const signature = await signParams(base, credentials.FALABELLA_API_KEY ?? "");
   const payload = { ...base, Signature: signature };
   // UpdateStock va por POST con los parametros en el cuerpo; el resto por GET.
   const url = new URL(FALABELLA_BASE);

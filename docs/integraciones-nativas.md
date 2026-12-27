@@ -186,7 +186,8 @@ Lo que come tiempo de verdad no es escribir: es verificar contra la API real de 
 
 - Sólo los steps importan `server-only`. Nunca `test.ts` ni `index.ts`.
 - Los binarios van tipados como `Uint8Array<ArrayBuffer>`.
-- En el sandbox de workflows no hay `node:crypto` ni `Buffer`. El base64 se arma con `TextEncoder` y `btoa`.
+- Los steps corren con el runtime completo de Node: `node:crypto` y `Buffer` estan disponibles. Lo que no tiene runtime de Node es la funcion de workflow (`"use workflow"`), que solo orquesta steps; ahi si aplica la restriccion. Fuente: https://workflow-sdk.dev/docs/foundations/workflows-and-steps y https://workflow-sdk.dev/docs/errors/node-js-module-in-workflow
+- Donde la firma ya esta con Web Crypto (`lib/steps/signatures.ts`: dlocal, redsys, placetopay, falabella) se deja asi: no depende del runtime y se puede probar fuera de Next. No es obligatorio para steps nuevos.
 - Nada de SDKs: `fetch` directo, para no sumar dependencias transitivas.
 
 ## 6. Cómo se agrega la próxima

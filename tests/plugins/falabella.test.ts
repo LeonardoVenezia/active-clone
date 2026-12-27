@@ -8,10 +8,10 @@ import {
   signParams,
 } from "../../plugins/falabella/api";
 
-test("la firma ordena los parametros por nombre", () => {
-  const withKey = signParams({ B: "2", A: "1" }, "clave");
-  const sameOrder = signParams({ A: "1", B: "2" }, "clave");
-  const otherKey = signParams({ A: "1", B: "2" }, "otra");
+test("la firma ordena los parametros por nombre", async () => {
+  const withKey = await signParams({ B: "2", A: "1" }, "clave");
+  const sameOrder = await signParams({ A: "1", B: "2" }, "clave");
+  const otherKey = await signParams({ A: "1", B: "2" }, "otra");
   assert.equal(withKey, sameOrder);
   assert.notEqual(withKey, otherKey);
   assert.match(withKey, /^[0-9a-f]{64}$/u);
