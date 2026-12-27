@@ -3,6 +3,7 @@
  */
 import "server-only";
 import {companyVariableKeys} from "@/lib/company-variables";
+import { assertOutboundUrl } from "@/lib/net/outbound-url";
 import {withCompanyVariablesInsideStep} from "@/lib/company/step-variables";
 
 import { getErrorMessage } from "../utils";
@@ -68,7 +69,7 @@ async function httpRequest(
   }
 
   try {
-    const response = await fetch(input.endpoint, {
+    const response = await fetch(assertOutboundUrl(input.endpoint), {
       method: input.httpMethod,
       headers: parseHeaders(input.httpHeaders),
       body: parseBody(input.httpMethod, input.httpBody),
