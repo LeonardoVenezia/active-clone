@@ -456,8 +456,7 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
               puede perder cuando el resumen no entra. */}
           {loopWarningsCount > 0 && (
             <span className="shrink-0 text-amber-500">
-              {loopWarningsCount}{" "}
-              {loopWarningsCount === 1 ? "aviso" : "avisos"}
+              {loopWarningsCount} {loopWarningsCount === 1 ? "aviso" : "avisos"}
             </span>
           )}
           {loopOpen ? (

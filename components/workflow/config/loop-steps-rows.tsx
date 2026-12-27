@@ -11,7 +11,8 @@ import {
 } from "lucide-react";
 
 import type { ReactNode } from "react";
-
+import { Input } from "@/components/ui/input";
+import { TemplateBadgeInput } from "@/components/ui/template-badge-input";
 import {
   addStep,
   duplicateStep,
@@ -22,8 +23,6 @@ import {
   stepWarnings,
   writeLoopSteps,
 } from "@/lib/loop-steps";
-import { Input } from "@/components/ui/input";
-import { TemplateBadgeInput } from "@/components/ui/template-badge-input";
 import { cn } from "@/lib/utils";
 
 export type LoopStepStatus = "idle" | "running" | "success" | "error";
@@ -126,6 +125,28 @@ type LoopStepRowProps = {
   selectedStepId?: string | null;
   statusFor?: (stepId: string) => LoopStepStatus | undefined;
 };
+
+/** Escribe una clave de la config de un paso; vacío borra la clave. */
+function conPasoActualizado(
+  config: Record<string, unknown>,
+  stepId: string,
+  key: string,
+  value: string
+): Record<string, unknown> {
+  const next = readLoopSteps(config).map((s) => {
+    if (s.id !== stepId) {
+      return s;
+    }
+    const cfg = { ...s.config };
+    if (value) {
+      cfg[key] = value;
+    } else {
+      delete cfg[key];
+    }
+    return { ...s, config: cfg };
+  });
+  return writeLoopSteps(config, next);
+}
 
 /** Clases de la fila según selección, estado y avisos. */
 function rowClass(
@@ -282,7 +303,9 @@ function LoopStepRow({
             <TemplateBadgeInput
               disabled={disabled}
               id={`loop-source-${step.id}`}
-              onChange={(value) => updateStepConfig(step.id, "source", value)}
+              onChange={(value) =>
+                onChange(conPasoActualizado(config, step.id, "source", value))
+              }
               placeholder="Lista a recorrer, p. ej. {{@item:Item.items}}"
               value={source}
             />
@@ -290,7 +313,9 @@ function LoopStepRow({
               disabled={disabled}
               id={`loop-alias-${step.id}`}
               onChange={(event) =>
-                updateStepConfig(step.id, "as", event.target.value)
+                onChange(
+                  conPasoActualizado(config, step.id, "as", event.target.value)
+                )
               }
               placeholder="Nombre del ítem (p. ej. item)"
               value={alias}
@@ -332,24 +357,6 @@ export function LoopStepsRows({
   onRequestAddStep,
 }: LoopStepsRowsProps) {
   const steps = readLoopSteps(config);
-
-  // Escribe una clave de la config de un paso (lo usan los campos del Loop
-  // anidado). Vacío borra la clave: `as` no queda como string vacío.
-  const updateStepConfig = (stepId: string, key: string, value: string) => {
-    const next = readLoopSteps(config).map((s) => {
-      if (s.id !== stepId) {
-        return s;
-      }
-      const cfg = { ...s.config };
-      if (value) {
-        cfg[key] = value;
-      } else {
-        delete cfg[key];
-      }
-      return { ...s, config: cfg };
-    });
-    onChange(writeLoopSteps(config, next));
-  };
 
   const requestAdd = () => {
     if (!onRequestAddStep || disabled) {
