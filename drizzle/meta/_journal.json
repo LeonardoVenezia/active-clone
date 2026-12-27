@@ -134,6 +134,20 @@
       "when": 1798249000000,
       "tag": "0018_billing_cascade_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798200000000,
+      "tag": "0019_agent_key_scopes",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798300000000,
+      "tag": "0020_projects_and_access",
+      "breakpoints": true
     }
   ]
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AppHeader } from "@/components/app-header";
 import { AuthDialog } from "@/components/auth/dialog";
+import { AccessPanel } from "@/components/org/access-panel";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,8 +51,12 @@ function slugify(name: string) {
 }
 
 function roleLabel(role?: string) {
-  if (role === "owner") return "dueño";
-  if (role === "admin") return "admin";
+  if (role === "owner") {
+    return "dueño";
+  }
+  if (role === "admin") {
+    return "admin";
+  }
   return "worker";
 }
 
@@ -131,14 +136,18 @@ export default function OrgPage() {
 
   async function createOrg() {
     const name = newName.trim();
-    if (!name) return;
+    if (!name) {
+      return;
+    }
     setBusy(true);
     try {
       const { error } = await authClient.organization.create({
         name,
         slug: slugify(name),
       });
-      if (error) throw new Error(error.message || "No se pudo crear.");
+      if (error) {
+        throw new Error(error.message || "No se pudo crear.");
+      }
       toast.success(`Empresa "${name}" creada. Ya quedó activa.`);
       setNewName("");
       await load();
@@ -155,9 +164,13 @@ export default function OrgPage() {
       const { error } = await authClient.organization.setActive({
         organizationId: id,
       });
-      if (error) throw new Error(error.message || "No se pudo activar.");
+      if (error) {
+        throw new Error(error.message || "No se pudo activar.");
+      }
       setActiveOrgId(id);
-      toast.success(id ? "Empresa activada." : "Volviste a tu espacio personal.");
+      toast.success(
+        id ? "Empresa activada." : "Volviste a tu espacio personal."
+      );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Algo falló.");
     } finally {
@@ -167,7 +180,9 @@ export default function OrgPage() {
 
   async function invite() {
     const email = inviteEmail.trim();
-    if (!email || !activeOrgId) return;
+    if (!(email && activeOrgId)) {
+      return;
+    }
     setBusy(true);
     try {
       const { error } = await authClient.organization.inviteMember({
@@ -175,7 +190,9 @@ export default function OrgPage() {
         role: inviteRole,
         organizationId: activeOrgId,
       });
-      if (error) throw new Error(error.message || "No se pudo invitar.");
+      if (error) {
+        throw new Error(error.message || "No se pudo invitar.");
+      }
       toast.success(`Invitación enviada a ${email}.`);
       setInviteEmail("");
       await loadOrgDetail(activeOrgId);
@@ -193,8 +210,12 @@ export default function OrgPage() {
         ? authClient.organization.acceptInvitation
         : authClient.organization.rejectInvitation;
       const { error } = await fn({ invitationId: invite.id });
-      if (error) throw new Error(error.message || "No se pudo responder.");
-      toast.success(accept ? "Te uniste a la empresa." : "Invitación rechazada.");
+      if (error) {
+        throw new Error(error.message || "No se pudo responder.");
+      }
+      toast.success(
+        accept ? "Te uniste a la empresa." : "Invitación rechazada."
+      );
       await load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Algo falló.");
@@ -204,7 +225,9 @@ export default function OrgPage() {
   }
 
   async function changeRole(member: Member, role: string) {
-    if (!activeOrgId) return;
+    if (!activeOrgId) {
+      return;
+    }
     setBusy(true);
     try {
       const { error } = await authClient.organization.updateMemberRole({
@@ -212,7 +235,9 @@ export default function OrgPage() {
         role,
         organizationId: activeOrgId,
       });
-      if (error) throw new Error(error.message || "No se pudo cambiar el rol.");
+      if (error) {
+        throw new Error(error.message || "No se pudo cambiar el rol.");
+      }
       toast.success(
         `${member.user?.email || "Miembro"} ahora es ${roleLabel(role)}.`
       );
@@ -227,15 +252,21 @@ export default function OrgPage() {
 
   async function removeMember() {
     const member = removeTarget;
-    if (!member || !activeOrgId) return;
+    if (!(member && activeOrgId)) {
+      return;
+    }
     setBusy(true);
     try {
       const { error } = await authClient.organization.removeMember({
         memberIdOrEmail: member.id,
         organizationId: activeOrgId,
       });
-      if (error) throw new Error(error.message || "No se pudo quitar.");
-      toast.success(`${member.user?.email || "Miembro"} ya no es parte de la empresa.`);
+      if (error) {
+        throw new Error(error.message || "No se pudo quitar.");
+      }
+      toast.success(
+        `${member.user?.email || "Miembro"} ya no es parte de la empresa.`
+      );
       setRemoveTarget(null);
       await loadOrgDetail(activeOrgId);
     } catch (e) {
@@ -247,13 +278,17 @@ export default function OrgPage() {
 
   async function cancelInvite() {
     const invite = cancelTarget;
-    if (!invite || !activeOrgId) return;
+    if (!(invite && activeOrgId)) {
+      return;
+    }
     setBusy(true);
     try {
       const { error } = await authClient.organization.cancelInvitation({
         invitationId: invite.id,
       });
-      if (error) throw new Error(error.message || "No se pudo cancelar.");
+      if (error) {
+        throw new Error(error.message || "No se pudo cancelar.");
+      }
       toast.success(`Invitación a ${invite.email} cancelada.`);
       setCancelTarget(null);
       await loadOrgDetail(activeOrgId);
@@ -265,7 +300,9 @@ export default function OrgPage() {
   }
 
   async function saveCap() {
-    if (!activeOrgId) return;
+    if (!activeOrgId) {
+      return;
+    }
     const raw = capInput.trim();
     const memberCap = raw === "" ? null : Number(raw);
     if (memberCap != null && (!Number.isInteger(memberCap) || memberCap < 1)) {
@@ -280,7 +317,9 @@ export default function OrgPage() {
         body: JSON.stringify({ organizationId: activeOrgId, memberCap }),
       });
       const data = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(data.error || "No se pudo guardar.");
+      if (!res.ok) {
+        throw new Error(data.error || "No se pudo guardar.");
+      }
       toast.success(
         memberCap != null
           ? `Límite de miembros: ${memberCap}.`
@@ -304,23 +343,14 @@ export default function OrgPage() {
       <AppHeader />
       <div className="flex-1 overflow-auto p-4 sm:p-6">
         <div className="mx-auto max-w-3xl space-y-6">
-          <h1 className="text-2xl font-bold">Empresa</h1>
+          <h1 className="font-bold text-2xl">Empresa</h1>
           {isPending ? (
             <p>Cargando...</p>
-          ) : !signedIn ? (
-            <div className="space-y-3 rounded-xl border p-5">
-              <p className="font-semibold">
-                Iniciá sesión para crear o administrar tu empresa.
-              </p>
-              <AuthDialog>
-                <Button>Iniciar sesión</Button>
-              </AuthDialog>
-            </div>
-          ) : (
+          ) : signedIn ? (
             <>
               {myInvites.length > 0 && (
                 <div className="space-y-3 rounded-xl border p-5">
-                  <h2 className="text-lg font-semibold">
+                  <h2 className="font-semibold text-lg">
                     Invitaciones para vos
                   </h2>
                   <ul className="space-y-2">
@@ -357,7 +387,7 @@ export default function OrgPage() {
               )}
 
               <div className="space-y-3 rounded-xl border p-5">
-                <h2 className="text-lg font-semibold">Crear empresa</h2>
+                <h2 className="font-semibold text-lg">Crear empresa</h2>
                 <div className="flex flex-wrap gap-2">
                   <Input
                     className="min-w-0 flex-1"
@@ -375,11 +405,11 @@ export default function OrgPage() {
               </div>
 
               <div className="space-y-3 rounded-xl border p-5">
-                <h2 className="text-lg font-semibold">Tus empresas</h2>
+                <h2 className="font-semibold text-lg">Tus empresas</h2>
                 {orgs === null ? (
                   <p>Cargando...</p>
                 ) : orgs.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
+                  <p className="text-muted-foreground text-sm">
                     Todavía no pertenecés a ninguna empresa.
                   </p>
                 ) : (
@@ -392,7 +422,7 @@ export default function OrgPage() {
                         <p className="font-medium">
                           {o.name}{" "}
                           {o.id === activeOrgId && (
-                            <span className="rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-medium text-green-800">
+                            <span className="rounded bg-green-100 px-1.5 py-0.5 font-medium text-[10px] text-green-800">
                               Activa
                             </span>
                           )}
@@ -423,14 +453,15 @@ export default function OrgPage() {
                 )}
               </div>
 
+              {activeOrg && <AccessPanel organizationId={activeOrg.id} />}
               {activeOrg && (
                 <div className="space-y-4 rounded-xl border p-5">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 className="text-lg font-semibold">
+                    <h2 className="font-semibold text-lg">
                       Miembros de {activeOrg.name}
                     </h2>
                     {seatUsage && (
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-muted-foreground text-xs">
                         {seatUsage.memberCount}
                         {seatUsage.pendingCount > 0 &&
                           ` + ${seatUsage.pendingCount} invitado${seatUsage.pendingCount === 1 ? "" : "s"}`}
@@ -481,7 +512,7 @@ export default function OrgPage() {
                               </Button>
                             </div>
                           ) : (
-                            <span className="text-sm text-muted-foreground">
+                            <span className="text-muted-foreground text-sm">
                               {roleLabel(m.role)}
                             </span>
                           )}
@@ -493,7 +524,7 @@ export default function OrgPage() {
                         className="flex flex-wrap items-center justify-between gap-2"
                         key={inv.id}
                       >
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-muted-foreground text-sm">
                           {inv.email} · invitado (
                           {inv.role === "admin" ? "admin" : "worker"})
                         </p>
@@ -513,7 +544,7 @@ export default function OrgPage() {
 
                   {canManage && (
                     <div className="space-y-2 border-t pt-4">
-                      <p className="text-sm font-medium">Límite de miembros</p>
+                      <p className="font-medium text-sm">Límite de miembros</p>
                       <div className="flex flex-wrap items-center gap-2">
                         <Input
                           className="w-28"
@@ -532,7 +563,7 @@ export default function OrgPage() {
                         >
                           Guardar
                         </Button>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-muted-foreground text-xs">
                           Vacío = sin límite. Cuentan miembros e invitaciones
                           pendientes.
                         </p>
@@ -541,7 +572,7 @@ export default function OrgPage() {
                   )}
 
                   <div className="space-y-2">
-                    <p className="text-sm font-medium">Invitar por email</p>
+                    <p className="font-medium text-sm">Invitar por email</p>
                     <div className="flex flex-wrap gap-2">
                       <Input
                         className="min-w-0 flex-1"
@@ -571,13 +602,24 @@ export default function OrgPage() {
                 </div>
               )}
             </>
+          ) : (
+            <div className="space-y-3 rounded-xl border p-5">
+              <p className="font-semibold">
+                Iniciá sesión para crear o administrar tu empresa.
+              </p>
+              <AuthDialog>
+                <Button>Iniciar sesión</Button>
+              </AuthDialog>
+            </div>
           )}
         </div>
       </div>
 
       <AlertDialog
         onOpenChange={(open) => {
-          if (!open) setRemoveTarget(null);
+          if (!open) {
+            setRemoveTarget(null);
+          }
         }}
         open={!!removeTarget}
       >
@@ -605,7 +647,9 @@ export default function OrgPage() {
 
       <AlertDialog
         onOpenChange={(open) => {
-          if (!open) setCancelTarget(null);
+          if (!open) {
+            setCancelTarget(null);
+          }
         }}
         open={!!cancelTarget}
       >
@@ -613,8 +657,7 @@ export default function OrgPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Cancelar invitación</AlertDialogTitle>
             <AlertDialogDescription>
-              {cancelTarget?.email} ya no va a poder unirse con esta
-              invitación.
+              {cancelTarget?.email} ya no va a poder unirse con esta invitación.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

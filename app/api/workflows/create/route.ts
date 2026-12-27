@@ -1,11 +1,11 @@
-import { managementWorkflowScopes } from "@/lib/console/schema";
 import { and, eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { managementWorkflowScopes } from "@/lib/console/schema";
 import { db } from "@/lib/db";
 import { validateWorkflowIntegrations } from "@/lib/db/integrations";
-import { members, workflows } from "@/lib/db/schema";
+import { members, projects, workflows } from "@/lib/db/schema";
 import { generateId } from "@/lib/utils/id";
 
 // Helper function to create a default trigger node
@@ -24,6 +24,60 @@ function createDefaultTriggerNode() {
   };
 }
 
+/** "Untitled Workflow" pasa a "Untitled N" con la cantidad de workflows del usuario. */
+async function nombreDelWorkflow(
+  pedido: unknown,
+  userId: string
+): Promise<string> {
+  if (pedido !== "Untitled Workflow") {
+    return String(pedido);
+  }
+  const userWorkflows = await db.query.workflows.findMany({
+    where: eq(workflows.userId, userId),
+  });
+  return `Untitled ${userWorkflows.length + 1}`;
+}
+
+/** Proyecto pedido (si es de una empresa donde es miembro) o el de la empresa. */
+async function resolverProyecto(
+  body: { projectId?: unknown; organizationId?: unknown },
+  userId: string
+): Promise<string | null> {
+  const pedidoProyecto =
+    typeof body.projectId === "string" ? body.projectId.trim() : "";
+  if (pedidoProyecto) {
+    const [fila] = await db
+      .select({ id: projects.id, organizationId: projects.organizationId })
+      .from(projects)
+      .innerJoin(
+        members,
+        and(
+          eq(members.organizationId, projects.organizationId),
+          eq(members.userId, userId)
+        )
+      )
+      .where(eq(projects.id, pedidoProyecto))
+      .limit(1);
+    if (fila) {
+      return fila.id;
+    }
+  }
+  if (typeof body.organizationId !== "string" || !body.organizationId) {
+    return null;
+  }
+  const [porDefecto] = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(
+      and(
+        eq(projects.organizationId, body.organizationId),
+        eq(projects.isDefault, true)
+      )
+    )
+    .limit(1);
+  return porDefecto?.id ?? null;
+}
+
 export async function POST(request: Request) {
   try {
     const session = await auth.api.getSession({
@@ -39,36 +93,36 @@ export async function POST(request: Request) {
     if (!(body.name && body.nodes && body.edges)) {
       return NextResponse.json(
         { error: "Name, nodes, and edges are required" },
-        { status: 400 },
+        { status: 400 }
       );
     }
 
-    if (body.organizationId !== undefined) {
-      if (
-        typeof body.organizationId !== "string" ||
+    if (
+      body.organizationId !== undefined &&
+      (typeof body.organizationId !== "string" ||
         session.user.isAnonymous ||
         !(await db.query.members.findFirst({
           where: and(
             eq(members.userId, session.user.id),
-            eq(members.organizationId, body.organizationId),
+            eq(members.organizationId, body.organizationId)
           ),
-        }))
-      )
-        return NextResponse.json(
-          { error: "Sin acceso a esta empresa." },
-          { status: 403 },
-        );
+        })))
+    ) {
+      return NextResponse.json(
+        { error: "Sin acceso a esta empresa." },
+        { status: 403 }
+      );
     }
 
     // Validate that all integrationIds in nodes belong to the current user
     const validation = await validateWorkflowIntegrations(
       body.nodes,
-      session.user.id,
+      session.user.id
     );
     if (!validation.valid) {
       return NextResponse.json(
         { error: "Invalid integration references in workflow" },
-        { status: 403 },
+        { status: 403 }
       );
     }
 
@@ -78,20 +132,12 @@ export async function POST(request: Request) {
       nodes = [createDefaultTriggerNode()];
     }
 
-    // Generate "Untitled N" name if the provided name is "Untitled Workflow"
-    let workflowName = body.name;
-    if (body.name === "Untitled Workflow") {
-      const userWorkflows = await db.query.workflows.findMany({
-        where: eq(workflows.userId, session.user.id),
-      });
-      const count = userWorkflows.length + 1;
-      workflowName = `Untitled ${count}`;
-    }
+    const workflowName = await nombreDelWorkflow(body.name, session.user.id);
 
     // Nodes from API/agent callers may lack data.type (the UI always sets
     // it); without it the executor silently skips the node. Normalize at
     // write time so every saved workflow is runnable.
-    const normalizedNodes = (nodes as Array<Record<string, unknown>>).map((n) => ({
+    const normalizedNodes = (nodes as Record<string, unknown>[]).map((n) => ({
       ...n,
       data: {
         ...(n.data as Record<string, unknown>),
@@ -101,6 +147,10 @@ export async function POST(request: Request) {
 
     // Generate workflow ID first
     const workflowId = generateId();
+
+    // El proyecto del workflow: el que venga del pedido (si es de una empresa
+    // donde la persona es miembro) o el proyecto por defecto de la empresa.
+    const projectId = await resolverProyecto(body, session.user.id);
 
     const newWorkflow = await db.transaction(async (tx) => {
       const [created] = await tx
@@ -112,16 +162,16 @@ export async function POST(request: Request) {
           nodes: normalizedNodes,
           edges: body.edges,
           userId: session.user.id,
+          ...(projectId ? { projectId } : {}),
         })
         .returning();
-      if (body.organizationId)
-        await tx
-          .insert(managementWorkflowScopes)
-          .values({
-            workflowId,
-            organizationId: body.organizationId,
-            assignedBy: session.user.id,
-          });
+      if (body.organizationId) {
+        await tx.insert(managementWorkflowScopes).values({
+          workflowId,
+          organizationId: body.organizationId,
+          assignedBy: session.user.id,
+        });
+      }
       return created;
     });
 
@@ -137,7 +187,7 @@ export async function POST(request: Request) {
         error:
           error instanceof Error ? error.message : "Failed to create workflow",
       },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }

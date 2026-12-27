@@ -33,6 +33,7 @@ import "./resend";
 import "./slack";
 import "./stripe";
 import "./superagent";
+import "./telegram";
 import "./tiendanube";
 import "./v0";
 import "./vtex";

@@ -23,8 +23,10 @@ export const metadata: Metadata = {
 };
 
 /**
- * La home es pública para quien llega desde un buscador y directa al trabajo
- * para quien ya tiene sesión: no hay redirección ni pantalla intermedia.
+ * La home es pública para quien llega desde un buscador (la landing) y directa
+ * al trabajo para quien ya tiene sesión: sus empresas, sin pantalla intermedia.
+ * La lista de proyectos vive en /projects y se llega desde la navegacion: el
+ * home no cambia sin que lo decida Leo.
  */
 export default async function Home() {
   const session = await auth.api.getSession({ headers: await headers() });

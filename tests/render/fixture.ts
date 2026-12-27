@@ -143,6 +143,7 @@ export function fakeWorkflows(
       nodos: unknown[];
       aristas: unknown[];
       actualizado: string;
+      activo: boolean;
     }
   >([
     [
@@ -153,6 +154,7 @@ export function fakeWorkflows(
         nodos: nodes,
         aristas: [],
         actualizado: "2026-12-16T18:00:00.000Z",
+        activo: false,
       },
     ],
   ]);
@@ -236,6 +238,7 @@ export function fakeWorkflows(
           id: w.id,
           nombre: w.nombre,
           actualizado: w.actualizado,
+          activo: w.activo,
         }))
       ),
     obtener: (id: string) => {
@@ -267,6 +270,75 @@ export function fakeWorkflows(
         });
       }
       store.set(id, { ...found, nodos });
+      return Promise.resolve({ ok: true as const });
+    },
+    crear: (request: {
+      nombre: string;
+      nodos: unknown[];
+      aristas: unknown[];
+    }): Promise<{ ok: true; id: string } | { ok: false; error: string }> => {
+      const id = `wf-nuevo-${store.size + 1}`;
+      store.set(id, {
+        id,
+        nombre: request.nombre,
+        nodos: request.nodos,
+        aristas: request.aristas,
+        actualizado: "2026-12-24T12:00:00.000Z",
+        activo: false,
+      });
+      return Promise.resolve({ ok: true as const, id });
+    },
+    borrar: (
+      id: string,
+      confirmar: boolean
+    ): Promise<
+      | { ok: true; corridas: number }
+      | { ok: false; activo?: boolean; corridas?: number; error: string }
+    > => {
+      const found = store.get(id);
+      if (!found) {
+        return Promise.resolve({
+          ok: false as const,
+          error: `No existe el workflow "${id}".`,
+        });
+      }
+      if (found.activo) {
+        return Promise.resolve({
+          ok: false as const,
+          activo: true,
+          error: "El workflow está activo.",
+        });
+      }
+      const corridasDelWorkflow = id === WORKFLOW_ID ? ejecuciones.length : 0;
+      if (corridasDelWorkflow > 0 && !confirmar) {
+        return Promise.resolve({
+          ok: false as const,
+          corridas: corridasDelWorkflow,
+          error: "El workflow tiene corridas guardadas.",
+        });
+      }
+      store.delete(id);
+      return Promise.resolve({
+        ok: true as const,
+        corridas: corridasDelWorkflow,
+      });
+    },
+    guardar: (
+      id: string,
+      request: { nodos: unknown[]; aristas: unknown[] }
+    ): Promise<{ ok: true } | { ok: false; error: string }> => {
+      const found = store.get(id);
+      if (!found) {
+        return Promise.resolve({
+          ok: false as const,
+          error: `No existe el workflow "${id}".`,
+        });
+      }
+      store.set(id, {
+        ...found,
+        nodos: request.nodos,
+        aristas: request.aristas,
+      });
       return Promise.resolve({ ok: true as const });
     },
   };

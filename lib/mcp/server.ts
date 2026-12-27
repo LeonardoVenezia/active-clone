@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { canRunWithCompanyVariables } from "@/lib/company/run-policy";
 import { companyVariableKeys } from "@/lib/company-variables";
 import { managementWorkflowScopes } from "@/lib/console/schema";
@@ -13,6 +13,7 @@ import {
   type Workflow,
   workflowExecutionLogs,
   workflowExecutions,
+  workflowShares,
   workflows,
 } from "@/lib/db/schema";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
@@ -53,7 +54,7 @@ const ms = (duration: string | null): number | null => {
   return Number.isFinite(value) ? value : null;
 };
 
-async function scopedWorkflow(workflowId: string, organizationId: string) {
+async function scopedWorkflow(workflowId: string, projectId: string) {
   const [row] = await db
     .select({
       id: workflows.id,
@@ -62,17 +63,11 @@ async function scopedWorkflow(workflowId: string, organizationId: string) {
       edges: workflows.edges,
       ownerId: workflows.userId,
       updatedAt: workflows.updatedAt,
+      active: workflows.active,
     })
     .from(workflows)
-    .innerJoin(
-      managementWorkflowScopes,
-      eq(managementWorkflowScopes.workflowId, workflows.id)
-    )
     .where(
-      and(
-        eq(workflows.id, workflowId),
-        eq(managementWorkflowScopes.organizationId, organizationId)
-      )
+      and(eq(workflows.id, workflowId), eq(workflows.projectId, projectId))
     )
     .limit(1);
   return row ?? null;
@@ -97,7 +92,7 @@ function companyScopeFor(
     return {
       ok: false,
       error:
-        "Las variables de empresa todavía no están habilitadas para ejecutar este workflow.",
+        "Este workflow usa variables de empresa y todavía no están habilitadas para ejecutar. Las habilita quien administra active-clone en Vercel, proyecto active-clone, Settings, Environment Variables (COMPANY_VARIABLES_RUNTIME_ENABLED=1) y volver a desplegar; los valores los carga el dueño o un admin en la app, Empresa, Variables.",
     };
   }
   return { ok: true, scope: { userId: row.ownerId, organizationId } };
@@ -117,7 +112,8 @@ function datosScopeFor(
   if (!datosEnabled()) {
     return {
       ok: false,
-      error: "Datos no está disponible para este workflow todavía.",
+      error:
+        "Este workflow usa Datos y el almacenamiento de datos está apagado en esta instalación, así que la corrida no puede guardar ni leer nada. Lo prende quien administra active-clone en Vercel, proyecto active-clone, Settings, Environment Variables: DATOS_STORAGE_ENABLED=1, y volver a desplegar. Mientras tanto el workflow se puede editar y publicar igual.",
     };
   }
   return {
@@ -127,14 +123,24 @@ function datosScopeFor(
   };
 }
 
-export function mcpContext(
-  userId: string,
-  organizationId: string,
-  memberRole: string
-): McpContext {
+export function mcpContext({
+  userId,
+  organizationId,
+  memberRole,
+  scopes = [],
+  projectId = organizationId,
+}: {
+  userId: string;
+  organizationId: string;
+  memberRole: string;
+  scopes?: string[];
+  projectId?: string;
+}): McpContext {
   return {
     organizacionId: organizationId,
+    proyectoId: projectId,
     usuarioId: userId,
+    permisos: { alcances: scopes },
     repo: pgDatosRepo,
     datosHabilitado: datosEnabled(),
     workflows: {
@@ -144,23 +150,21 @@ export function mcpContext(
             id: workflows.id,
             nombre: workflows.name,
             actualizado: workflows.updatedAt,
+            activo: workflows.active,
           })
           .from(workflows)
-          .innerJoin(
-            managementWorkflowScopes,
-            eq(managementWorkflowScopes.workflowId, workflows.id)
-          )
-          .where(eq(managementWorkflowScopes.organizationId, organizationId))
+          .where(eq(workflows.projectId, projectId))
           .orderBy(desc(workflows.updatedAt))
           .limit(LIST_LIMIT);
         return rows.map((row) => ({
           id: row.id,
           nombre: row.nombre,
           actualizado: row.actualizado.toISOString(),
+          activo: row.activo,
         }));
       },
       async obtener(id: string): Promise<WorkflowDetail | null> {
-        const row = await scopedWorkflow(id, organizationId);
+        const row = await scopedWorkflow(id, projectId);
         if (!row) {
           return null;
         }
@@ -168,16 +172,17 @@ export function mcpContext(
           id: row.id,
           nombre: row.name,
           actualizado: row.updatedAt.toISOString(),
+          activo: row.active,
           nodos: row.nodes,
           aristas: row.edges,
         };
       },
       async guardarNodos(id: string, nodos: unknown[]) {
-        const row = await scopedWorkflow(id, organizationId);
+        const row = await scopedWorkflow(id, projectId);
         if (!row) {
           return {
             ok: false as const,
-            error: `No existe el workflow "${id}" en esta empresa.`,
+            error: `No existe el workflow "${id}" en este proyecto.`,
           };
         }
         await db
@@ -186,11 +191,120 @@ export function mcpContext(
           .where(eq(workflows.id, id));
         return { ok: true as const };
       },
+      async crear(request: {
+        nombre: string;
+        nodos: unknown[];
+        aristas: unknown[];
+      }) {
+        try {
+          const id = await db.transaction(async (tx) => {
+            const [created] = await tx
+              .insert(workflows)
+              .values({
+                name: request.nombre,
+                nodes: request.nodos as Workflow["nodes"],
+                edges: request.aristas as Workflow["edges"],
+                userId,
+                projectId,
+              })
+              .returning({ id: workflows.id });
+            if (!created) {
+              throw new Error("insert sin fila");
+            }
+            await tx.insert(managementWorkflowScopes).values({
+              workflowId: created.id,
+              organizationId,
+              assignedBy: userId,
+            });
+            return created.id;
+          });
+          return { ok: true as const, id };
+        } catch (cause) {
+          return {
+            ok: false as const,
+            error: `No se pudo crear el workflow: ${cause instanceof Error ? cause.message : "error desconocido"}.`,
+          };
+        }
+      },
+      async borrar(workflowId: string, confirmar: boolean) {
+        const row = await scopedWorkflow(workflowId, projectId);
+        if (!row) {
+          return {
+            ok: false as const,
+            error: `No existe el workflow "${workflowId}" en este proyecto.`,
+          };
+        }
+        if (row.active) {
+          return {
+            ok: false as const,
+            activo: true,
+            error: "El workflow está activo.",
+          };
+        }
+        const [total] = await db
+          .select({ n: count() })
+          .from(workflowExecutions)
+          .where(eq(workflowExecutions.workflowId, workflowId));
+        const corridas = Number(total?.n ?? 0);
+        if (corridas > 0 && !confirmar) {
+          return {
+            ok: false as const,
+            corridas,
+            error: "El workflow tiene corridas guardadas.",
+          };
+        }
+        await db.transaction(async (tx) => {
+          const ejecuciones = await tx
+            .select({ id: workflowExecutions.id })
+            .from(workflowExecutions)
+            .where(eq(workflowExecutions.workflowId, workflowId));
+          if (ejecuciones.length > 0) {
+            await tx.delete(workflowExecutionLogs).where(
+              inArray(
+                workflowExecutionLogs.executionId,
+                ejecuciones.map((e) => e.id)
+              )
+            );
+          }
+          await tx
+            .delete(workflowExecutions)
+            .where(eq(workflowExecutions.workflowId, workflowId));
+          await tx
+            .delete(workflowShares)
+            .where(eq(workflowShares.workflowId, workflowId));
+          await tx
+            .delete(managementWorkflowScopes)
+            .where(eq(managementWorkflowScopes.workflowId, workflowId));
+          await tx.delete(workflows).where(eq(workflows.id, workflowId));
+        });
+        return { ok: true as const, corridas };
+      },
+      async guardar(
+        workflowId: string,
+        request: { nodos: unknown[]; aristas: unknown[] }
+      ) {
+        const row = await scopedWorkflow(workflowId, projectId);
+        if (!row) {
+          return {
+            ok: false as const,
+            error: `No existe el workflow "${workflowId}" en este proyecto.`,
+          };
+        }
+        await db
+          .update(workflows)
+          .set({
+            nodes: request.nodos as Workflow["nodes"],
+            edges: request.aristas as Workflow["edges"],
+            updatedAt: new Date(),
+          })
+          .where(eq(workflows.id, workflowId));
+        return { ok: true as const };
+      },
       async historial(request: {
         workflowId: string;
         limite: number;
       }): Promise<HistoryPage> {
-        const row = await scopedWorkflow(request.workflowId, organizationId);
+        const row = await scopedWorkflow(request.workflowId, projectId);
         if (!row) {
           return { total: 0, ejecuciones: [] };
         }
@@ -231,7 +345,7 @@ export function mcpContext(
         workflowId: string,
         ejecucionId: string
       ): Promise<ExecutionDetail | null> {
-        const row = await scopedWorkflow(workflowId, organizationId);
+        const row = await scopedWorkflow(workflowId, projectId);
         if (!row) {
           return null;
         }
@@ -297,7 +411,7 @@ export function mcpContext(
         return { ejecucion, pasos, totalPasos: Number(totalPasos?.n ?? 0) };
       },
       async ejecutar(request: RunRequest): Promise<RunOutcome> {
-        const row = await scopedWorkflow(request.workflowId, organizationId);
+        const row = await scopedWorkflow(request.workflowId, projectId);
         if (!row) {
           return { ok: false, error: "Ese workflow no es de esta empresa." };
         }
