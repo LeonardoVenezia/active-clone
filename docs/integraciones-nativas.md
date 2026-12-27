@@ -52,6 +52,8 @@ Aviso sobre el dato: en esa copia los 252 flujos figuran inactivos, así que sir
 | Klaviyo | Private API key + revision | Guardar perfil, Registrar evento |
 | SendGrid | API key | Enviar mail, Listar plantillas |
 | Jotform | API key | Listar envios, Listar formularios |
+| ClickUp | Token personal | Crear tarea, Listar tareas |
+| ElevenLabs | API key | Texto a audio, Listar voces |
 
 ### Nativo, ya estaba
 
@@ -63,10 +65,8 @@ Alegra, ARCA, Bsale, Chatwoot, Chilexpress, Clerk, Conekta, Correo Argentino, Cu
 | --- | --- | --- |
 | MailerLite | Alternativa barata para listas chicas | API key |
 | ActiveCampaign | Automatizaciones de mail con CRM | API key + URL de la cuenta |
-| ClickUp | Tareas y proyectos | API token |
 | HubSpot | CRM | Private app token |
 | Pipedrive | CRM | API token |
-| ElevenLabs | Audio y notas de voz | API key |
 | Google Maps | Validar direcciones de envío | API key |
 | Supabase | Base de datos para los nodos de datos | Service key |
 
@@ -170,6 +170,8 @@ Medido en reloj de pared, desde el primer archivo hasta los tests en verde. El p
 | Klaviyo | 25 s | JSON:API con header de revisión |
 | SendGrid | 20 s | Texto plano o plantilla |
 | Jotform | 18 s | Respuestas aplanadas por pregunta |
+| ClickUp | 18 s | Token sin Bearer |
+| ElevenLabs | 25 s | Audio binario a base64 |
 
 Lo que come tiempo de verdad no es escribir: es verificar contra la API real de cada proveedor, que necesita la cuenta y la clave.
 
