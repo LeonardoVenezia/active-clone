@@ -26,6 +26,7 @@ import "./composio";
 import "./conekta";
 import "./correoargentino";
 import "./culqi";
+import "./dlocal";
 import "./enviopack";
 import "./estafeta";
 import "./facturama";

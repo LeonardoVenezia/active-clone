@@ -25,6 +25,14 @@ export async function hmacSha256Base64(
   key: Uint8Array,
   value: string
 ): Promise<string> {
+  return toBase64(await hmacSha256(key, value));
+}
+
+/** Raw HMAC-SHA256 bytes of a UTF-8 string, with a raw-bytes key. */
+export async function hmacSha256(
+  key: Uint8Array,
+  value: string
+): Promise<Uint8Array> {
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
     key as unknown as ArrayBuffer,
@@ -37,7 +45,7 @@ export async function hmacSha256Base64(
     cryptoKey,
     new TextEncoder().encode(value)
   );
-  return toBase64(new Uint8Array(signature));
+  return new Uint8Array(signature);
 }
 
 export function toBase64(bytes: Uint8Array): string {
@@ -55,4 +63,15 @@ export function fromBase64(value: string): Uint8Array {
     bytes[index] = binary.charCodeAt(index);
   }
   return bytes;
+}
+
+/** HMAC-SHA256 of a UTF-8 string, as lowercase hex, with a raw-bytes key. */
+export async function hmacSha256Hex(
+  key: Uint8Array,
+  value: string
+): Promise<string> {
+  const signature = await hmacSha256(key, value);
+  return Array.from(signature)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 }

@@ -91,6 +91,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Conekta**: Create Order, Get Order, Refund Order
 - **Correo Argentino**: Get Shipping Rates, List Branches, Import Shipment
 - **Culqi**: Create Charge, Get Charge
+- **dLocal**: Create Payment, Get Payment
 - **Envíopack**: Get Shipping Rates, Create Shipment, Get Shipment, Get Tracking, Get Label, List Branches
 - **Estafeta**: Get Rates
 - **Facturama**: Create Invoice, Cancel Invoice, Get Invoice, Download Invoice, List Invoices
