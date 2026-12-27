@@ -27,6 +27,7 @@ import "./enviopack";
 import "./fal";
 import "./firecrawl";
 import "./github";
+import "./jumpseller";
 import "./linear";
 import "./mercadolibre";
 import "./mercadopago";
