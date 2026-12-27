@@ -12,6 +12,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { ErrorEnDialogo } from "@/components/ui/error-en-dialogo";
+import {
+  errorDeRespuesta,
+  type MensajeDeError,
+  mensajeDeError,
+} from "@/lib/errors/mensaje-de-accion";
 
 type Version = {
   id: string;
@@ -52,6 +58,8 @@ export function PublishControls({
   const [publishing, setPublishing] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [publishError, setPublishError] = useState<MensajeDeError | null>(null);
+  const [restoreError, setRestoreError] = useState<MensajeDeError | null>(null);
 
   const load = useCallback(async () => {
     if (!workflowId) {
@@ -92,13 +100,21 @@ export function PublishControls({
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        toast.error(body.error ?? "No se pudo publicar.");
+        const fallo = mensajeDeError(
+          errorDeRespuesta(response.status, body),
+          "publicar"
+        );
+        setPublishError(fallo);
+        toast.error(fallo.titulo, { description: fallo.detalle });
         return;
       }
+      setPublishError(null);
       toast.success(`Publicado: ahora corre la versión ${body.version}.`);
       await load();
-    } catch {
-      toast.error("No se pudo publicar.");
+    } catch (error) {
+      const fallo = mensajeDeError(error, "publicar");
+      setPublishError(fallo);
+      toast.error(fallo.titulo, { description: fallo.detalle });
     } finally {
       setPublishing(false);
     }
@@ -116,15 +132,23 @@ export function PublishControls({
       );
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        toast.error(body.error ?? "No se pudo volver a esa versión.");
+        const fallo = mensajeDeError(
+          errorDeRespuesta(response.status, body),
+          "volver-a-version"
+        );
+        setRestoreError(fallo);
+        toast.error(fallo.titulo, { description: fallo.detalle });
         return;
       }
+      setRestoreError(null);
       toast.success(body.message ?? "La versión quedó en el borrador.");
       // El lienzo tiene que mostrar la versión restaurada: recargamos para no
       // dejar el borrador viejo en pantalla y pisar lo restaurado al guardar.
       setTimeout(() => window.location.reload(), 900);
-    } catch {
-      toast.error("No se pudo volver a esa versión.");
+    } catch (error) {
+      const fallo = mensajeDeError(error, "volver-a-version");
+      setRestoreError(fallo);
+      toast.error(fallo.titulo, { description: fallo.detalle });
     } finally {
       setRestoringId(null);
     }
@@ -189,6 +213,12 @@ export function PublishControls({
                 </span>
               )}
             </div>
+
+            {(publishError || restoreError) && (
+              <ErrorEnDialogo
+                error={(publishError ?? restoreError) as MensajeDeError}
+              />
+            )}
 
             {isOwner ? (
               <div className="flex flex-wrap items-center gap-2">

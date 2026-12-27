@@ -23,11 +23,13 @@ import { CodeEditor } from "@/components/ui/code-editor";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api-client";
+import { mensajeDeError } from "@/lib/errors/mensaje-de-accion";
 import { integrationsAtom } from "@/lib/integrations-store";
 import type { IntegrationType } from "@/lib/types/integration";
 import { generateWorkflowCode } from "@/lib/workflow-codegen";
 import { getWorkflowFunctionName } from "@/lib/workflow-codegen-shared";
 import {
+  canEditWorkflowAtom,
   clearNodeStatusesAtom,
   clearWorkflowAtom,
   currentWorkflowIdAtom,
@@ -36,7 +38,6 @@ import {
   deleteNodeAtom,
   edgesAtom,
   isGeneratingAtom,
-  canEditWorkflowAtom,
   isWorkflowOwnerAtom,
   newlyCreatedNodeIdAtom,
   nodesAtom,
@@ -113,7 +114,9 @@ export function ConfigurationOverlay({ overlayId }: ConfigurationOverlayProps) {
   // Auto-fix invalid integration references
   const globalIntegrations = useAtomValue(integrationsAtom);
   useEffect(() => {
-    if (!(selectedNode && isOwner)) return;
+    if (!(selectedNode && isOwner)) {
+      return;
+    }
 
     const actionType = selectedNode.data.config?.actionType as
       | string
@@ -122,14 +125,18 @@ export function ConfigurationOverlay({ overlayId }: ConfigurationOverlayProps) {
       | string
       | undefined;
 
-    if (!(actionType && currentIntegrationId)) return;
+    if (!(actionType && currentIntegrationId)) {
+      return;
+    }
 
     const action = findActionById(actionType);
     const integrationType: IntegrationType | undefined =
       (action?.integration as IntegrationType | undefined) ||
       SYSTEM_ACTION_INTEGRATIONS[actionType];
 
-    if (!integrationType) return;
+    if (!integrationType) {
+      return;
+    }
 
     const validIntegrations = globalIntegrations.filter(
       (i) => i.type === integrationType
@@ -153,7 +160,9 @@ export function ConfigurationOverlay({ overlayId }: ConfigurationOverlayProps) {
 
   const handleUpdateConfig = useCallback(
     (key: string, value: string) => {
-      if (!selectedNode) return;
+      if (!selectedNode) {
+        return;
+      }
       updateNodeData({
         id: selectedNode.id,
         data: {
@@ -166,7 +175,9 @@ export function ConfigurationOverlay({ overlayId }: ConfigurationOverlayProps) {
 
   const handleUpdateLabel = useCallback(
     (label: string) => {
-      if (!selectedNode) return;
+      if (!selectedNode) {
+        return;
+      }
       updateNodeData({ id: selectedNode.id, data: { label } });
     },
     [selectedNode, updateNodeData]
@@ -174,14 +185,18 @@ export function ConfigurationOverlay({ overlayId }: ConfigurationOverlayProps) {
 
   const handleUpdateDescription = useCallback(
     (description: string) => {
-      if (!selectedNode) return;
+      if (!selectedNode) {
+        return;
+      }
       updateNodeData({ id: selectedNode.id, data: { description } });
     },
     [selectedNode, updateNodeData]
   );
 
   const handleToggleEnabled = useCallback(() => {
-    if (!selectedNode) return;
+    if (!selectedNode) {
+      return;
+    }
     updateNodeData({
       id: selectedNode.id,
       data: { enabled: selectedNode.data.enabled === false },
@@ -205,7 +220,9 @@ export function ConfigurationOverlay({ overlayId }: ConfigurationOverlayProps) {
   }, [selectedNode, deleteNode, closeAll, push]);
 
   const handleCopyCode = useCallback(() => {
-    if (!selectedNode) return;
+    if (!selectedNode) {
+      return;
+    }
     navigator.clipboard.writeText(generateNodeCode(selectedNode));
     toast.success("Código copiado");
   }, [selectedNode]);
@@ -226,7 +243,9 @@ export function ConfigurationOverlay({ overlayId }: ConfigurationOverlayProps) {
       confirmLabel: "Delete",
       confirmVariant: "destructive" as const,
       onConfirm: async () => {
-        if (!currentWorkflowId) return;
+        if (!currentWorkflowId) {
+          return;
+        }
         try {
           await api.workflow.deleteExecutions(currentWorkflowId);
           clearNodeStatuses();
@@ -315,20 +334,23 @@ export function ConfigurationOverlay({ overlayId }: ConfigurationOverlayProps) {
   const handleDeleteWorkflow = () => {
     push(ConfirmOverlay, {
       title: "Eliminar workflow",
-      message: `Are you sure you want to delete "${currentWorkflowName}"? This will permanently delete the workflow. This cannot be undone.`,
+      message: `¿Seguro que querés eliminar "${currentWorkflowName}"? Se borra para siempre y no se puede deshacer.`,
       confirmLabel: "Eliminar workflow",
       confirmVariant: "destructive" as const,
       destructive: true,
       onConfirm: async () => {
-        if (!currentWorkflowId) return;
+        if (!currentWorkflowId) {
+          return;
+        }
         try {
           await api.workflow.delete(currentWorkflowId);
           closeAll();
-          toast.success("Workflow deleted successfully");
+          toast.success("Flujo eliminado");
           window.location.href = "/";
         } catch (error) {
           console.error("Failed to delete workflow:", error);
-          toast.error("No se pudo eliminar el workflow. Probá de nuevo.");
+          const fallo = mensajeDeError(error, "borrar-flujo");
+          toast.error(fallo.titulo, { description: fallo.detalle });
         }
       },
     });
@@ -445,10 +467,10 @@ export function ConfigurationOverlay({ overlayId }: ConfigurationOverlayProps) {
                     Limpiar
                   </Button>
                   {isOwner && (
-                  <Button onClick={handleDeleteWorkflow} variant="ghost">
-                    <Trash2 className="mr-2 size-4" />
-                    Eliminar
-                  </Button>
+                    <Button onClick={handleDeleteWorkflow} variant="ghost">
+                      <Trash2 className="mr-2 size-4" />
+                      Eliminar
+                    </Button>
                   )}
                 </div>
               )}
@@ -680,7 +702,7 @@ export function ConfigurationOverlay({ overlayId }: ConfigurationOverlayProps) {
         {/* Preload Code tab - always render but hide when not active */}
         {showCodeTab && (
           <div
-            className={`flex flex-col ${activeTab === "code" ? "" : "invisible absolute -z-10"}`}
+            className={`flex flex-col ${activeTab === "code" ? "" : "-z-10 invisible absolute"}`}
           >
             <div className="flex shrink-0 items-center justify-between border-b bg-muted/30 px-3 py-2">
               <div className="flex items-center gap-2">

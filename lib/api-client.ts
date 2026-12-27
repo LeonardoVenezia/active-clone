@@ -267,14 +267,16 @@ function processStreamLine(
   }
 }
 
-function processStreamChunk(params: {
+type StreamChunk = {
   value: Uint8Array;
   decoder: TextDecoder;
   onUpdate: (data: WorkflowData) => void;
   state: StreamState;
   onEvent?: (msg: StreamMessage) => void;
-}): void {
-  const { value, decoder, onUpdate, state, onEvent } = params;
+};
+
+function processStreamChunk(chunk: StreamChunk): void {
+  const { value, decoder, onUpdate, state, onEvent } = chunk;
   state.buffer += decoder.decode(value, { stream: true });
 
   // Process complete JSONL lines
@@ -286,9 +288,9 @@ function processStreamChunk(params: {
   }
 }
 
-/** Cuerpo del pedido de generación: sólo manda lo que vino. */
-function cuerpoDeGenerateStream(params: {
+type GenerateStreamOptions = {
   prompt: string;
+  onUpdate: (data: WorkflowData) => void;
   existingWorkflow?: {
     nodes: WorkflowNode[];
     edges: WorkflowEdge[];
@@ -297,13 +299,17 @@ function cuerpoDeGenerateStream(params: {
   toolkits?: string[];
   model?: string;
   evalMode?: string;
-}): Record<string, unknown> {
-  const { prompt, existingWorkflow, toolkits, model, evalMode } = params;
-  const ai =
+  onEvent?: (msg: StreamMessage) => void;
+};
+
+function buildGenerateBody(options: GenerateStreamOptions): string {
+  const { prompt, existingWorkflow, toolkits, model, evalMode } = options;
+  const search =
     typeof window === "undefined"
       ? null
-      : new URLSearchParams(window.location.search).get("ai");
-  return {
+      : new URLSearchParams(window.location.search);
+  const ai = search?.get("ai");
+  return JSON.stringify({
     prompt,
     existingWorkflow,
     builder: "tools",
@@ -311,7 +317,53 @@ function cuerpoDeGenerateStream(params: {
     ...(model ? { model } : {}),
     ...(evalMode ? { evalMode } : {}),
     ...(ai ? { ai } : {}),
+  });
+}
+
+async function leerErrorDeRespuesta(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { error?: string };
+    return body.error || "";
+  } catch {
+    return "";
+  }
+}
+
+async function consumirStream(
+  body: ReadableStream<Uint8Array>,
+  options: GenerateStreamOptions
+): Promise<WorkflowData> {
+  const { onUpdate, onEvent, existingWorkflow } = options;
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  const state: StreamState = {
+    buffer: "",
+    currentData: existingWorkflow
+      ? {
+          nodes: existingWorkflow.nodes || [],
+          edges: existingWorkflow.edges || [],
+          name: existingWorkflow.name,
+        }
+      : { nodes: [], edges: [] },
   };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      processStreamChunk({ value, decoder, onUpdate, state, onEvent });
+    }
+
+    // A server-reported failure must reach the caller, not be swallowed by the line parser.
+    if (state.streamError) {
+      throw new Error(state.streamError);
+    }
+    return state.currentData;
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 export const aiApi = {
@@ -328,45 +380,18 @@ export const aiApi = {
       body: JSON.stringify({ prompt, existingWorkflow }),
     }),
   generateStream: async (
-    prompt: string,
-    onUpdate: (data: WorkflowData) => void,
-    opciones?: {
-      existingWorkflow?: {
-        nodes: WorkflowNode[];
-        edges: WorkflowEdge[];
-        name?: string;
-      };
-      toolkits?: string[];
-      model?: string;
-      evalMode?: string;
-      onEvent?: (msg: StreamMessage) => void;
-    }
+    options: GenerateStreamOptions
   ): Promise<WorkflowData> => {
-    const { existingWorkflow, toolkits, model, evalMode, onEvent } =
-      opciones ?? {};
     const response = await fetch("/api/ai/generate", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(
-        cuerpoDeGenerateStream({
-          prompt,
-          existingWorkflow,
-          toolkits,
-          model,
-          evalMode,
-        })
-      ),
+      body: buildGenerateBody(options),
     });
 
     if (!response.ok) {
-      let detail = "";
-      try {
-        detail = (await response.json())?.error || "";
-      } catch {
-        /* no body */
-      }
+      const detail = await leerErrorDeRespuesta(response);
       throw new Error(
         detail ||
           `The AI request failed (status ${response.status}). Your prompt was kept; try again.`
@@ -377,38 +402,7 @@ export const aiApi = {
       throw new Error("No response body");
     }
 
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    const state: StreamState = {
-      buffer: "",
-      currentData: existingWorkflow
-        ? {
-            nodes: existingWorkflow.nodes || [],
-            edges: existingWorkflow.edges || [],
-            name: existingWorkflow.name,
-          }
-        : { nodes: [], edges: [] },
-    };
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-
-        if (done) {
-          break;
-        }
-
-        processStreamChunk({ value, decoder, onUpdate, state, onEvent });
-      }
-
-      // A server-reported failure must reach the caller, not be swallowed by the line parser.
-      if (state.streamError) {
-        throw new Error(state.streamError);
-      }
-      return state.currentData;
-    } finally {
-      reader.releaseLock();
-    }
+    return consumirStream(response.body, options);
   },
 };
 

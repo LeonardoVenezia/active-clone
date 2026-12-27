@@ -35,6 +35,7 @@ import {
 import { PublishControls } from "@/components/workflow/publish-controls";
 import { api } from "@/lib/api-client";
 import { authClient, useSession } from "@/lib/auth-client";
+import { mensajeDeError } from "@/lib/errors/mensaje-de-accion";
 import { integrationsAtom } from "@/lib/integrations-store";
 import { manualInputFields } from "@/lib/manual-input";
 import type { IntegrationType } from "@/lib/types/integration";
@@ -887,11 +888,12 @@ function useWorkflowActions(state: ReturnType<typeof useWorkflowState>) {
         }
         try {
           await api.workflow.delete(currentWorkflowId);
-          toast.success("Workflow deleted successfully");
+          toast.success("Flujo eliminado");
           window.location.href = "/";
         } catch (error) {
           console.error("Failed to delete workflow:", error);
-          toast.error("Failed to delete workflow. Please try again.");
+          const fallo = mensajeDeError(error, "borrar-flujo");
+          toast.error(fallo.titulo, { description: fallo.detalle });
         }
       },
     });

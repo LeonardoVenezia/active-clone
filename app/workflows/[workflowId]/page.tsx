@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { NodeConfigPanel } from "@/components/workflow/node-config-panel";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { api } from "@/lib/api-client";
+import { mensajeDeError } from "@/lib/errors/mensaje-de-accion";
 import {
   integrationsAtom,
   integrationsLoadedAtom,
@@ -529,7 +530,8 @@ const WorkflowEditor = ({ params }: WorkflowPageProps) => {
       setHasUnsavedChanges(false);
     } catch (error) {
       console.error("Failed to save workflow:", error);
-      toast.error("Failed to save workflow");
+      const fallo = mensajeDeError(error, "guardar");
+      toast.error(fallo.titulo, { description: fallo.detalle });
     } finally {
       setIsSaving(false);
     }

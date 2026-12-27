@@ -22,10 +22,15 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { CodeEditor } from "@/components/ui/code-editor";
+import { ErrorEnDialogo } from "@/components/ui/error-en-dialogo";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { withActionDefaults } from "@/lib/action-config-defaults";
 import { api } from "@/lib/api-client";
+import {
+  type MensajeDeError,
+  mensajeDeError,
+} from "@/lib/errors/mensaje-de-accion";
 import { integrationsAtom } from "@/lib/integrations-store";
 import type { IntegrationType } from "@/lib/types/integration";
 import { generateWorkflowCode } from "@/lib/workflow-codegen";
@@ -171,6 +176,8 @@ export const PanelInner = () => {
   const [showClearWorkflowAlert, setShowClearWorkflowAlert] = useState(false);
   const [showDeleteWorkflowAlert, setShowDeleteWorkflowAlert] = useState(false);
   const [isDeletingWorkflow, setIsDeletingWorkflow] = useState(false);
+  const [deleteError, setDeleteError] = useState<MensajeDeError | null>(null);
+  const [runsError, setRunsError] = useState<MensajeDeError | null>(null);
   const clearNodeStatuses = useSetAtom(clearNodeStatusesAtom);
   const setPendingIntegrationNodes = useSetAtom(pendingIntegrationNodesAtom);
   const [newlyCreatedNodeId, setNewlyCreatedNodeId] = useAtom(
@@ -320,17 +327,14 @@ export const PanelInner = () => {
       return;
     }
 
+    setRunsError(null);
     try {
       await api.workflow.deleteExecutions(currentWorkflowId);
       clearNodeStatuses();
       setShowDeleteRunsAlert(false);
     } catch (error) {
       console.error("Failed to delete runs:", error);
-      const errorMessage =
-        error instanceof Error
-          ? error.message
-          : "No se pudieron borrar las ejecuciones";
-      toast.error(errorMessage);
+      setRunsError(mensajeDeError(error, "borrar-ejecuciones"));
     }
   };
 
@@ -481,17 +485,19 @@ export const PanelInner = () => {
       return;
     }
     setIsDeletingWorkflow(true);
+    setDeleteError(null);
     try {
       // Runs reference the workflow, so remove them first
       await api.workflow.deleteExecutions(currentWorkflowId);
       await api.workflow.delete(currentWorkflowId);
-      toast.success("Workflow eliminado");
+      toast.success("Flujo eliminado");
       window.location.href = "/workflows";
     } catch (error) {
       console.error("Failed to delete workflow:", error);
-      toast.error("No se pudo eliminar el workflow. Probá de nuevo.");
+      // El diálogo queda abierto con el motivo a la vista: si se cierra solo,
+      // parece que no pasó nada.
+      setDeleteError(mensajeDeError(error, "borrar-flujo"));
       setIsDeletingWorkflow(false);
-      setShowDeleteWorkflowAlert(false);
     }
   };
 
@@ -793,6 +799,7 @@ export const PanelInner = () => {
                 puede deshacer.
               </AlertDialogDescription>
             </AlertDialogHeader>
+            {runsError && <ErrorEnDialogo error={runsError} />}
             <AlertDialogFooter>
               <AlertDialogCancel>Cancelar</AlertDialogCancel>
               <AlertDialogAction onClick={handleDeleteAllRuns}>
@@ -813,6 +820,7 @@ export const PanelInner = () => {
                 No se puede deshacer.
               </AlertDialogDescription>
             </AlertDialogHeader>
+            {deleteError && <ErrorEnDialogo error={deleteError} />}
             <AlertDialogFooter>
               <AlertDialogCancel disabled={isDeletingWorkflow}>
                 Cancelar

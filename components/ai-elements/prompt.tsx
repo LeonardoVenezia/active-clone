@@ -104,9 +104,9 @@ export function AIPrompt({ workflowId, onWorkflowCreated }: AIPromptProps) {
         }
 
         // Use streaming API with incremental updates
-        const workflowData = await api.ai.generateStream(
+        const workflowData = await api.ai.generateStream({
           prompt,
-          (partialData) => {
+          onUpdate: (partialData) => {
             // Update UI incrementally with animated edges
             const edgesWithAnimatedType = (partialData.edges || []).map((edge) => ({
               ...edge,
@@ -148,8 +148,8 @@ export function AIPrompt({ workflowId, onWorkflowCreated }: AIPromptProps) {
               fitView({ padding: 0.2, duration: 200 });
             }, 0);
           },
-          { existingWorkflow }
-        );
+          existingWorkflow,
+        });
 
         console.log("[AI Prompt] Received final workflow data");
         console.log("[AI Prompt] Nodes:", workflowData.nodes?.length || 0);
