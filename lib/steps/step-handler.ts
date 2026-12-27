@@ -22,6 +22,7 @@ import type {
 } from "../reliability/types";
 import type { TemplateDiagnostic } from "../template-diagnostics";
 
+import { credentialValuesFor, scrubCredentialValues } from "./credential-scrub";
 import { redactSensitiveData } from "../utils/redact";
 import {
   logStepAttemptDb,
@@ -399,14 +400,23 @@ export async function withStepLogging<TInput extends StepInput, TOutput>(
   const loggedInput = stripInternalFields(input);
   const logInfo = await logStepStart(context, loggedInput);
   const { accion, conEfecto, retrySettings } = reintentoDelPaso(input, context);
+  // Secretos de la conexión de este paso, para taparlos aunque viajen en un texto.
+  const credentialValues = credentialValuesFor(
+    (input as { integrationId?: string }).integrationId
+  );
 
-  const describe = (error: unknown, intentos: number) =>
-    describirFallaDePaso({
+  const describe = (error: unknown, intentos: number) => {
+    const described = describirFallaDePaso({
       error,
       attempts: intentos,
       context,
       input: input as unknown as Record<string, unknown>,
     });
+    return {
+      ...described,
+      errorMessage: scrubCredentialValues(described.errorMessage, credentialValues),
+    };
+  };
 
   let attempts = 0;
 
@@ -418,14 +428,15 @@ export async function withStepLogging<TInput extends StepInput, TOutput>(
     rawResult?: unknown,
     preserveData?: unknown
   ) => {
+    const cleanError = scrubCredentialValues(errorMessage, credentialValues);
     const loggedOutput = options?.preserveErrorData
-      ? { data: preserveData, error: errorMessage }
-      : (rawResult ?? { message: errorMessage });
+      ? { data: preserveData, error: cleanError }
+      : (rawResult ?? { message: cleanError });
     await logStepComplete({
       logInfo,
       status: "error",
-      output: loggedOutput,
-      error: errorMessage,
+      output: scrubCredentialValues(loggedOutput, credentialValues),
+      error: cleanError,
       extra: { attempts, failure },
     });
     // If this step should also log workflow completion, do it now
@@ -445,7 +456,7 @@ export async function withStepLogging<TInput extends StepInput, TOutput>(
       await logStepComplete({
         logInfo,
         status: "success",
-        output: loggedOutput,
+        output: scrubCredentialValues(loggedOutput, credentialValues),
         extra: { attempts },
       });
       await avisarFinDeWorkflow(context);

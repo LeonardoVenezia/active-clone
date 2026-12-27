@@ -1,6 +1,8 @@
 // Chatwoot API: https://developers.chatwoot.com/api-reference/introduction
 // Application API: per-user access token from Profile Settings, account id from the URL.
 // Works the same on Chatwoot Cloud and on a self-hosted instance (base URL is a field).
+import { assertOutboundUrl } from "@/lib/net/outbound-url";
+
 export const DEFAULT_CHATWOOT_URL = "https://app.chatwoot.com";
 export const NOT_CONFIGURED_ERROR =
   "Chatwoot URL, access token or account id is not configured. Please add them in Project Integrations.";
@@ -30,7 +32,9 @@ export async function chatwootRequest(
   if (!hasChatwootCredentials(credentials) || !accountId) {
     throw new Error(NOT_CONFIGURED_ERROR);
   }
-  const url = `${chatwootBaseUrl(credentials)}/api/v1/accounts/${accountId}${path}`;
+  const url = assertOutboundUrl(
+    `${chatwootBaseUrl(credentials)}/api/v1/accounts/${accountId}${path}`
+  );
   const response = await fetch(url, {
     method: init.method ?? "GET",
     headers: {
@@ -68,7 +72,7 @@ export async function chatwootRequest(
 
 /** Profile of the token's user: the cheapest authenticated call, and it returns the account id. */
 export async function chatwootProfile(credentials: Credentials): Promise<unknown> {
-  const url = `${chatwootBaseUrl(credentials)}/api/v1/profile`;
+  const url = assertOutboundUrl(`${chatwootBaseUrl(credentials)}/api/v1/profile`);
   const response = await fetch(url, {
     headers: { api_access_token: (credentials.CHATWOOT_API_TOKEN ?? "").trim() },
   });
