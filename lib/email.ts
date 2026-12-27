@@ -5,7 +5,7 @@ import { Resend } from "resend";
 export async function sendPasswordResetEmail(email: string, url: string) {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM_EMAIL;
-  if (!apiKey || !from) {
+  if (!(apiKey && from)) {
     throw new Error("Password reset email is not configured");
   }
   const result = await new Resend(apiKey).emails.send({
@@ -23,16 +23,18 @@ export async function sendPasswordResetEmail(email: string, url: string) {
 export async function sendAccountVerificationEmail(email: string, url: string) {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM_EMAIL;
-  if (!apiKey || !from)
+  if (!(apiKey && from)) {
     throw new Error("Account verification email is not configured");
+  }
   const result = await new Resend(apiKey).emails.send({
     from,
     to: email,
     subject: "Confirm your Active-clone email",
     text: `Confirm your email address using this link:\n${url}\n\nThe link expires in one hour. You can keep using Active-clone without confirming. If you did not create this account or request this email, ignore it.`,
   });
-  if (result.error)
+  if (result.error) {
     throw new Error("Account verification email could not be sent");
+  }
 }
 
 /**
@@ -47,7 +49,7 @@ export async function sendRunFailureEmail(options: {
 }) {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM_EMAIL;
-  if (!apiKey || !from) {
+  if (!(apiKey && from)) {
     throw new Error("El aviso por mail no está configurado");
   }
   const result = await new Resend(apiKey).emails.send({
