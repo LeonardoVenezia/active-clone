@@ -1,4 +1,4 @@
-import { WEBPAY_ENDPOINT, buildHeaders, resolveHost } from "./steps/shared";
+import { WEBPAY_ENDPOINT, buildHeaders, resolveHost } from "./steps/config";
 
 // Webpay has no read-only endpoint that validates credentials, so the test asks
 // for a token that cannot exist. A 401 means the commerce code or the API key
