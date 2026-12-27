@@ -270,8 +270,13 @@ export function TemplateBadgeInput({
       const nodeExists = doesNodeExist(fullMatch, nodes);
       badge.className = nodeExists
         ? "inline-flex items-center gap-1 rounded bg-blue-500/10 px-1.5 py-0.5 text-blue-600 dark:text-blue-400 font-mono text-xs border border-blue-500/20 mx-0.5"
-        : "inline-flex items-center gap-1 rounded bg-red-500/10 px-1.5 py-0.5 text-red-600 dark:text-red-400 font-mono text-xs border border-red-500/20 mx-0.5";
+        : "inline-flex items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-700 dark:text-amber-400 font-mono text-xs border border-amber-500/30 mx-0.5";
       badge.contentEditable = "false";
+      if (!nodeExists) {
+        // No es un error del editor: la referencia todavía no existe en el flujo.
+        badge.title =
+          "Esta referencia todavía no apunta a un paso del flujo. Revisá el nombre del paso o volvé a elegirlo.";
+      }
       badge.setAttribute("data-template", fullMatch);
       // Use current node label for display
       badge.textContent = getDisplayTextForTemplate(fullMatch, nodes);

@@ -33,7 +33,7 @@ export const Controls = () => {
         className="border hover:bg-black/5 disabled:opacity-100 dark:hover:bg-white/5 disabled:[&>svg]:text-muted-foreground"
         onClick={handleZoomIn}
         size="icon"
-        title="Zoom in"
+        title="Acercar"
         variant="secondary"
       >
         <ZoomIn className="size-4" />
@@ -42,7 +42,7 @@ export const Controls = () => {
         className="border hover:bg-black/5 disabled:opacity-100 dark:hover:bg-white/5 disabled:[&>svg]:text-muted-foreground"
         onClick={handleZoomOut}
         size="icon"
-        title="Zoom out"
+        title="Alejar"
         variant="secondary"
       >
         <ZoomOut className="size-4" />
@@ -51,7 +51,7 @@ export const Controls = () => {
         className="border hover:bg-black/5 disabled:opacity-100 dark:hover:bg-white/5 disabled:[&>svg]:text-muted-foreground"
         onClick={handleFitView}
         size="icon"
-        title="Fit view"
+        title="Ajustar a la vista"
         variant="secondary"
       >
         <Maximize2 className="size-4" />

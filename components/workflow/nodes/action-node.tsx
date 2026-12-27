@@ -11,6 +11,7 @@ import {
   Database,
   EyeOff,
   GitBranch,
+  Repeat,
   GitMerge,
   Sigma,
   Timer,
@@ -275,6 +276,7 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
   const [loopOpen, setLoopOpen] = useState(false);
   // Si no hay lugar abajo, el overlay se abre hacia arriba.
   const [loopOpenUp, setLoopOpenUp] = useState(false);
+  const [loopMaxHeight, setLoopMaxHeight] = useState(420);
   const [loopSelectedStep, setLoopSelectedStep] = useState<string | null>(null);
   const rf = useReactFlow();
   const allNodes = useAtomValue(nodesAtom);
@@ -435,11 +437,28 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
             if (!loopOpen) {
               const position = allNodes.find((n) => n.id === id)?.position;
               if (position) {
+                const top = rf.flowToScreenPosition({
+                  x: position.x,
+                  y: position.y,
+                });
                 const bottom = rf.flowToScreenPosition({
                   x: position.x,
                   y: position.y + 192,
                 });
-                setLoopOpenUp(bottom.y > window.innerHeight * 0.55);
+                // Se mide contra el lienzo, no contra la ventana: así no tapa
+                // la barra de herramientas ni se sale del canvas.
+                const canvas = (
+                  document.querySelector(".react-flow") as HTMLElement | null
+                )?.getBoundingClientRect();
+                const limitTop = canvas ? canvas.top : 0;
+                const limitBottom = canvas ? canvas.bottom : window.innerHeight;
+                const roomAbove = top.y - limitTop - 16;
+                const roomBelow = limitBottom - bottom.y - 16;
+                const up = roomBelow < Math.min(320, roomAbove);
+                setLoopOpenUp(up);
+                setLoopMaxHeight(
+                  Math.max(160, Math.min(420, up ? roomAbove : roomBelow))
+                );
               }
             }
             setLoopOpen((open) => !open);
@@ -452,6 +471,14 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
               ? ` · ${nestedLoops} ${nestedLoops === 1 ? "Loop adentro" : "Loops adentro"}`
               : ""}
           </span>
+          {/* Con avisos no hay ancho para la frase: un icono avisa que hay un
+              Loop adentro sin gastar lugar. */}
+          {nestedLoops > 0 && loopWarningsCount > 0 && (
+            <Repeat
+              aria-label={`${nestedLoops} Loop adentro`}
+              className="size-3 shrink-0 text-muted-foreground"
+            />
+          )}
           {/* El conteo de avisos va aparte y no se encoge: es el dato que no se
               puede perder cuando el resumen no entra. */}
           {loopWarningsCount > 0 && (
@@ -472,9 +499,10 @@ export const ActionNode = memo(({ data, selected, id }: ActionNodeProps) => {
         // aristas no se mueven. Tapa lo que haya abajo mientras esta abierto.
         <div
           className={cn(
-            "nodrag absolute left-0 z-50 max-h-[min(70vh,420px)] w-[340px] overflow-y-auto rounded-lg border border-border bg-card p-2 shadow-xl",
+            "nodrag absolute left-0 z-50 w-[340px] overflow-y-auto rounded-lg border border-border bg-card p-2 shadow-xl",
             loopOpenUp ? "bottom-full mb-1" : "top-full mt-1"
           )}
+          style={{ maxHeight: loopMaxHeight }}
           onPointerDown={(event) => event.stopPropagation()}
         >
           <LoopStepsRows

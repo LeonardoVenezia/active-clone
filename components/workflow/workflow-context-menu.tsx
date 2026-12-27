@@ -68,7 +68,7 @@ export function WorkflowContextMenu({
       const edgeId = menuState.edgeId;
       onClose();
       openOverlay(ConfirmOverlay, {
-        title: "Delete Connection",
+        title: "Borrar conexión",
         message:
           "Are you sure you want to delete this connection? This action cannot be undone.",
         confirmLabel: "Delete",
@@ -180,7 +180,7 @@ export function WorkflowContextMenu({
       {menuState.type === "edge" && (
         <MenuItem
           icon={<Link2Off className="size-4" />}
-          label="Delete Connection"
+          label="Borrar conexión"
           onClick={handleDeleteEdge}
           variant="destructive"
         />

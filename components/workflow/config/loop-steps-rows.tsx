@@ -84,7 +84,7 @@ function RowButton({
     <button
       aria-label={label}
       className={cn(
-        "rounded-md border border-border p-[3px] text-muted-foreground transition-colors",
+        "flex size-6 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors",
         "hover:border-foreground/30 hover:text-foreground",
         disabled && "cursor-not-allowed opacity-40 hover:text-muted-foreground"
       )}

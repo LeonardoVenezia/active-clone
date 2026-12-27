@@ -511,7 +511,7 @@ export function DeleteConnectionOverlay({
         },
       ]}
       overlayId={overlayId}
-      title="Delete Connection"
+      title="Borrar conexión"
     >
       <p className="text-muted-foreground text-sm">
         Are you sure you want to delete this connection? Workflows using it will
