@@ -83,7 +83,7 @@ function fmtDate(value: string | Date): string {
 
 function fmtDuration(duration: string | null): string {
   const ms = Number(duration);
-  if (!duration || !Number.isFinite(ms)) {
+  if (!(duration && Number.isFinite(ms))) {
     return "";
   }
   if (ms < 1000) {
@@ -95,15 +95,14 @@ function fmtDuration(duration: string | null): string {
   return `${Math.round(ms / 60_000)} min`;
 }
 
+const COLOR_POR_ESTADO: Record<string, string> = {
+  success: "bg-emerald-500",
+  error: "bg-red-500",
+  running: "bg-amber-500",
+};
+
 function StatusDot({ status }: { status: string }) {
-  const color =
-    status === "success"
-      ? "bg-emerald-500"
-      : status === "error"
-        ? "bg-red-500"
-        : status === "running"
-          ? "bg-amber-500"
-          : "bg-muted-foreground/40";
+  const color = COLOR_POR_ESTADO[status] ?? "bg-muted-foreground/40";
   return (
     <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${color}`} />
   );
@@ -153,6 +152,65 @@ function CopyTechnical({ failure }: { failure: StepFailure }) {
   );
 }
 
+/** El detalle de un paso fallado: qué pasó, con qué dato y qué respondió el servicio. */
+function DetalleDeFalla({
+  failure,
+  error,
+}: {
+  failure: HistoryStep["failure"];
+  error: string | null;
+}) {
+  return (
+    <div className="mt-3 space-y-3 border-t pt-3">
+      {failure ? (
+        <>
+          <p className="text-sm">{failure.business.detail}</p>
+          <p className="text-muted-foreground text-sm">
+            {failure.business.hint}
+          </p>
+          <dl className="grid gap-2 text-xs sm:grid-cols-2">
+            <div className="rounded-md border bg-muted/30 p-2">
+              <dt className="text-muted-foreground">Acción</dt>
+              <dd className="break-words font-mono">
+                {failure.actionType || "—"}
+              </dd>
+            </div>
+            <div className="rounded-md border bg-muted/30 p-2">
+              <dt className="text-muted-foreground">Dato que falló</dt>
+              <dd className="break-words font-mono">
+                {failure.parameter
+                  ? `${failure.parameter.key}${failure.parameter.value ? ` = ${failure.parameter.value}` : ""}`
+                  : "El servicio no indicó un dato puntual"}
+              </dd>
+            </div>
+            <div className="rounded-md border bg-muted/30 p-2 sm:col-span-2">
+              <dt className="text-muted-foreground">
+                Respuesta del servicio
+                {failure.provider?.status
+                  ? ` (HTTP ${failure.provider.status})`
+                  : ""}
+              </dt>
+              <dd className="break-words font-mono">
+                {failure.provider?.message ?? "—"}
+              </dd>
+            </div>
+          </dl>
+          <div className="flex flex-wrap items-center gap-2">
+            <CopyTechnical failure={failure} />
+            {failure.retryable && (
+              <span className="text-muted-foreground text-xs">
+                Es una falla pasajera: se puede reintentar.
+              </span>
+            )}
+          </div>
+        </>
+      ) : (
+        <p className="break-words text-sm">{error}</p>
+      )}
+    </div>
+  );
+}
+
 function StepRow({ step }: { step: HistoryStep }) {
   const [open, setOpen] = useState(step.status === "error");
   const failed = step.status === "error";
@@ -192,53 +250,7 @@ function StepRow({ step }: { step: HistoryStep }) {
       </button>
 
       {open && failed && (
-        <div className="mt-3 space-y-3 border-t pt-3">
-          {failure ? (
-            <>
-              <p className="text-sm">{failure.business.detail}</p>
-              <p className="text-muted-foreground text-sm">
-                {failure.business.hint}
-              </p>
-              <dl className="grid gap-2 text-xs sm:grid-cols-2">
-                <div className="rounded-md border bg-muted/30 p-2">
-                  <dt className="text-muted-foreground">Acción</dt>
-                  <dd className="break-words font-mono">
-                    {failure.actionType || "—"}
-                  </dd>
-                </div>
-                <div className="rounded-md border bg-muted/30 p-2">
-                  <dt className="text-muted-foreground">Dato que falló</dt>
-                  <dd className="break-words font-mono">
-                    {failure.parameter
-                      ? `${failure.parameter.key}${failure.parameter.value ? ` = ${failure.parameter.value}` : ""}`
-                      : "El servicio no indicó un dato puntual"}
-                  </dd>
-                </div>
-                <div className="rounded-md border bg-muted/30 p-2 sm:col-span-2">
-                  <dt className="text-muted-foreground">
-                    Respuesta del servicio
-                    {failure.provider?.status
-                      ? ` (HTTP ${failure.provider.status})`
-                      : ""}
-                  </dt>
-                  <dd className="break-words font-mono">
-                    {failure.provider?.message ?? "—"}
-                  </dd>
-                </div>
-              </dl>
-              <div className="flex flex-wrap items-center gap-2">
-                <CopyTechnical failure={failure} />
-                {failure.retryable && (
-                  <span className="text-muted-foreground text-xs">
-                    Es una falla pasajera: se puede reintentar.
-                  </span>
-                )}
-              </div>
-            </>
-          ) : (
-            <p className="break-words text-sm">{step.error}</p>
-          )}
-        </div>
+        <DetalleDeFalla error={step.error} failure={failure} />
       )}
 
       {open && !failed && (step.error || step.attempts > 1) && (
@@ -247,6 +259,97 @@ function StepRow({ step }: { step: HistoryStep }) {
         </div>
       )}
     </li>
+  );
+}
+
+/** Pide un reintento desde el paso que falló; la corrida original no se toca. */
+async function reintentarDesde(params: {
+  run: HistoryRun;
+  fromNodeId: string | undefined;
+  setRetrying: (value: boolean) => void;
+  setMessage: (value: string | null) => void;
+  onRetried: () => void;
+}): Promise<void> {
+  const { run, fromNodeId, setRetrying, setMessage, onRetried } = params;
+  if (!fromNodeId) {
+    return;
+  }
+  setRetrying(true);
+  setMessage(null);
+  try {
+    const response = await fetch(`/api/workflows/executions/${run.id}/retry`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fromNodeId }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setMessage(data.error ?? "No se pudo reintentar.");
+      return;
+    }
+    setMessage(
+      "Reintento lanzado desde ese paso. Los pasos anteriores no se volvieron a correr."
+    );
+    onRetried();
+  } catch {
+    setMessage("No se pudo reintentar.");
+  } finally {
+    setRetrying(false);
+  }
+}
+
+/** Los pasos de la corrida, con su estado de carga. */
+function ListaDePasos({
+  loading,
+  steps,
+}: {
+  loading: boolean;
+  steps: HistoryStep[] | null;
+}) {
+  if (loading) {
+    return (
+      <p className="flex items-center gap-2 text-muted-foreground text-sm">
+        <Loader2 className="h-3.5 w-3.5 animate-spin" /> Cargando pasos…
+      </p>
+    );
+  }
+  if (!steps) {
+    return;
+  }
+  if (steps.length === 0) {
+    return (
+      <p className="text-muted-foreground text-sm">
+        Esta corrida no registró pasos.
+      </p>
+    );
+  }
+  return (
+    <ol className="space-y-2">
+      {steps.map((step) => (
+        <StepRow key={step.id} step={step} />
+      ))}
+    </ol>
+  );
+}
+
+/** Resumen de la falla de la corrida: qué pasó, qué hacer y si se avisó. */
+function ResumenDeFalla({ failure }: { failure: HistoryRun["failure"] }) {
+  if (!failure) {
+    return;
+  }
+  return (
+    <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+      <p>{failure.business.detail}</p>
+      <p className="mt-1 text-muted-foreground">{failure.business.hint}</p>
+      <p className="mt-2 text-muted-foreground text-xs">
+        {failure.streak && failure.streak > 1
+          ? `${failure.streak} corridas seguidas con error. `
+          : ""}
+        {failure.notified
+          ? "Se avisó por mail al dueño de la empresa."
+          : "No se mandó aviso por mail."}
+      </p>
+    </div>
   );
 }
 
@@ -286,7 +389,9 @@ function RunCard({
     const next = !open;
     setOpen(next);
     if (next && steps === null) {
-      void loadSteps();
+      loadSteps().catch((fallo) =>
+        console.error("[history] Failed to load steps:", fallo)
+      );
     }
   };
 
@@ -295,37 +400,14 @@ function RunCard({
     [steps]
   );
 
-  const retry = async () => {
-    const fromNodeId = failingStep?.nodeId ?? run.failure?.nodeId;
-    if (!fromNodeId) {
-      return;
-    }
-    setRetrying(true);
-    setMessage(null);
-    try {
-      const response = await fetch(
-        `/api/workflows/executions/${run.id}/retry`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fromNodeId }),
-        }
-      );
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setMessage(data.error ?? "No se pudo reintentar.");
-        return;
-      }
-      setMessage(
-        "Reintento lanzado desde ese paso. Los pasos anteriores no se volvieron a correr."
-      );
-      onRetried();
-    } catch {
-      setMessage("No se pudo reintentar.");
-    } finally {
-      setRetrying(false);
-    }
-  };
+  const retry = () =>
+    reintentarDesde({
+      run,
+      fromNodeId: failingStep?.nodeId ?? run.failure?.nodeId,
+      setRetrying,
+      setMessage,
+      onRetried,
+    });
 
   const canRetry = run.status === "error";
 
@@ -373,39 +455,10 @@ function RunCard({
 
       {open && (
         <div className="mt-3 space-y-3 border-t pt-3">
-          {loading && (
-            <p className="flex items-center gap-2 text-muted-foreground text-sm">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Cargando pasos…
-            </p>
-          )}
-          {steps && steps.length === 0 && !loading && (
-            <p className="text-muted-foreground text-sm">
-              Esta corrida no registró pasos.
-            </p>
-          )}
-          {steps && steps.length > 0 && (
-            <ol className="space-y-2">
-              {steps.map((step) => (
-                <StepRow key={step.id} step={step} />
-              ))}
-            </ol>
-          )}
+          <ListaDePasos loading={loading} steps={steps} />
 
           {run.status === "error" && run.failure && (
-            <div className="rounded-lg border bg-muted/30 p-3 text-sm">
-              <p>{run.failure.business.detail}</p>
-              <p className="mt-1 text-muted-foreground">
-                {run.failure.business.hint}
-              </p>
-              <p className="mt-2 text-muted-foreground text-xs">
-                {run.failure.streak && run.failure.streak > 1
-                  ? `${run.failure.streak} corridas seguidas con error. `
-                  : ""}
-                {run.failure.notified
-                  ? "Se avisó por mail al dueño de la empresa."
-                  : "No se mandó aviso por mail."}
-              </p>
-            </div>
+            <ResumenDeFalla failure={run.failure} />
           )}
 
           {message && <p className="text-sm">{message}</p>}
@@ -473,15 +526,21 @@ export default function History() {
     if (!signedIn) {
       return;
     }
-    void load();
+    load().catch((fallo) =>
+      console.error("[history] Failed to load runs:", fallo)
+    );
   }, [signedIn, load]);
 
   // Refresco suave mientras haya una corrida en curso.
   useEffect(() => {
-    if (!signedIn || !runs?.some((run) => run.status === "running")) {
+    if (!(signedIn && runs?.some((run) => run.status === "running"))) {
       return;
     }
-    const interval = setInterval(() => void load(), 4000);
+    const interval = setInterval(() => {
+      load().catch((fallo) =>
+        console.error("[history] Failed to refresh runs:", fallo)
+      );
+    }, 4000);
     return () => clearInterval(interval);
   }, [signedIn, runs, load]);
 
@@ -492,7 +551,7 @@ export default function History() {
         <div className="mx-auto max-w-5xl space-y-6">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h1 className="text-2xl font-bold">Historial</h1>
+              <h1 className="font-bold text-2xl">Historial</h1>
               <p className="text-muted-foreground text-sm">
                 Qué corrió, qué salió bien y, cuando algo falla, qué paso falló
                 y por qué.
@@ -516,7 +575,7 @@ export default function History() {
 
           {isPending && <p>Cargando…</p>}
 
-          {!isPending && !signedIn && (
+          {!(isPending || signedIn) && (
             <div className="space-y-3 rounded-xl border p-5">
               <p className="font-semibold">
                 Entrá para ver qué hicieron tus flujos.
