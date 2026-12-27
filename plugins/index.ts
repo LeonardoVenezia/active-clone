@@ -64,6 +64,7 @@ import "./sendgrid";
 import "./servientrega";
 import "./seur";
 import "./shopify";
+import "./siigo";
 import "./slack";
 import "./stripe";
 import "./supabase";

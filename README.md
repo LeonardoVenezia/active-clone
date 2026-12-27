@@ -129,6 +129,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Servientrega**: Query Guides, Generate Sticker, Void Guides, Create Shipment
 - **SEUR**: Get Rates, Create Shipment
 - **Shopify**: Listar pedidos, Leer pedido, Listar productos, Cambiar estado de producto
+- **Siigo**: Crear factura, Consultar factura, Listar clientes, Listar productos
 - **Slack**: Send Slack Message, List Channels, Get Channel History, List Users, Update Message, Delete Message
 - **Stripe**: Create Customer, Get Customer, Create Invoice, Search Customers, Get Payment, List Payments, Create Payment Link
 - **Supabase**: Leer filas, Insertar fila, Actualizar filas

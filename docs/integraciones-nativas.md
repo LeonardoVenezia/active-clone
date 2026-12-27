@@ -59,6 +59,7 @@ Aviso sobre el dato: en esa copia los 252 flujos figuran inactivos, así que sir
 | Supabase | URL + service role key | Leer filas, Insertar fila, Actualizar filas |
 | Envia.com | Token + entorno | Cotizar envio, Generar guia, Rastrear envio, Cancelar guia |
 | Falabella Seller Center (ampliada) | User ID + API key firmada | Get Products, Actualizar stock, Listar ordenes, Leer items de una orden |
+| Siigo | Usuario + access key (Colombia) | Crear factura, Consultar factura, Listar clientes, Listar productos. Necesita cuenta Siigo con NIT; no hay sandbox, las credenciales de prueba se piden a soporte |
 
 ### Nativo, ya estaba
 
@@ -179,6 +180,7 @@ Medido en reloj de pared, desde el primer archivo hasta los tests en verde. El p
 | Supabase | 25 s | Filtros a sintaxis PostgREST |
 | Envia.com | 35 s | Verificar el contrato en docs.envia.com antes de escribir |
 | Falabella (ampliar) | 30 s | Acciones Action=..., firma HMAC y POST para stock |
+| Siigo | 20 s | /auth contesta 400 con el cuerpo del error, no 401; Partner-Id en todas las llamadas |
 
 Lo que come tiempo de verdad no es escribir: es verificar contra la API real de cada proveedor, que necesita la cuenta y la clave.
 
