@@ -52,6 +52,9 @@ export type DirectoryConnection = {
 const OAUTH_INSTALL: Partial<Record<IntegrationType, string>> = {
   mercadolibre: "/api/integrations/mercadolibre/install",
   mercadopago: "/api/integrations/mercadopago/install",
+  // Una conexion por proveedor (lib/oauth): un clic, un consentimiento.
+  google: "/api/integrations/oauth/google/install",
+  microsoft: "/api/integrations/oauth/microsoft/install",
 };
 
 // The "composio" plugin is the bridge that runs Composio actions in workflows;
