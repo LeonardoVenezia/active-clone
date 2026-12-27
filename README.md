@@ -110,6 +110,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Jotform**: Listar envios, Listar formularios
 - **Jumpseller**: Get Store Info, List Products, Get Product, Update Variant Stock, List Orders, Get Order, Update Order
 - **Klaviyo**: Guardar perfil, Registrar evento
+- **Kommo**: Create Contact, Create Lead, List Leads, Add Note
 - **Linear**: Create Ticket, Find Issues
 - **Mailchimp**: Sumar contacto, Listar contactos
 - **Mercado Libre**: Get Order, Search Orders, Get Question, Answer Question, List Items, Stock Snapshot, Get Listing, Update Listing, Get Shipment, Get Shipping Label, Send Post-Sale Message
