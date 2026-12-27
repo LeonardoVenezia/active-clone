@@ -38,7 +38,9 @@ test("las traducciones se normalizan y toleran payloads raros", () => {
 
 test("los textos se parten en tandas de 50", () => {
   assert.deepEqual(
-    chunkTexts(Array.from({ length: 120 }, (_, i) => `t${i}`)).map((c) => c.length),
+    chunkTexts(Array.from({ length: 120 }, (_, i) => `t${i}`)).map(
+      (c) => c.length
+    ),
     [50, 50, 20]
   );
   assert.deepEqual(chunkTexts([]), []);

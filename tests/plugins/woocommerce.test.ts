@@ -10,7 +10,10 @@ import {
 
 test("la URL de la tienda se normaliza", () => {
   assert.equal(normalizeStoreUrl("mitienda.com"), "https://mitienda.com");
-  assert.equal(normalizeStoreUrl("https://mitienda.com/"), "https://mitienda.com");
+  assert.equal(
+    normalizeStoreUrl("https://mitienda.com/"),
+    "https://mitienda.com"
+  );
   assert.equal(
     normalizeStoreUrl("https://mitienda.com/tienda/"),
     "https://mitienda.com/tienda"
@@ -37,10 +40,12 @@ test("el pedido se normaliza", () => {
     currency: "ARS",
     date_created: "2026-12-27T10:00:00",
     billing: { first_name: "Ana", last_name: "Perez", email: "ana@correo.com" },
-    line_items: [{ name: "Remera &amp; <b>negra</b>", quantity: 2, total: "39800.00" }],
+    line_items: [
+      { name: "Remera &amp; <b>negra</b>", quantity: 2, total: "39800.00" },
+    ],
   });
   assert.equal(order.id, 1234);
-  assert.equal(order.total, 19900);
+  assert.equal(order.total, 19_900);
   assert.equal(order.customerName, "Ana Perez");
   assert.equal(order.items[0].name, "Remera & negra");
   assert.equal(order.items[0].quantity, 2);

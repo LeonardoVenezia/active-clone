@@ -23,18 +23,31 @@ test("el email se valida", () => {
   assert.equal(normalizeEmail("ana"), null);
 });
 
+// La API tipa cada personalizacion como Record<string, unknown> porque
+// SendGrid acepta campos que no modelamos; el tipo del test tiene que decir
+// lo mismo, no lo que nos gustaria.
+type MailBody = {
+  personalizations: Record<string, unknown>[];
+  from: { email: string; name?: string };
+  subject?: string;
+  content?: Array<{ type: string; value: string }>;
+  template_id?: string;
+};
+
 test("el cuerpo usa texto o plantilla, nunca los dos", () => {
-  const withText = mailBody({
+  const withText: MailBody = mailBody({
     to: [{ email: "ana@correo.com" }],
     from: { email: "hola@mitienda.com" },
     subject: "Hola",
     text: "Cuerpo",
   });
-  assert.equal(withText.personalizations[0].to[0].email, "ana@correo.com");
+  assert.deepEqual(withText.personalizations[0].to, [
+    { email: "ana@correo.com" },
+  ]);
   assert.equal(withText.subject, "Hola");
   assert.equal(withText.template_id, undefined);
 
-  const withTemplate = mailBody({
+  const withTemplate: MailBody = mailBody({
     to: [{ email: "ana@correo.com" }],
     from: { email: "hola@mitienda.com" },
     templateId: "d-123",
@@ -48,9 +61,10 @@ test("el cuerpo usa texto o plantilla, nunca los dos", () => {
 });
 
 test("las plantillas se normalizan y toleran payloads raros", () => {
-  assert.deepEqual(parseTemplates({ result: [{ id: "d-1", name: "Pedido" }] }), [
-    { id: "d-1", name: "Pedido", updatedAt: "" },
-  ]);
+  assert.deepEqual(
+    parseTemplates({ result: [{ id: "d-1", name: "Pedido" }] }),
+    [{ id: "d-1", name: "Pedido", updatedAt: "" }]
+  );
   assert.deepEqual(parseTemplates(null), []);
   assert.deepEqual(parseTemplates({ result: "nada" }), []);
 });

@@ -23,13 +23,19 @@ test("el texto largo se corta por oracion sin pasar el maximo", () => {
 
 test("una oracion mas larga que el maximo se parte en pedazos", () => {
   const parts = splitText("a".repeat(25), 10);
-  assert.deepEqual(parts.map((p) => p.length), [10, 10, 5]);
+  assert.deepEqual(
+    parts.map((p) => p.length),
+    [10, 10, 5]
+  );
 });
 
 test("los bytes se pasan a base64 sin Buffer", () => {
   const bytes = new Uint8Array([104, 111, 108, 97]) as Uint8Array<ArrayBuffer>;
   assert.equal(bytesToBase64(bytes), "aG9sYQ==");
-  assert.equal(bytesToBase64(new Uint8Array([]) as Uint8Array<ArrayBuffer>), "");
+  assert.equal(
+    bytesToBase64(new Uint8Array([]) as Uint8Array<ArrayBuffer>),
+    ""
+  );
 });
 
 test("las voces se normalizan y toleran payloads raros", () => {

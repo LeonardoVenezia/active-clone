@@ -45,9 +45,12 @@ test("el cuerpo del perfil tiene la forma JSON:API", () => {
 });
 
 test("el cuerpo del evento referencia metrica y perfil", () => {
-  const body = eventBody("Pedido creado", "ana@correo.com", { total: 19900 });
+  const body = eventBody("Pedido creado", "ana@correo.com", { total: 19_900 });
   assert.equal(body.data.type, "event");
-  assert.equal(body.data.attributes.metric.data.attributes.name, "Pedido creado");
+  assert.equal(
+    body.data.attributes.metric.data.attributes.name,
+    "Pedido creado"
+  );
   assert.equal(
     body.data.attributes.profile.data.attributes.email,
     "ana@correo.com"
@@ -56,7 +59,10 @@ test("el cuerpo del evento referencia metrica y perfil", () => {
 
 test("el perfil se normaliza y tolera payloads raros", () => {
   const profile = parseProfile({
-    data: { id: "p1", attributes: { email: "ana@correo.com", first_name: "Ana" } },
+    data: {
+      id: "p1",
+      attributes: { email: "ana@correo.com", first_name: "Ana" },
+    },
   });
   assert.equal(profile.id, "p1");
   assert.equal(profile.firstName, "Ana");

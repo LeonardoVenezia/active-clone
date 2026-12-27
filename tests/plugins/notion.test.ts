@@ -27,8 +27,14 @@ test("el rich text se aplana a texto", () => {
 
 test("los bloques salen como texto plano, uno por linea", () => {
   const blocks = [
-    { type: "paragraph", paragraph: { rich_text: [{ text: { content: "Primero" } }] } },
-    { type: "heading_2", heading_2: { rich_text: [{ text: { content: "Titulo" } }] } },
+    {
+      type: "paragraph",
+      paragraph: { rich_text: [{ text: { content: "Primero" } }] },
+    },
+    {
+      type: "heading_2",
+      heading_2: { rich_text: [{ text: { content: "Titulo" } }] },
+    },
     { type: "divider", divider: {} },
     { type: "child_page", child_page: { title: "Subpagina" } },
   ];
@@ -60,7 +66,10 @@ test("el ID se acepta pelado, con guiones o como URL", () => {
 });
 
 test("las propiedades se vuelven legibles segun su tipo", () => {
-  assert.equal(propertyToPlainValue({ type: "number", number: 19900 }), "19900");
+  assert.equal(
+    propertyToPlainValue({ type: "number", number: 19_900 }),
+    "19900"
+  );
   assert.equal(
     propertyToPlainValue({ type: "select", select: { name: "Pagado" } }),
     "Pagado"
@@ -72,9 +81,18 @@ test("las propiedades se vuelven legibles segun su tipo", () => {
     }),
     "mayorista, caba"
   );
-  assert.equal(propertyToPlainValue({ type: "checkbox", checkbox: true }), "si");
-  assert.equal(propertyToPlainValue({ type: "url", url: "https://x.dev" }), "https://x.dev");
-  assert.equal(propertyToPlainValue({ type: "formula", formula: { number: 3 } }), "3");
+  assert.equal(
+    propertyToPlainValue({ type: "checkbox", checkbox: true }),
+    "si"
+  );
+  assert.equal(
+    propertyToPlainValue({ type: "url", url: "https://x.dev" }),
+    "https://x.dev"
+  );
+  assert.equal(
+    propertyToPlainValue({ type: "formula", formula: { number: 3 } }),
+    "3"
+  );
   assert.equal(propertyToPlainValue(null), "");
   assert.equal(propertyToPlainValue({ type: "relation" }), "");
 });
@@ -85,7 +103,7 @@ test("una fila de base de datos sale con titulo y propiedades", () => {
     url: "https://notion.so/abc",
     properties: {
       Nombre: { type: "title", title: [{ text: { content: "Pedido 12" } }] },
-      Total: { type: "number", number: 45000 },
+      Total: { type: "number", number: 45_000 },
       Estado: { type: "select", select: { name: "Nuevo" } },
     },
   });
@@ -105,7 +123,9 @@ test("una fila de base de datos sale con titulo y propiedades", () => {
 });
 
 test("el texto se parte en parrafos y las lineas vacias se descartan", () => {
-  const blocks = textToBlocks("uno\n\ndos\n") as Array<{ paragraph: { rich_text: Array<{ text: { content: string } }> } }>;
+  const blocks = textToBlocks("uno\n\ndos\n") as Array<{
+    paragraph: { rich_text: Array<{ text: { content: string } }> };
+  }>;
   assert.equal(blocks.length, 2);
   assert.equal(blocks[0].paragraph.rich_text[0].text.content, "uno");
   assert.equal(textToBlocks("").length, 0);

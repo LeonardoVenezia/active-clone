@@ -10,7 +10,7 @@ import {
 
 test("las respuestas se vuelven texto segun su forma", () => {
   assert.equal(answerToText("Ana"), "Ana");
-  assert.equal(answerToText(19900), "19900");
+  assert.equal(answerToText(19_900), "19900");
   assert.equal(answerToText(true), "true");
   assert.equal(answerToText(["a", "b"]), "a, b");
   assert.equal(answerToText({ first: "Ana", last: "Perez" }), "");
@@ -25,7 +25,7 @@ test("el envio se aplana con la etiqueta de cada pregunta", () => {
     created_at: "2026-12-27 10:00:00",
     answers: {
       "3": { text: "Nombre", answer: "Ana" },
-      "4": { text: "Total", answer: 19900 },
+      "4": { text: "Total", answer: 19_900 },
       "5": { text: "Sin respuesta", answer: "" },
     },
   });
@@ -43,12 +43,25 @@ test("un envio invalido devuelve campos vacios", () => {
 });
 
 test("el formulario se normaliza", () => {
-  assert.deepEqual(parseForm({ id: "240123", title: "Pedidos", status: "ENABLED", count: "3" }), {
-    id: "240123",
-    title: "Pedidos",
-    status: "ENABLED",
-    count: 3,
+  assert.deepEqual(
+    parseForm({
+      id: "240123",
+      title: "Pedidos",
+      status: "ENABLED",
+      count: "3",
+    }),
+    {
+      id: "240123",
+      title: "Pedidos",
+      status: "ENABLED",
+      count: 3,
+    }
+  );
+  assert.deepEqual(parseForm(null), {
+    id: "",
+    title: "",
+    status: "",
+    count: 0,
   });
-  assert.deepEqual(parseForm(null), { id: "", title: "", status: "", count: 0 });
   assert.deepEqual(parseForms("nada"), []);
 });

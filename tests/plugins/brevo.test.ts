@@ -24,7 +24,14 @@ test("un destinatario sin arroba se descarta", () => {
 
 test("el email se normaliza y se valida", () => {
   assert.equal(normalizeEmail("  ANA@Correo.COM "), "ana@correo.com");
-  for (const value of [undefined, "", "ana", "ana@", "ana@correo", "a b@c.com"]) {
+  for (const value of [
+    undefined,
+    "",
+    "ana",
+    "ana@",
+    "ana@correo",
+    "a b@c.com",
+  ]) {
     assert.equal(normalizeEmail(value), null);
   }
 });

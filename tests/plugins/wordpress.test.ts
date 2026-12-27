@@ -19,7 +19,14 @@ test("la URL del sitio se normaliza con esquema y sin barra final", () => {
 });
 
 test("una URL invalida devuelve null en vez de romper", () => {
-  for (const value of [undefined, "", "   ", "https://", "sin punto", "http://localhost"]) {
+  for (const value of [
+    undefined,
+    "",
+    "   ",
+    "https://",
+    "sin punto",
+    "http://localhost",
+  ]) {
     assert.equal(normalizeSiteUrl(value), null);
   }
 });
@@ -69,5 +76,8 @@ test("un post invalido devuelve campos vacios", () => {
 
 test("el HTML del titulo se limpia y las entidades se resuelven", () => {
   assert.equal(stripHtml("<p>Hola&nbsp;mundo</p>"), "Hola mundo");
-  assert.equal(stripHtml("&lt;tag&gt; &quot;x&quot; &#39;y&#39;"), `<tag> "x" 'y'`);
+  assert.equal(
+    stripHtml("&lt;tag&gt; &quot;x&quot; &#39;y&#39;"),
+    `<tag> "x" 'y'`
+  );
 });

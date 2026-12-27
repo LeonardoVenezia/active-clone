@@ -56,8 +56,9 @@ async function stepHandler(
     From: withChannel(from, input.channel),
     Body: input.body ?? "",
   };
-  if ((input.mediaUrl ?? "").trim()) {
-    form.MediaUrl = input.mediaUrl.trim();
+  const mediaUrl = (input.mediaUrl ?? "").trim();
+  if (mediaUrl) {
+    form.MediaUrl = mediaUrl;
   }
 
   try {

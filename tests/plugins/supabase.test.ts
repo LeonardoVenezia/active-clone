@@ -9,7 +9,10 @@ import {
 } from "../../plugins/supabase/api";
 
 test("la URL del proyecto se arma con la referencia o la URL completa", () => {
-  assert.equal(projectUrl("abcdwxyzabcdefgh"), "https://abcdwxyzabcdefgh.supabase.co");
+  assert.equal(
+    projectUrl("abcdwxyzabcdefgh"),
+    "https://abcdwxyzabcdefgh.supabase.co"
+  );
   assert.equal(
     projectUrl("https://abcdwxyzabcdefgh.supabase.co/rest/v1"),
     "https://abcdwxyzabcdefgh.supabase.co"
@@ -27,7 +30,9 @@ test("el nombre de tabla se valida", () => {
 });
 
 test("los filtros se vuelven sintaxis de PostgREST", () => {
-  const filters = buildFilters('{"estado":"pendiente","tienda_id":7,"borrado":null}');
+  const filters = buildFilters(
+    '{"estado":"pendiente","tienda_id":7,"borrado":null}'
+  );
   assert.ok(filters);
   assert.equal(filters?.get("estado"), "eq.pendiente");
   assert.equal(filters?.get("tienda_id"), "eq.7");

@@ -28,8 +28,9 @@ async function stepHandler(
   }
   const limit = Math.min(Math.max(Number(input.limit) || 20, 1), 200);
   const query = new URLSearchParams({ PageSize: String(limit) });
-  if ((input.to ?? "").trim()) {
-    query.set("To", input.to.trim());
+  const to = (input.to ?? "").trim();
+  if (to) {
+    query.set("To", to);
   }
   try {
     const raw = await twilioRequest(

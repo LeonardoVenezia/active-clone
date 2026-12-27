@@ -18,7 +18,10 @@ test("el ID de la base se acepta pelado o desde la URL", () => {
 
 test("la tabla se acepta por nombre o por ID", () => {
   assert.equal(parseTableName("Pedidos"), "Pedidos");
-  assert.equal(parseTableName("https://airtable.com/appX/tblABCDEFGHIJKLMNOP/viw1"), "tblABCDEFGHIJKLMNOP");
+  assert.equal(
+    parseTableName("https://airtable.com/appX/tblABCDEFGHIJKLMNOP/viw1"),
+    "tblABCDEFGHIJKLMNOP"
+  );
   assert.equal(parseTableName("  "), null);
 });
 
@@ -30,11 +33,14 @@ test("los campos invalidos devuelven null", () => {
 });
 
 test("el registro se normaliza y tolera payloads raros", () => {
-  assert.deepEqual(parseRecord({ id: "rec1", createdTime: "t", fields: { A: 1 } }), {
-    id: "rec1",
-    createdTime: "t",
-    fields: { A: 1 },
-  });
+  assert.deepEqual(
+    parseRecord({ id: "rec1", createdTime: "t", fields: { A: 1 } }),
+    {
+      id: "rec1",
+      createdTime: "t",
+      fields: { A: 1 },
+    }
+  );
   assert.deepEqual(parseRecord(null), { id: "", createdTime: "", fields: {} });
   assert.deepEqual(parseRecords({ records: [{ id: "rec1" }] }).length, 1);
   assert.deepEqual(parseRecords("nada"), []);

@@ -19,7 +19,12 @@ test("el cuerpo del contacto omite los campos vacios", () => {
     properties: { email: "ana@correo.com" },
   });
   assert.deepEqual(
-    contactBody({ email: "ana@correo.com", firstName: "Ana", lastName: "", phone: " " }),
+    contactBody({
+      email: "ana@correo.com",
+      firstName: "Ana",
+      lastName: "",
+      phone: " ",
+    }),
     { properties: { email: "ana@correo.com", firstname: "Ana" } }
   );
 });

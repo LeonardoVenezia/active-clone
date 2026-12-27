@@ -93,7 +93,16 @@ test("el documento sale como texto plano con parrafos y tablas", () => {
 });
 
 test("un payload invalido devuelve vacio y no rompe", () => {
-  for (const payload of [undefined, null, "", 0, [], {}, { body: {} }, { body: null }]) {
+  for (const payload of [
+    undefined,
+    null,
+    "",
+    0,
+    [],
+    {},
+    { body: {} },
+    { body: null },
+  ]) {
     assert.equal(documentToPlainText(payload), "");
   }
 });
@@ -109,7 +118,10 @@ test("el indice final sale del ultimo elemento del cuerpo", () => {
   assert.equal(documentEndIndex(document), 89);
   assert.equal(documentEndIndex({ body: { content: [] } }), null);
   assert.equal(documentEndIndex({}), null);
-  assert.equal(documentEndIndex({ body: { content: [{ endIndex: 1 }] } }), null);
+  assert.equal(
+    documentEndIndex({ body: { content: [{ endIndex: 1 }] } }),
+    null
+  );
 });
 
 test("el titulo sale del documento y si falta queda vacio", () => {
@@ -129,7 +141,14 @@ test("el ID se acepta pelado o como URL", () => {
 });
 
 test("un ID invalido devuelve null", () => {
-  for (const payload of [undefined, "", "   ", "corto", "https://docs.google.com/document/d/", "con espacios"]) {
+  for (const payload of [
+    undefined,
+    "",
+    "   ",
+    "corto",
+    "https://docs.google.com/document/d/",
+    "con espacios",
+  ]) {
     assert.equal(parseDocumentId(payload), null);
   }
 });

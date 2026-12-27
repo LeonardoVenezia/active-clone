@@ -20,7 +20,10 @@ test("un telefono invalido devuelve null", () => {
 });
 
 test("el canal de WhatsApp agrega el prefijo", () => {
-  assert.equal(withChannel("+5491123456789", "whatsapp"), "whatsapp:+5491123456789");
+  assert.equal(
+    withChannel("+5491123456789", "whatsapp"),
+    "whatsapp:+5491123456789"
+  );
   assert.equal(withChannel("+5491123456789", "sms"), "+5491123456789");
   assert.equal(withChannel("+5491123456789", undefined), "+5491123456789");
 });

@@ -15,7 +15,10 @@ test("el geocode sale normalizado con sus componentes", () => {
         geometry: { location: { lat: -34.6037, lng: -58.3816 } },
         address_components: [
           { long_name: "Buenos Aires", types: ["locality"] },
-          { long_name: "Ciudad Autonoma de Buenos Aires", types: ["administrative_area_level_1"] },
+          {
+            long_name: "Ciudad Autonoma de Buenos Aires",
+            types: ["administrative_area_level_1"],
+          },
           { long_name: "C1043", types: ["postal_code"] },
           { long_name: "Argentina", types: ["country"] },
         ],
@@ -43,7 +46,9 @@ test("la distancia sale en metros y segundos", () => {
     status: "OK",
     origin_addresses: ["Av. Corrientes 1234"],
     destination_addresses: ["Av. Santa Fe 5678"],
-    rows: [{ elements: [{ distance: { value: 4200 }, duration: { value: 900 } }] }],
+    rows: [
+      { elements: [{ distance: { value: 4200 }, duration: { value: 900 } }] },
+    ],
   });
   assert.equal(result.meters, 4200);
   assert.equal(result.durationSeconds, 900);

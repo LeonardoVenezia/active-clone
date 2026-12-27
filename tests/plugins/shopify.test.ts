@@ -14,7 +14,10 @@ import {
 
 test("el dominio se normaliza a .myshopify.com", () => {
   assert.equal(normalizeShopDomain("mitienda"), "mitienda.myshopify.com");
-  assert.equal(normalizeShopDomain("MiTienda.myshopify.com"), "mitienda.myshopify.com");
+  assert.equal(
+    normalizeShopDomain("MiTienda.myshopify.com"),
+    "mitienda.myshopify.com"
+  );
   assert.equal(
     normalizeShopDomain("https://mitienda.myshopify.com/admin"),
     "mitienda.myshopify.com"
@@ -22,7 +25,14 @@ test("el dominio se normaliza a .myshopify.com", () => {
 });
 
 test("un dominio invalido devuelve null", () => {
-  for (const value of [undefined, "", "  ", "mitienda.com", "https://", "con espacio"]) {
+  for (const value of [
+    undefined,
+    "",
+    "  ",
+    "mitienda.com",
+    "https://",
+    "con espacio",
+  ]) {
     assert.equal(normalizeShopDomain(value), null);
   }
 });
@@ -36,7 +46,10 @@ test("la version de la API cae en el default si no tiene forma valida", () => {
 
 test("los IDs se arman y se leen como GID", () => {
   assert.equal(buildGid("Order", "123"), "gid://shopify/Order/123");
-  assert.equal(buildGid("Order", "gid://shopify/Order/9"), "gid://shopify/Order/9");
+  assert.equal(
+    buildGid("Order", "gid://shopify/Order/9"),
+    "gid://shopify/Order/9"
+  );
   assert.equal(buildGid("Order", "abc"), null);
   assert.equal(buildGid("Order", ""), null);
   assert.equal(numericId("gid://shopify/Order/123"), "123");
@@ -55,7 +68,7 @@ test("el pedido se normaliza desde GraphQL", () => {
     lineItems: { nodes: [{ title: "Remera negra", quantity: 2 }] },
   });
   assert.equal(order.name, "#1001");
-  assert.equal(order.total, 19900);
+  assert.equal(order.total, 19_900);
   assert.equal(order.currency, "ARS");
   assert.equal(order.items[0].quantity, 2);
 });
@@ -75,10 +88,19 @@ test("el producto se normaliza con variantes y stock nulo", () => {
     title: "Buzo",
     status: "ACTIVE",
     totalInventory: 12,
-    variants: { nodes: [{ id: "gid://shopify/ProductVariant/1", sku: "BUZ-M", price: "25900.0", inventoryQuantity: 5 }] },
+    variants: {
+      nodes: [
+        {
+          id: "gid://shopify/ProductVariant/1",
+          sku: "BUZ-M",
+          price: "25900.0",
+          inventoryQuantity: 5,
+        },
+      ],
+    },
   });
   assert.equal(product.inventory, 12);
-  assert.equal(product.variants[0].price, 25900);
+  assert.equal(product.variants[0].price, 25_900);
   assert.equal(product.variants[0].inventory, 5);
   assert.equal(parseProductNode({ id: "x" }).inventory, null);
 });
@@ -88,7 +110,9 @@ test("las conexiones se leen con nodes y los errores de GraphQL se juntan", () =
   assert.deepEqual(nodesOf([3]), [3]);
   assert.deepEqual(nodesOf(null), []);
   assert.equal(
-    graphqlErrors({ errors: [{ message: "Access denied" }, { message: "Bad field" }] }),
+    graphqlErrors({
+      errors: [{ message: "Access denied" }, { message: "Bad field" }],
+    }),
     "Access denied; Bad field"
   );
   assert.equal(graphqlErrors({ data: {} }), "");

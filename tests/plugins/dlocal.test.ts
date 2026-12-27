@@ -38,10 +38,7 @@ test("a different date gives a different signature", async () => {
 });
 
 test("the authorization header carries the version and the signature", () => {
-  assert.equal(
-    authorizationHeader("abc"),
-    "V2-HMAC-SHA256, Signature: abc"
-  );
+  assert.equal(authorizationHeader("abc"), "V2-HMAC-SHA256, Signature: abc");
 });
 
 test("environments map to their hosts and the API version is 2.1", () => {
