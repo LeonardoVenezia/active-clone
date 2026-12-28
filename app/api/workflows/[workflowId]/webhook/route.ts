@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { start } from "workflow/api";
+import { withRunSlot } from "@/lib/billing/entitlements";
 import { companyVariableKeys } from "@/lib/company-variables";
 import { db } from "@/lib/db";
 import { validateWorkflowIntegrations } from "@/lib/db/integrations";
@@ -219,16 +220,30 @@ export async function POST(
     // Parse request body
     const body = await request.json().catch(() => ({}));
 
-    // Create execution record
-    const [execution] = await db
-      .insert(workflowExecutions)
-      .values({
-        workflowId,
-        userId: workflow.userId,
-        status: "running",
-        input: body,
-      })
-      .returning();
+    // El plan de la empresa decide si entra otra corrida este mes, igual que
+    // en una corrida manual: el control y el alta van en la misma transacción
+    // con lock por empresa, así dos webhooks simultáneos en el límite no pasan
+    // los dos.
+    const slot = await withRunSlot(workflowId, async (tx) => {
+      const [row] = await tx
+        .insert(workflowExecutions)
+        .values({
+          workflowId,
+          userId: workflow.userId,
+          status: "running",
+          input: body,
+          triggerKind: "webhook",
+        })
+        .returning();
+      return row;
+    });
+    if (!slot.ok) {
+      return NextResponse.json(
+        { error: slot.error },
+        { status: 409, headers: corsHeaders }
+      );
+    }
+    const execution = slot.value;
 
     console.log("[Webhook] Created execution:", execution.id);
 
