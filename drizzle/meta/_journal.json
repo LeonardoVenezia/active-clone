@@ -169,6 +169,13 @@
       "when": 1798500000000,
       "tag": "0022_draft_and_published",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798600000000,
+      "tag": "0023_bases_y_frontends",
+      "breakpoints": true
     }
   ]
 }

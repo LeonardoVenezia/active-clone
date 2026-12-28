@@ -313,6 +313,74 @@ export const workflowExecutionLogs = pgTable("workflow_execution_logs", {
   timestamp: timestamp("timestamp").notNull().defaultNow(),
 });
 
+/**
+ * Base de datos: la identidad de una colección de Datos de la empresa.
+ *
+ * Los registros NO se mueven: siguen en data_records (organization_id,
+ * collection, key). Esta tabla le da a esa colección un id, un nombre visible y
+ * un dueño, para que un workflow la referencie por id en vez de por nombre.
+ */
+export const dataBases = pgTable(
+  "data_bases",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId()),
+    organizationId: text("organization_id").notNull(),
+    projectId: text("project_id"),
+    name: text("name").notNull(),
+    // Clave de la colección en data_records: la misma que hoy usa el nodo Datos.
+    collection: text("collection").notNull(),
+    createdByUserId: text("created_by_user_id"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("data_bases_org_collection_unique").on(
+      t.organizationId,
+      t.collection
+    ),
+    index("data_bases_org_idx").on(t.organizationId),
+  ]
+);
+
+export type FrontendAccess = "publico" | "clave" | "miembros";
+
+/**
+ * Frontend: una página con identidad propia de la empresa, fuera del workflow.
+ *
+ * `page` es la especificación json-render (el mismo formato que el nodo
+ * Frontend guarda hoy). `workflowId` dice qué workflow corren sus botones. La
+ * publicación vive en la misma fila: una página publicada tiene slug y está
+ * activa; despublicar es poner active en false.
+ */
+export const frontends = pgTable(
+  "frontends",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId()),
+    organizationId: text("organization_id").notNull(),
+    projectId: text("project_id"),
+    name: text("name").notNull(),
+    // Workflow que corre la página. Null hasta que se elige uno.
+    workflowId: text("workflow_id"),
+    // biome-ignore lint/suspicious/noExplicitAny: JSONB con la especificación validada por lib/render/spec.ts
+    page: jsonb("page").$type<any>(),
+    // Publicación. Slug único: es la URL propia (/f/<slug>).
+    slug: text("slug").unique(),
+    access: text("access").notNull().default("miembros").$type<FrontendAccess>(),
+    // Hash de la clave de acceso (nunca la clave). Sólo en modo "clave".
+    passwordHash: text("password_hash"),
+    publishedAt: timestamp("published_at"),
+    active: boolean("active").notNull().default(false),
+    createdByUserId: text("created_by_user_id"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("frontends_org_idx").on(t.organizationId)]
+);
+
 // API Keys table for webhook authentication
 /**
  * Proyecto: la unidad visible. Agrupa workflows, datos y frontend dentro de una
