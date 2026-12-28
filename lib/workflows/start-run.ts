@@ -12,6 +12,7 @@ import {
   manualInputFields,
   prepareInput,
 } from "@/lib/manual-input";
+import { coleccionDeNodo } from "@/lib/recursos/resolver";
 import { executeWorkflow } from "@/lib/workflow-executor.workflow";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
 
@@ -127,6 +128,43 @@ export function prepareManualRun(
   return { ok: true, input: prepared.input };
 }
 
+/**
+ * Un nodo Datos puede referenciar su base por id (baseId). La base se resuelve
+ * acá, antes de arrancar, y el paso recibe la colección ya resuelta: el archivo
+ * de workflow no importa nada de la base ni de Node. Sin baseId, el nombre que
+ * el nodo ya tenía manda como siempre.
+ */
+async function conBasesResueltas(
+  nodes: WorkflowNode[],
+  organizationId?: string
+): Promise<WorkflowNode[]> {
+  if (!organizationId) {
+    return nodes;
+  }
+  const hayBase = nodes.some(
+    (n) => typeof n?.data?.config?.baseId === "string"
+  );
+  if (!hayBase) {
+    return nodes;
+  }
+  const resueltos: WorkflowNode[] = [];
+  for (const node of nodes) {
+    const config = node?.data?.config;
+    if (typeof config?.baseId === "string") {
+      const coleccion = await coleccionDeNodo(config, organizationId);
+      if (coleccion) {
+        resueltos.push({
+          ...node,
+          data: { ...node.data, config: { ...config, collection: coleccion } },
+        });
+        continue;
+      }
+    }
+    resueltos.push(node);
+  }
+  return resueltos;
+}
+
 /** Dueño del flujo: contra él se validan las conexiones que el flujo referencia. */
 async function workflowOwner(workflowId: string): Promise<string | null> {
   const [row] = await db
@@ -143,9 +181,13 @@ export async function startWorkflowRun(
   // Las conexiones se piden por id en tiempo de corrida (lib/credential-fetcher.ts),
   // así que antes de arrancar cada integrationId tiene que ser del dueño del flujo:
   // si no, una corrida podría usar las credenciales de otra persona.
+  const nodes = await conBasesResueltas(
+    request.nodes,
+    request.dataOrganizationId
+  );
   const owner = await workflowOwner(request.workflowId);
   if (owner) {
-    const validation = await validateWorkflowIntegrations(request.nodes, owner);
+    const validation = await validateWorkflowIntegrations(nodes, owner);
     if (!validation.valid) {
       return {
         ok: false,
@@ -184,7 +226,7 @@ export async function startWorkflowRun(
   try {
     start(executeWorkflow, [
       {
-        nodes: request.nodes,
+        nodes,
         edges: request.edges,
         triggerInput: request.input,
         executionId: execution.id,

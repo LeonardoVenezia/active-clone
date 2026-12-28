@@ -12,7 +12,6 @@ import {
   preValidateConditionExpression,
   validateConditionExpression,
 } from "@/lib/condition-validator";
-import { coleccionDeNodo } from "@/lib/recursos/resolver";
 import { resolveFieldValue } from "./field-path";
 import { createLoopBudget, MAX_LOOP_DEPTH } from "./loop-budget";
 import { exposeStepOutput } from "./loop-output";
@@ -293,17 +292,7 @@ async function executeActionStep(input: {
   dataOrganizationId?: string;
   dataCanDefineFields?: boolean;
 }) {
-  const { actionType, outputs, context } = input;
-  // Un nodo Datos puede referenciar su base por id (baseId). Se resuelve acá,
-  // en el servidor y contra la empresa de la corrida, y el paso recibe la
-  // colección como siempre. Sin baseId, el nombre guardado manda como antes.
-  let config = input.config;
-  if (actionType === "Datos" && typeof config?.baseId === "string") {
-    const coleccion = await coleccionDeNodo(config, input.dataOrganizationId);
-    if (coleccion) {
-      config = { ...config, collection: coleccion };
-    }
-  }
+  const { actionType, config, outputs, context } = input;
 
   // Build step input WITHOUT credentials, but WITH integrationId reference and logging context
   const stepInput: Record<string, unknown> = {
