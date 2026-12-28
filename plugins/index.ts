@@ -44,6 +44,7 @@ import "./firecrawl";
 import "./github";
 import "./google";
 import "./googlemaps";
+import "./holded";
 import "./hubspot";
 import "./jotform";
 import "./jumpseller";

@@ -59,6 +59,7 @@ Aviso sobre el dato: en esa copia los 252 flujos figuran inactivos, así que sir
 | Supabase | URL + service role key | Leer filas, Insertar fila, Actualizar filas |
 | Envia.com | Token + entorno | Cotizar envio, Generar guia, Rastrear envio, Cancelar guia |
 | Falabella Seller Center (ampliada) | User ID + API key firmada | Get Products, Actualizar stock, Listar ordenes, Leer items de una orden |
+| Holded | API key (Bearer, API v2) | Crear factura, Listar facturas. Necesita cuenta de Holded con el scope de escritura de ventas |
 | PayPal | Client id + secret (client credentials, sandbox o live) | Crear orden, Capturar orden, Leer orden, Reembolsar. Tiene sandbox de verdad |
 | Etsy | Keystring + shared secret | Listar listings activos, Leer listing. Solo endpoints publicos: pedidos y stock necesitan OAuth 2.0 con token de una hora y todavia no hay lane de OAuth para Etsy |
 | Amazon | Refresh token LWA + claves AWS (SP-API) | Listar pedidos, Leer pedido, Leer items de un pedido, Ver stock FBA. Necesita cuenta de vendedor con app autorizada en Seller Central; no hay sandbox |

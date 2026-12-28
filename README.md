@@ -109,6 +109,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **GitHub**: Create Issue, List Issues, Get Issue, Update Issue
 - **Google**: Crear planilla, Listar hojas, Leer rango, Escribir rango, Agregar fila, Listar eventos, Crear evento, Leer documento, Crear documento, Agregar texto al final, Reemplazar texto, Subir archivo a Drive, Bajar archivo de Drive, Listar archivos de Drive
 - **Google Maps**: Validar direccion, Distancia y tiempo
+- **Holded**: Crear factura, Listar facturas
 - **HubSpot**: Crear contacto, Buscar contactos
 - **Jotform**: Listar envios, Listar formularios
 - **Jumpseller**: Get Store Info, List Products, Get Product, Update Variant Stock, List Orders, Get Order, Update Order
