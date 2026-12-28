@@ -388,6 +388,78 @@ const mercadolibrePlugin: IntegrationPlugin = {
       ],
     },
     {
+      slug: "order-shipments",
+      label: "Envíos de una venta",
+      description:
+        "Devuelve los ids de envío de una venta. Es el paso previo para leer el envío, la etiqueta o el costo.",
+      category: "Mercado Libre",
+      stepFunction: "orderShipmentsStep",
+      stepImportPath: "order-shipments",
+      outputFields: [
+        { field: "shipmentIds", description: "Ids de envío" },
+        { field: "count", description: "Cuántos son" },
+      ],
+      configFields: [
+        {
+          key: "orderId",
+          label: "Order ID",
+          type: "template-input",
+          placeholder: "{{Get Order.id}}",
+          example: "2000012345678901",
+          required: true,
+        },
+      ],
+    },
+    {
+      slug: "shipment-costs",
+      label: "Costo del envío",
+      description:
+        "Cuánto cuesta el envío y quién lo paga: lo que pone el vendedor y lo que paga el comprador.",
+      category: "Mercado Libre",
+      stepFunction: "shipmentCostsStep",
+      stepImportPath: "shipment-costs",
+      outputFields: [
+        { field: "grossAmount", description: "Costo total" },
+        { field: "sellerCost", description: "Lo que paga el vendedor" },
+        { field: "receiverCost", description: "Lo que paga el comprador" },
+      ],
+      configFields: [
+        {
+          key: "shipmentId",
+          label: "Shipment ID",
+          type: "template-input",
+          placeholder: "{{Envíos de una venta.shipmentIds[0]}}",
+          example: "4300000000",
+          required: true,
+        },
+      ],
+    },
+    {
+      slug: "full-stock",
+      label: "Stock en Full",
+      description:
+        "Stock de un ítem en los depósitos de Envíos Full: total, disponible y el detalle de lo que no está disponible (dañado, perdido, en revisión).",
+      category: "Mercado Libre",
+      stepFunction: "fullStockStep",
+      stepImportPath: "full-stock",
+      outputFields: [
+        { field: "inventoryId", description: "inventory_id del ítem en Full" },
+        { field: "total", description: "Unidades totales en depósito" },
+        { field: "available", description: "Disponibles para vender" },
+        { field: "notAvailable", description: "No disponibles" },
+      ],
+      configFields: [
+        {
+          key: "itemId",
+          label: "Item ID",
+          type: "template-input",
+          placeholder: "{{Get Item.id}}",
+          example: "MLA1557246024",
+          required: true,
+        },
+      ],
+    },
+    {
       slug: "get-label",
       label: "Get Shipping Label",
       description: "Get the shipping label (ZPL for thermal printers)",

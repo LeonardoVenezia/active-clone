@@ -80,12 +80,16 @@ export async function mlFetch(
     return { ok: false, status: 0, error: NOT_CONFIGURED_ERROR };
   }
 
+  // Desde el 12/10/2025 Mercado Libre exige x-format-new en todo /shipments;
+  // sin ese header las respuestas viejas dejan de traer los datos nuevos.
+  const needsFormatNew = path.startsWith("/shipments");
   const call = (token: string) =>
     fetch(`${ML_API_URL}${path}`, {
       method: init.method ?? "GET",
       headers: {
         Authorization: `Bearer ${token}`,
         accept: "application/json",
+        ...(needsFormatNew ? { "x-format-new": "true" } : {}),
         ...(init.body ? { "content-type": "application/json" } : {}),
       },
       body: init.body ? JSON.stringify(init.body) : undefined,
