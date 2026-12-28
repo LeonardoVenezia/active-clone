@@ -35,6 +35,16 @@ const NAV_ITEMS: {
     isActive: (p) => p === "/workflows",
   },
   {
+    href: "/bases",
+    label: "Bases",
+    isActive: (p) => p.startsWith("/bases"),
+  },
+  {
+    href: "/frontends",
+    label: "Frontends",
+    isActive: (p) => p.startsWith("/frontends"),
+  },
+  {
     href: "/history",
     label: "History",
     isActive: (p) => p.startsWith("/history"),

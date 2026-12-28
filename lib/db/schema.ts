@@ -369,7 +369,10 @@ export const frontends = pgTable(
     page: jsonb("page").$type<any>(),
     // Publicación. Slug único: es la URL propia (/f/<slug>).
     slug: text("slug").unique(),
-    access: text("access").notNull().default("miembros").$type<FrontendAccess>(),
+    access: text("access")
+      .notNull()
+      .default("miembros")
+      .$type<FrontendAccess>(),
     // Hash de la clave de acceso (nunca la clave). Sólo en modo "clave".
     passwordHash: text("password_hash"),
     publishedAt: timestamp("published_at"),
