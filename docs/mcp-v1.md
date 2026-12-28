@@ -12,7 +12,10 @@ en rama `feat/mcp-v1`, sin merge y sin producción.
   con el header `X-empresa` (id o slug).
 - **Diez herramientas**: `catalogo_componentes`, `datos_definir_campos`,
   `datos_guardar`, `datos_listar`, `datos_obtener`, `workflow_listar`,
-  `workflow_ejecutar`, `workflow_historial`, `pagina_publicar`, `pagina_leer`.
+  `workflow_ejecutar`, `workflow_historial`, `pagina_armar`, `pagina_leer`.
+- **Cambio de nombre**: `pagina_publicar` pasó a llamarse `pagina_armar`
+  (arma la página en el nodo); `pagina_publicar` queda para la publicación en
+  `/f/<slug>`. Sin alias.
 - **json-render**: catálogo cerrado de 11 componentes y 3 acciones
   (`lib/render/catalog.ts`), validador con errores por ruta
   (`lib/render/spec.ts`), plan resuelto (`lib/render/resolve.ts`), renderer

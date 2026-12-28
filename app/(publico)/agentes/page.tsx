@@ -38,7 +38,7 @@ const HERRAMIENTAS = [
   ],
   ["workflow_historial", "Lee las últimas corridas y el detalle de cada paso."],
   [
-    "pagina_publicar",
+    "pagina_armar",
     "Publica una página generada con el catálogo de componentes.",
   ],
   ["pagina_leer", "Lee la página publicada de un workflow."],

@@ -111,12 +111,12 @@ test("workflow_listar sólo ve los workflows de la empresa", async () => {
   );
 });
 
-test("pagina_publicar devuelve los errores con su ruta", async () => {
+test("pagina_armar devuelve los errores con su ruta", async () => {
   const page = stockPage();
   (page.raiz as { hijos: Record<string, unknown>[] }).hijos.push({
     tipo: "carousel",
   });
-  const result = await call("pagina_publicar", {
+  const result = await call("pagina_armar", {
     workflowId: WORKFLOW_ID,
     pagina: page,
   });
@@ -125,8 +125,8 @@ test("pagina_publicar devuelve los errores con su ruta", async () => {
   assert.ok(errores.some((e) => e.ruta === "raiz.hijos[4].tipo"));
 });
 
-test("pagina_publicar avisa si el workflow no existe", async () => {
-  const result = await call("pagina_publicar", {
+test("pagina_armar avisa si el workflow no existe", async () => {
+  const result = await call("pagina_armar", {
     workflowId: "wf-nada",
     pagina: stockPage(),
   });

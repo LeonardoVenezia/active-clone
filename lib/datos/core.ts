@@ -62,6 +62,14 @@ export type DatosRepo = {
   count(orgId: string, collection: string): Promise<number>;
   /** Colecciones con registros, con cuántos tiene cada una. */
   collections(orgId: string): Promise<{ collection: string; count: number }[]>;
+  /**
+   * Bases de la empresa: la colección con identidad propia (id y nombre
+   * visible). Una base recién creada no tiene registros, así que no aparece en
+   * `collections` y hay que listarla aparte.
+   */
+  bases(
+    orgId: string
+  ): Promise<{ id: string; name: string; collection: string }[]>;
   /** Borra un registro. Devuelve false si no existía. */
   remove(orgId: string, collection: string, key: string): Promise<boolean>;
   /** Atomic upsert: the 5000-record check and the write run under the same per-collection lock as insertIfAbsent. */
@@ -1113,6 +1121,10 @@ export function memoryRepo(): DatosRepo {
     return r;
   };
   return {
+    async bases() {
+      // El repo en memoria no tiene tabla de bases: las bases viven en Postgres.
+      return [];
+    },
     async put(o, c, key, value) {
       const r = {
         collection: c,

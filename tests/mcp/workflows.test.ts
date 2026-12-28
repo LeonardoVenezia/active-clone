@@ -497,7 +497,7 @@ test("workflow_editar avisa cuando el guardado se lleva la pagina publicada", as
   );
   assert.equal(primero.contenido.ok, true, primero.texto);
   const publicada = await call(
-    "pagina_publicar",
+    "pagina_armar",
     { workflowId: WORKFLOW_ID, pagina: stockPage() },
     c
   );
@@ -592,6 +592,34 @@ test("datos_colecciones lista con cuantos registros y que campos", async () => {
   assert.equal(productos.cantidad, 1);
   assert.equal(productos.campos[0].name, "sku");
   assert.ok(!colecciones.some((x) => x.coleccion.startsWith("$")));
+});
+
+test("datos_colecciones incluye una base sin registros, con su id y nombre", async () => {
+  const base = memoryRepo();
+  const repo = {
+    ...base,
+    bases: async () => [
+      {
+        id: "base-abc12345",
+        name: "Clientes 2026",
+        collection: "clientes_2026",
+      },
+    ],
+  };
+  const c = ctx({ repo });
+  const result = await call("datos_colecciones", {}, c);
+  assert.equal(result.contenido.ok, true);
+  const colecciones = result.contenido.colecciones as {
+    id: string | null;
+    nombre: string | null;
+    clave: string;
+    cantidad: number;
+  }[];
+  const nueva = colecciones.find((x) => x.clave === "clientes_2026");
+  assert.ok(nueva, "la base sin registros tiene que aparecer");
+  assert.equal(nueva.id, "base-abc12345");
+  assert.equal(nueva.nombre, "Clientes 2026");
+  assert.equal(nueva.cantidad, 0);
 });
 
 test("datos_definir_campos avisa que los registros existentes no se validan", async () => {

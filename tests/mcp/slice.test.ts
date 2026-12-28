@@ -111,7 +111,7 @@ test("un agente arma el caso chico de punta a punta por MCP", async () => {
   }
 
   // 4. Publica la página json-render y ve el resumen de lo que se va a mostrar.
-  const publicada = await tool(ctx, "pagina_publicar", {
+  const publicada = await tool(ctx, "pagina_armar", {
     workflowId: WORKFLOW_ID,
     pagina: stockPage(),
   });
@@ -186,7 +186,7 @@ test("la página llama al workflow con un payload y recibe el resultado", async 
   };
 
   // 1. El agente publica una página que no muestra datos: sólo llama.
-  const publicada = await tool(ctx, "pagina_publicar", {
+  const publicada = await tool(ctx, "pagina_armar", {
     workflowId: WORKFLOW_ID,
     pagina: workflowCallPage(),
   });
@@ -243,7 +243,7 @@ test("la página publicada no expone datos de otra empresa", async () => {
     clave: "SKU-A",
     valor: { sku: "SKU-A" },
   });
-  await tool(ctx, "pagina_publicar", {
+  await tool(ctx, "pagina_armar", {
     workflowId: WORKFLOW_ID,
     pagina: stockPage(),
   });

@@ -3,6 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { and, count, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { dataBases } from "@/lib/db/schema";
 import {
   DATOS_LIMITS,
   type DatosRecord,
@@ -339,6 +340,17 @@ export const pgDatosRepo: DatosRepo = {
       collection: r.collection,
       count: Number(r.n ?? 0),
     }));
+  },
+  async bases(o) {
+    const rows = await db
+      .select({
+        id: dataBases.id,
+        name: dataBases.name,
+        collection: dataBases.collection,
+      })
+      .from(dataBases)
+      .where(eq(dataBases.organizationId, o));
+    return rows;
   },
   async remove(o, c, key) {
     const rows = await db

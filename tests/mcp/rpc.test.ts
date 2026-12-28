@@ -105,7 +105,7 @@ test("tools/list publica las dieciocho herramientas con esquema", async () => {
       "workflow_borrar",
       "workflow_ejecutar",
       "workflow_historial",
-      "pagina_publicar",
+      "pagina_armar",
       "pagina_leer",
     ]
   );

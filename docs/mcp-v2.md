@@ -41,8 +41,10 @@ Estado al 24-dic-2026, rama `feat/mcp-agente`. Sobre la v1 (`docs/mcp-v1.md`), q
 | `workflow_borrar` | Borra un borrador o un pausado; con corridas, pide confirmar |
 | `workflow_ejecutar` | Corre, si no hay pasos de plata ni de integración |
 | `workflow_historial` | Últimas corridas y detalle de una |
-| `pagina_publicar` | Publica la página en el nodo Frontend |
+| `pagina_armar` | Arma la página y la guarda en el nodo Frontend |
 | `pagina_leer` | Lee la página publicada y su resumen |
+
+> **Cambio de nombre.** Esta herramienta se llamaba `pagina_publicar` y no publicaba nada en una URL: guardaba la página en el nodo. Ahora se llama `pagina_armar`, y `pagina_publicar` queda para la publicación real en `/f/<slug>`. Si un cliente tenía la lista de herramientas fijada, tiene que actualizarla: no hay alias.
 
 ## Por qué el filtro de pasos es una lista blanca
 

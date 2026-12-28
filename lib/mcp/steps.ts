@@ -339,13 +339,13 @@ export const PASOS_CATALOGO: PasoCatalogo[] = [
     actionType: "Frontend",
     nombre: "Frontend (página)",
     detalle:
-      "Publica la página del workflow: es lo que ve la persona. Se arma con pagina_publicar y se lee con pagina_leer.",
+      "Arma la página del workflow: es lo que ve la persona. Se arma con pagina_armar y se lee con pagina_leer.",
     parametros: [
       {
         nombre: "pagina",
         tipo: "objeto",
         detalle:
-          "La página json-render. Se publica con pagina_publicar, no editando el nodo a mano.",
+          "La página json-render. Se publica con pagina_armar, no editando el nodo a mano.",
       },
     ],
     devuelve: "Nada: publica la página.",

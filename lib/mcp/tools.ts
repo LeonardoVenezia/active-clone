@@ -525,7 +525,7 @@ const WORKFLOW_LISTAR_TOOL: McpTool = {
   name: "workflow_listar",
   title: "Listar workflows",
   description:
-    "Lista los workflows del proyecto con su id. El id es el que usan workflow_obtener, workflow_editar, workflow_ejecutar y pagina_publicar.",
+    "Lista los workflows del proyecto con su id. El id es el que usan workflow_obtener, workflow_editar, workflow_ejecutar y pagina_armar.",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   handler: async (_args, ctx) => {
     const falta = sinAlcance(ctx, "workflows:leer");
@@ -604,11 +604,11 @@ const WORKFLOW_EJECUTAR_TOOL: McpTool = {
   },
 };
 
-const PAGINA_PUBLICAR_TOOL: McpTool = {
-  name: "pagina_publicar",
-  title: "Publicar la página de un workflow",
+const PAGINA_ARMAR_TOOL: McpTool = {
+  name: "pagina_armar",
+  title: "Armar la página de un workflow",
   description:
-    "Valida una especificación json-render y la publica en el nodo Frontend del workflow. Devuelve los errores con su ruta si algo no cierra, y si publica, el resumen de lo que va a ver la persona. La página queda en /frontend/<workflowId>.",
+    "Valida una especificación json-render y la guarda en el nodo Frontend del workflow. No la publica en una URL: eso es pagina_publicar. Devuelve los errores con su ruta si algo no cierra, y si guarda, el resumen de lo que va a ver la persona.",
   inputSchema: {
     type: "object",
     properties: {
@@ -1105,7 +1105,7 @@ const WORKFLOW_EDITAR_TOOL: McpTool = {
     const advertencias = [...pasos.advertencias];
     if (paginaPrevia && !paginaNueva) {
       advertencias.push(
-        "este guardado deja el workflow sin la página publicada: el grafo nuevo no tiene el paso Frontend con su página, así que la página que estaba publicada se pierde. Se vuelve a publicar con pagina_publicar."
+        "este guardado deja el workflow sin la página publicada: el grafo nuevo no tiene el paso Frontend con su página, así que la página que estaba publicada se pierde. Se vuelve a publicar con pagina_armar."
       );
     }
     const saved = await ctx.workflows.guardar(id.value, {
@@ -1494,7 +1494,7 @@ const DATOS_COLECCIONES_TOOL: McpTool = {
   name: "datos_colecciones",
   title: "Listar colecciones",
   description:
-    "Lista las colecciones de Datos del proyecto, con cuántos registros tiene cada una y los campos definidos si los tiene. Sirve para saber qué hay antes de listar o escribir, y para no confundir una colección vacía con una que no existe.",
+    "Lista las bases y colecciones de Datos del proyecto, con su id, su nombre visible, cuántos registros tiene cada una y los campos definidos si los tiene. Incluye las bases recién creadas, que todavía no tienen registros.",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   handler: async (_args, ctx) => {
     const off = datosOff(ctx);
@@ -1505,27 +1505,48 @@ const DATOS_COLECCIONES_TOOL: McpTool = {
     if (falta) {
       return falta;
     }
-    const todas = await ctx.repo.collections(ctx.organizacionId);
+    // Unión de bases y colecciones con registros: una base recién creada no
+    // tiene registros, así que no aparece en collections() y se perdía.
+    const [todas, bases] = await Promise.all([
+      ctx.repo.collections(ctx.organizacionId),
+      ctx.repo.bases(ctx.organizacionId),
+    ]);
     const visibles = todas.filter(
       (c) =>
         c.collection !== SCHEMA_COLLECTION && c.collection !== OPS_COLLECTION
     );
+    const cantidades = new Map(visibles.map((c) => [c.collection, c.count]));
+    const porColeccion = new Map<
+      string,
+      { id: string | null; nombre: string | null }
+    >();
+    for (const base of bases) {
+      porColeccion.set(base.collection, { id: base.id, nombre: base.name });
+      if (!cantidades.has(base.collection)) {
+        cantidades.set(base.collection, 0);
+      }
+    }
+    const claves = [...cantidades.keys()].sort();
     const colecciones: {
+      id: string | null;
+      nombre: string | null;
+      clave: string;
       coleccion: string;
       cantidad: number;
       campos: { name: string }[];
     }[] = [];
-    for (const c of visibles) {
-      const campos = await datosGetFields(
-        ctx.repo,
-        ctx.organizacionId,
-        c.collection
-      );
+    for (const clave of claves) {
+      const campos = await datosGetFields(ctx.repo, ctx.organizacionId, clave);
+      const base = porColeccion.get(clave);
       colecciones.push({
-        coleccion: c.collection,
+        id: base?.id ?? null,
+        nombre: base?.nombre ?? null,
+        clave,
+        // "coleccion" se mantiene por compatibilidad: es la clave de siempre.
+        coleccion: clave,
         // "cantidad" y no "registros": en datos_listar "registros" es la lista,
         // y el mismo nombre para la lista y para el total confundía.
-        cantidad: c.count,
+        cantidad: cantidades.get(clave) ?? 0,
         campos: campos ?? [],
       });
     }
@@ -1604,7 +1625,7 @@ export const MCP_TOOLS: McpTool[] = [
   WORKFLOW_BORRAR_TOOL,
   WORKFLOW_EJECUTAR_TOOL,
   WORKFLOW_HISTORIAL_TOOL,
-  PAGINA_PUBLICAR_TOOL,
+  PAGINA_ARMAR_TOOL,
   PAGINA_LEER_TOOL,
 ];
 
