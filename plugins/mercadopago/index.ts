@@ -360,6 +360,68 @@ const mercadoPagoPlugin: IntegrationPlugin = {
         },
       ],
     },
+    {
+      slug: "create-subscription",
+      label: "Crear suscripción",
+      description:
+        "Crea una suscripción mensual o por días, con o sin plan, y devuelve el link para que el cliente la autorice.",
+      category: "Mercado Pago",
+      stepFunction: "createSubscriptionStep",
+      stepImportPath: "create-subscription",
+      outputFields: [
+        { field: "id", description: "Id de la suscripción" },
+        { field: "status", description: "Estado" },
+        { field: "initPoint", description: "Link de autorización" },
+      ],
+      configFields: [
+        { key: "reason", label: "Motivo", type: "template-input", placeholder: "Plan mensual", example: "Plan mensual", required: true },
+        { key: "amount", label: "Monto por cobro", type: "template-input", placeholder: "4999", example: "4999", required: true },
+        { key: "currency", label: "Moneda", type: "template-input", placeholder: "ARS", example: "ARS", required: true },
+        { key: "frequency", label: "Cada", type: "template-input", placeholder: "1", example: "1" },
+        {
+          key: "frequencyType",
+          label: "Unidad",
+          type: "select",
+          options: [
+            { value: "months", label: "Meses" },
+            { value: "days", label: "Días" },
+          ],
+          defaultValue: "months",
+        },
+        { key: "payerEmail", label: "Email del cliente", type: "template-input", placeholder: "{{Buscar clientes.customers[0].email}}" },
+        { key: "backUrl", label: "URL de vuelta", type: "template-input", placeholder: "https://mitienda.com/gracias" },
+      ],
+    },
+    {
+      slug: "get-subscription",
+      label: "Leer suscripción",
+      description: "Lee una suscripción por su id: estado, monto, moneda y próximo cobro.",
+      category: "Mercado Pago",
+      stepFunction: "getSubscriptionStep",
+      stepImportPath: "get-subscription",
+      outputFields: [
+        { field: "status", description: "Estado" },
+        { field: "amount", description: "Monto por cobro" },
+        { field: "nextPaymentDate", description: "Próximo cobro" },
+      ],
+      configFields: [
+        { key: "subscriptionId", label: "Id de la suscripción", type: "template-input", placeholder: "{{Crear suscripción.id}}", required: true },
+      ],
+    },
+    {
+      slug: "cancel-subscription",
+      label: "Cancelar suscripción",
+      description: "Cancela una suscripción. El cliente deja de tener cobros nuevos.",
+      category: "Mercado Pago",
+      stepFunction: "cancelSubscriptionStep",
+      stepImportPath: "cancel-subscription",
+      outputFields: [
+        { field: "status", description: "Estado después de cancelar" },
+      ],
+      configFields: [
+        { key: "subscriptionId", label: "Id de la suscripción", type: "template-input", placeholder: "{{Crear suscripción.id}}", required: true },
+      ],
+    },
   ],
 };
 

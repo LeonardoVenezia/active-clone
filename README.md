@@ -118,7 +118,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Linear**: Create Ticket, Find Issues
 - **Mailchimp**: Sumar contacto, Listar contactos
 - **Mercado Libre**: Get Order, Search Orders, Get Question, Answer Question, List Items, Stock Snapshot, Get Listing, Update Listing, Get Shipment, Envíos de una venta, Costo del envío, Stock en Full, Get Shipping Label, Send Post-Sale Message
-- **Mercado Pago**: Create Payment Link, Get Payment, Search Payments, Refund Payment, Create Customer, Search Customers, List Customer Cards
+- **Mercado Pago**: Create Payment Link, Get Payment, Search Payments, Refund Payment, Create Customer, Search Customers, List Customer Cards, Crear suscripción, Leer suscripción, Cancelar suscripción
 - **Microsoft 365**: Listar mails (Outlook), Leer un mail (Outlook), Enviar mail (Outlook), Listar eventos (Microsoft Calendar), Crear evento (Microsoft Calendar), Listar archivos (OneDrive), Subir archivo (OneDrive), Leer rango de Excel, Escribir rango de Excel
 - **Notion**: Crear pagina, Agregar contenido, Consultar base, Leer pagina
 - **Nubefact**: Create Invoice, Get Invoice, Cancel Invoice
@@ -139,7 +139,7 @@ Visit [http://localhost:3000](http://localhost:3000) to get started.
 - **Supabase**: Leer filas, Insertar fila, Actualizar filas
 - **Superagent**: Guard, Redact
 - **Telegram**: Enviar mensaje
-- **Tiendanube**: Get Order, List Products, Search Orders, Get Product, Update Stock, Search Customers, Get Customer, Create Customer
+- **Tiendanube**: Get Order, List Products, Search Orders, Get Product, Update Stock, Search Customers, Get Customer, Create Customer, Listar cupones, Crear cupon
 - **Transbank Webpay**: Create Transaction, Confirm Transaction, Get Transaction, Refund Transaction
 - **Trello**: Crear tarjeta, Mover tarjeta, Listar tarjetas
 - **Twilio**: Enviar SMS o WhatsApp, Listar mensajes

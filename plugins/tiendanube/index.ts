@@ -428,6 +428,56 @@ const tiendanubePlugin: IntegrationPlugin = {
         },
       ],
     },
+    {
+      slug: "list-coupons",
+      label: "Listar cupones",
+      description:
+        "Trae los cupones de la tienda con codigo, tipo, valor, vigencia y cuantas veces se usaron.",
+      category: "Tiendanube",
+      stepFunction: "listCouponsStep",
+      stepImportPath: "list-coupons",
+      outputFields: [
+        { field: "coupons", description: "Cupones (code, type, value, valid, startDate, endDate, usedCount)" },
+        { field: "count", description: "Cuantos volvieron" },
+      ],
+      configFields: [
+        { key: "code", label: "Codigo", type: "template-input", placeholder: "VERANO10", example: "VERANO10" },
+        { key: "valid", label: "Solo vigentes", type: "template-input", placeholder: "true", example: "true" },
+        { key: "limit", label: "Cuantos traer", type: "template-input", placeholder: "50", example: "50" },
+      ],
+    },
+    {
+      slug: "create-coupon",
+      label: "Crear cupon",
+      description:
+        "Crea un cupon de descuento: porcentaje, monto fijo o envio gratis, con vigencia y tope de usos.",
+      category: "Tiendanube",
+      stepFunction: "createCouponStep",
+      stepImportPath: "create-coupon",
+      outputFields: [
+        { field: "id", description: "Id del cupon" },
+        { field: "code", description: "Codigo" },
+      ],
+      configFields: [
+        { key: "code", label: "Codigo", type: "template-input", placeholder: "VERANO10", example: "VERANO10", required: true },
+        {
+          key: "type",
+          label: "Tipo",
+          type: "select",
+          options: [
+            { value: "percentage", label: "Porcentaje" },
+            { value: "absolute", label: "Monto fijo" },
+            { value: "shipping", label: "Envio gratis" },
+          ],
+          defaultValue: "percentage",
+        },
+        { key: "value", label: "Valor", type: "template-input", placeholder: "10", example: "10" },
+        { key: "startDate", label: "Desde (yyyy-MM-dd)", type: "template-input", placeholder: "2026-12-01" },
+        { key: "endDate", label: "Hasta (yyyy-MM-dd)", type: "template-input", placeholder: "2026-12-31" },
+        { key: "maxUses", label: "Tope de usos", type: "template-input", placeholder: "100" },
+        { key: "minPrice", label: "Compra minima", type: "template-input", placeholder: "5000" },
+      ],
+    },
   ],
 };
 
