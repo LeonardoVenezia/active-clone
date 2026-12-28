@@ -53,6 +53,7 @@ import {
 import { ActionConfigRenderer } from "./action-config-renderer";
 import { ActionGrid } from "./action-grid";
 import { LoopFieldsEditor } from "./loop-fields-editor";
+import { BasePicker, FrontendPicker } from "./recurso-pickers";
 import { SchemaBuilder, type SchemaField } from "./schema-builder";
 
 type ActionConfigProps = {
@@ -342,6 +343,11 @@ function FrontendFields({
           value={(config?.labels as string) || ""}
         />
       </div>
+      <FrontendPicker
+        config={config}
+        disabled={disabled}
+        onUpdateConfig={onUpdateConfig}
+      />
       <div className="space-y-2">
         <Label htmlFor="frontend-collection">
           Colección de Datos a mostrar
@@ -1112,6 +1118,13 @@ function DatosFields({
           </option>
         </select>
       </div>
+      {operation !== "applyTogether" && (
+        <BasePicker
+          config={config}
+          disabled={disabled}
+          onUpdateConfig={onUpdateConfig}
+        />
+      )}
       {operation !== "applyTogether" && (
         <div className="space-y-2">
           <Label htmlFor="datos-collection">Colección</Label>
