@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppHeader } from "@/components/app-header";
 import { Button } from "@/components/ui/button";
@@ -183,7 +184,12 @@ export function BasesDashboard() {
                     key={base.id}
                   >
                     <div>
-                      <p className="font-medium text-sm">{base.nombre}</p>
+                      <Link
+                        className="font-medium text-sm underline-offset-4 hover:underline"
+                        href={`/bases/${base.id}`}
+                      >
+                        {base.nombre}
+                      </Link>
                       <p className="text-muted-foreground text-xs">
                         {base.clave}
                       </p>

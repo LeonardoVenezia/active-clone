@@ -400,16 +400,75 @@ export async function datosDefineFields(
   if (!parsed.ok) {
     return { success: false, error: parsed.error };
   }
+  // El nodo escribe la lista corta (nombre:tipo:obligatorio). Si un campo ya
+  // tenía reglas definidas desde la base y sigue con el mismo tipo, se
+  // conservan: redefinir desde el workflow no borra lo que se cargó en Bases.
+  const previos = await datosGetFields(
+    repo,
+    orgId as string,
+    args.collection as string
+  );
+  const fields = parsed.fields.map((f) => {
+    const previo = previos?.find((p) => p.name === f.name && p.type === f.type);
+    return previo?.rules ? { ...f, rules: previo.rules } : f;
+  });
   await repo.put(
     orgId as string,
     SCHEMA_COLLECTION,
     args.collection as string,
-    { fields: parsed.fields }
+    { fields }
   );
   return {
     success: true,
     collection: args.collection as string,
-    fields: parsed.fields,
+    fields,
+  };
+}
+
+/**
+ * Define (o reemplaza) los campos de una colección desde una lista ya armada
+ * (objetos con tipo y reglas). Los registros existentes NO se tocan ni se
+ * revalidan: la regla nueva se aplica al próximo guardado.
+ */
+export async function datosDefineFieldsList(
+  repo: DatosRepo,
+  orgId: unknown,
+  args: { collection: unknown; fields: unknown },
+  enabled = datosEnabled()
+): Promise<DatosResult<{ collection: string; fields: FieldDef[] }>> {
+  const g = guard(orgId, enabled) ?? checkNames(args.collection);
+  if (g) {
+    return { success: false, error: g };
+  }
+  if (Array.isArray(args.fields) && args.fields.length === 0) {
+    await repo.remove(
+      orgId as string,
+      SCHEMA_COLLECTION,
+      args.collection as string
+    );
+    return {
+      success: true,
+      collection: args.collection as string,
+      fields: [],
+    };
+  }
+  if (!isValidFieldList(args.fields)) {
+    return {
+      success: false,
+      error:
+        "Los campos no son válidos: revisá los nombres, los tipos y las reglas.",
+    };
+  }
+  await repo.put(
+    orgId as string,
+    SCHEMA_COLLECTION,
+    args.collection as string,
+    { fields: args.fields }
+  );
+  return {
+    success: true,
+    collection: args.collection as string,
+    fields: args.fields,
   };
 }
 

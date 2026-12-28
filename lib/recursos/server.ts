@@ -4,6 +4,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { managementWorkflowScopes } from "@/lib/console/schema";
 import { db } from "@/lib/db";
 import {
+  dataBases,
   members,
   organizations,
   projectAccess,
@@ -129,4 +130,40 @@ export async function empresaDeWorkflow(
     .where(eq(managementWorkflowScopes.workflowId, workflowId))
     .limit(1);
   return fila?.organizationId ?? null;
+}
+
+export type BaseDeDatos = {
+  id: string;
+  nombre: string;
+  clave: string;
+  organizationId: string;
+  projectId: string | null;
+  proyecto: string | null;
+};
+
+/** La base, si la persona entra a su proyecto. Null en cualquier otro caso. */
+export async function resolverBase(
+  userId: string,
+  baseId: string
+): Promise<BaseDeDatos | null> {
+  const [base] = await db
+    .select({
+      id: dataBases.id,
+      nombre: dataBases.name,
+      clave: dataBases.collection,
+      organizationId: dataBases.organizationId,
+      projectId: dataBases.projectId,
+      proyecto: projects.name,
+    })
+    .from(dataBases)
+    .leftJoin(projects, eq(projects.id, dataBases.projectId))
+    .where(eq(dataBases.id, baseId))
+    .limit(1);
+  if (!base) {
+    return null;
+  }
+  const proyecto = base.projectId
+    ? await proyectoParaUsuario(userId, base.projectId)
+    : null;
+  return proyecto ? base : null;
 }
