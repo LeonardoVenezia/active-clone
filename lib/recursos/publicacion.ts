@@ -63,7 +63,7 @@ export async function publicacionPorSlug(
     .leftJoin(workflows, eq(workflows.id, frontends.workflowId))
     .where(and(eq(frontends.slug, slug), eq(frontends.active, true)))
     .limit(1);
-  if (!(fila && fila.workflowId)) {
+  if (!fila?.workflowId) {
     return null;
   }
   // La página publicada es la del frontend; si todavía no tiene una propia,

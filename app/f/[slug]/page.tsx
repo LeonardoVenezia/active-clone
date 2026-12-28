@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { notFound } from "next/navigation";
 import { PublicGate } from "@/components/render/public-gate";
 import { PublicPage } from "@/components/render/public-page";
 import { auth } from "@/lib/auth";
@@ -34,8 +35,9 @@ export default async function PaginaPublicada({
 }) {
   const { slug } = await params;
   const publicacion = await publicacionPorSlug(slug);
+  // Despublicada o inexistente: 404 de verdad, con la pantalla que lo explica.
   if (!publicacion?.spec) {
-    return <PublicGate pantalla="no-publicada" />;
+    notFound();
   }
   const session = await auth.api.getSession({ headers: await headers() });
   const signedIn = !!session?.user && !session.user.isAnonymous;

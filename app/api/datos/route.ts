@@ -6,8 +6,8 @@ import { frontendViewFromNodes } from "@/lib/datos/frontend";
 import { pgDatosRepo } from "@/lib/datos/repo";
 import { db } from "@/lib/db";
 import { workflowExecutionLogs, workflowExecutions } from "@/lib/db/schema";
+import { paginaDeWorkflow } from "@/lib/recursos/resolver";
 import { resolvePublishedPage } from "@/lib/render/data";
-import { pageSpecFromNodes } from "@/lib/render/published";
 import {
   integrationFromActionType,
   solutionConfigFromNodes,
@@ -42,7 +42,8 @@ export async function GET(request: Request) {
     const solution = solutionConfigFromNodes(ctx.nodes);
     // Una página json-render publicada no necesita el panel genérico: puede
     // vivir sin colección (por ejemplo, una página que sólo llama al workflow).
-    const publishedSpec = pageSpecFromNodes(ctx.nodes);
+    const pagina = await paginaDeWorkflow(ctx.nodes, ctx.organizationId);
+    const publishedSpec = pagina?.spec ?? null;
     // Datos apagado: una página publicada igual se resuelve, porque puede no
     // tocar colecciones (por ejemplo, una que sólo llama al workflow).
     const enabled = datosEnabled();
