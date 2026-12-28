@@ -16,6 +16,23 @@ After creating or modifying a plugin, regenerate registries:
 pnpm discover-plugins
 ```
 
+## Antes de exportar un parche
+
+Correr el chequeo de imports:
+
+```bash
+pnpm check:plugin-imports
+```
+
+Verifica dos cosas en todos los archivos de `plugins/`:
+
+1. Todo lo que un step importa de un archivo del repo existe como export en ese archivo.
+2. En un step, un tipo terminado en `Credentials` se importa de `../credentials`, nunca de `../api`.
+
+Sale con codigo 1 y lista `archivo:linea` de cada problema. Es un `.mjs` a proposito: corre con `node` pelado, sin tsx y sin depender del formato de modulo del repo. Tambien corre como parte de `pnpm type-check`, antes de `tsc`, para que el carril de push lo vea aunque nadie se acuerde de correrlo a mano.
+
+Existe porque el error de importar el tipo de credenciales desde `../api` aparecio cuatro veces seguidas: compila mal recien en el carril de push y cuesta un fixup cada vez.
+
 ## Plugin Architecture
 
 Each plugin lives in `plugins/[plugin-name]/` with this structure:
