@@ -1,7 +1,8 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { History, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { BaseHistorial } from "@/components/base-historial";
 import type { Registro } from "@/components/base-tipos";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +15,12 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import type { FieldDef } from "@/lib/datos/fields";
 
 /**
@@ -281,6 +288,7 @@ export function BaseRegistros({
 }) {
   const [agregando, setAgregando] = useState(false);
   const [borrando, setBorrando] = useState<Registro | null>(null);
+  const [historial, setHistorial] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
 
@@ -362,20 +370,50 @@ export function BaseRegistros({
                     {fechaCorta(registro.updatedAt)}
                   </td>
                   <td className="px-3 py-2">
-                    <Button
-                      aria-label={`Borrar el registro ${registro.key}`}
-                      onClick={() => setBorrando(registro)}
-                      size="icon"
-                      variant="ghost"
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
+                    <TooltipProvider>
+                      <div className="flex justify-end gap-1">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              aria-label={`Historial del registro ${registro.key}`}
+                              onClick={() => setHistorial(registro.key)}
+                              size="icon"
+                              variant="ghost"
+                            >
+                              <History className="size-4" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Ver el historial</TooltipContent>
+                        </Tooltip>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              aria-label={`Borrar el registro ${registro.key}`}
+                              onClick={() => setBorrando(registro)}
+                              size="icon"
+                              variant="ghost"
+                            >
+                              <Trash2 className="size-4" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Borrar el registro</TooltipContent>
+                        </Tooltip>
+                      </div>
+                    </TooltipProvider>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      ) : null}
+
+      {historial ? (
+        <BaseHistorial
+          baseId={baseId}
+          clave={historial}
+          onCerrar={() => setHistorial(null)}
+        />
       ) : null}
 
       {agregando ? (

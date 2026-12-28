@@ -109,8 +109,8 @@ export function BaseHistorial({
         <DialogHeader>
           <DialogTitle>Historial de {clave}</DialogTitle>
           <DialogDescription>
-            Cada cambio con fecha, quién y qué campo. Los cambios hechos desde
-            un workflow no aparecen acá.
+            Cada cambio con fecha, quién y qué campo. Cuando lo cambió un
+            workflow, figura con el nombre del workflow.
           </DialogDescription>
         </DialogHeader>
         <div className="max-h-[60vh] space-y-3 overflow-y-auto">
