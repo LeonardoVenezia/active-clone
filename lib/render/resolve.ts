@@ -33,6 +33,18 @@ export type ColumnPlan = { campo: string; etiqueta: string };
 
 export type ResolvedNode = { id: string } & (
   | { tipo: "section"; titulo?: string; hijos: ResolvedNode[] }
+  | {
+      tipo: "card";
+      titulo?: string;
+      descripcion?: string;
+      hijos: ResolvedNode[];
+    }
+  | {
+      tipo: "alert";
+      tono: string;
+      titulo?: string;
+      texto: string;
+    }
   | { tipo: "heading"; texto: string; nivel: string }
   | { tipo: "text"; texto: string; tenue: boolean }
   | { tipo: "stat"; etiqueta: string; valor: string }
@@ -297,6 +309,41 @@ function statValue(valor: unknown, data: PageData): string {
   return EMPTY_CELL;
 }
 
+function resolveCard(
+  id: string,
+  node: SpecNode,
+  props: Record<string, unknown>,
+  ctx: { data: PageData; acciones: PageAction[] }
+): ResolvedNode {
+  const titulo = str(props.titulo);
+  const descripcion = str(props.descripcion);
+  return {
+    id,
+    tipo: "card",
+    ...(titulo ? { titulo } : {}),
+    ...(descripcion ? { descripcion } : {}),
+    hijos: node.hijos
+      .map((child, i) =>
+        resolveNode(child, ctx.data, ctx.acciones, `${id}.${i}`)
+      )
+      .filter((n): n is ResolvedNode => n !== null),
+  };
+}
+
+function resolveAlert(
+  id: string,
+  props: Record<string, unknown>
+): ResolvedNode {
+  const titulo = str(props.titulo);
+  return {
+    id,
+    tipo: "alert",
+    tono: str(props.tono) ?? "nota",
+    ...(titulo ? { titulo } : {}),
+    texto: String(props.texto ?? ""),
+  };
+}
+
 function resolveNode(
   node: SpecNode,
   data: PageData,
@@ -316,6 +363,10 @@ function resolveNode(
           .filter((n): n is ResolvedNode => n !== null),
       };
     }
+    case "card":
+      return resolveCard(id, node, props, { data, acciones });
+    case "alert":
+      return resolveAlert(id, props);
     case "heading":
       return {
         id,
@@ -381,6 +432,10 @@ export function resolvePage(spec: PageSpec, data: PageData): ResolvedPage {
 /** Las líneas de texto de un nodo (sin recursión). */
 function describeNode(node: ResolvedNode, pad: string): string[] {
   switch (node.tipo) {
+    case "alert":
+      return [
+        `${pad}[${node.tono}] ${node.titulo ? `${node.titulo}: ` : ""}${node.texto}`,
+      ];
     case "heading":
       return [`${pad}${"#".repeat(Number(node.nivel))} ${node.texto}`];
     case "text":
@@ -465,6 +520,13 @@ export function outlinePage(plan: ResolvedPage): string[] {
     const pad = "  ".repeat(depth);
     if (node.tipo === "section") {
       lines.push(`${pad}## ${node.titulo ?? "(sección)"}`);
+      for (const child of node.hijos) {
+        walk(child, depth + 1);
+      }
+      return;
+    }
+    if (node.tipo === "card") {
+      lines.push(`${pad}Tarjeta: ${node.titulo ?? "(sin título)"}`);
       for (const child of node.hijos) {
         walk(child, depth + 1);
       }

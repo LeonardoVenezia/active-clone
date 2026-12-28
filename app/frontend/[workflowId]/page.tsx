@@ -10,6 +10,7 @@ import { CaseFrontend, hasCaseView } from "@/components/frontend-views";
 import { PanelAccessRecovery } from "@/components/panel-access-recovery";
 import {
   PageRenderer,
+  PageSkeleton,
   type WorkflowCallResult,
 } from "@/components/render/page-renderer";
 import { useSession } from "@/lib/auth-client";
@@ -103,6 +104,8 @@ export default function FrontendPage({
   // Página json-render publicada (si el workflow tiene una): reemplaza al
   // panel genérico sin tocar sus rutas de datos ni de acciones.
   const [render, setRender] = useState<{ plan: ResolvedPage } | null>(null);
+  // Primera carga: se muestra la forma de la página en vez de un hueco vacío.
+  const [cargando, setCargando] = useState(true);
 
   useEffect(() => {
     document.title = "Panel | Active-clone";
@@ -151,6 +154,10 @@ export default function FrontendPage({
         return;
       }
       setMessage("No pudimos cargar los datos.");
+    } finally {
+      if (version === loadVersion.current) {
+        setCargando(false);
+      }
     }
   }, [workflowId]);
 
@@ -285,6 +292,7 @@ export default function FrontendPage({
             state={accessState}
           />
         ) : null}
+        {!(accessState || render || caseView) && cargando && <PageSkeleton />}
         {!accessState && render && (
           <PageRenderer
             busy={actionBusy ?? (running ? "run" : null)}
@@ -308,7 +316,7 @@ export default function FrontendPage({
             view={caseView}
           />
         )}
-        {!(accessState || render || caseView) && (
+        {!(accessState || render || caseView || cargando) && (
           <FrontendPanel
             actionBusy={actionBusy}
             blocked={blocked}

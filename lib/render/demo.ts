@@ -64,6 +64,15 @@ export function demoPage(): Record<string, unknown> {
                 tenue: true,
               },
             },
+            {
+              tipo: "alert",
+              props: {
+                tono: "aviso",
+                titulo: "Un producto se quedó sin stock",
+                texto:
+                  "Bufanda lana llegó a 0 unidades: la tabla lo marca para reponer hoy.",
+              },
+            },
           ],
         },
         {
@@ -71,22 +80,31 @@ export function demoPage(): Record<string, unknown> {
           props: { titulo: "Para reponer" },
           hijos: [
             {
-              tipo: "table",
+              tipo: "card",
               props: {
-                coleccion: "productos",
-                columnas: [
-                  { campo: "sku", etiqueta: "SKU" },
-                  { campo: "producto", etiqueta: "Producto" },
-                  { campo: "vendidos", etiqueta: "Vendidos" },
-                  { campo: "stock", etiqueta: "Stock" },
-                  { campo: "estado", etiqueta: "Estado" },
-                ],
-                vacio: "No hay productos para reponer.",
-                acciones: [
-                  { accion: "reponer", texto: "Reponer" },
-                  { accion: "descartar", texto: "Descartar" },
-                ],
+                titulo: "Productos por debajo del mínimo",
+                descripcion: "Se actualiza cada vez que corre el workflow.",
               },
+              hijos: [
+                {
+                  tipo: "table",
+                  props: {
+                    coleccion: "productos",
+                    columnas: [
+                      { campo: "sku", etiqueta: "SKU" },
+                      { campo: "producto", etiqueta: "Producto" },
+                      { campo: "vendidos", etiqueta: "Vendidos" },
+                      { campo: "stock", etiqueta: "Stock" },
+                      { campo: "estado", etiqueta: "Estado" },
+                    ],
+                    vacio: "No hay productos para reponer.",
+                    acciones: [
+                      { accion: "reponer", texto: "Reponer" },
+                      { accion: "descartar", texto: "Descartar" },
+                    ],
+                  },
+                },
+              ],
             },
           ],
         },

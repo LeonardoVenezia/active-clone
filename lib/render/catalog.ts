@@ -107,6 +107,16 @@ export const COMPONENT_CATALOG: ComponentSpec[] = [
     hijos: "varios",
   },
   {
+    tipo: "card",
+    resumen:
+      "Tarjeta con borde: agrupa componentes bajo un título y una descripción corta.",
+    props: {
+      titulo: { tipo: "texto", max: 120 },
+      descripcion: { tipo: "texto", max: 240 },
+    },
+    hijos: "varios",
+  },
+  {
     tipo: "heading",
     resumen: "Título de sección o de bloque.",
     props: {
@@ -144,6 +154,21 @@ export const COMPONENT_CATALOG: ComponentSpec[] = [
         valores: ["neutro", "exito", "aviso", "error"],
         porDefecto: "neutro",
       },
+    },
+    hijos: "ninguno",
+  },
+  {
+    tipo: "alert",
+    resumen:
+      "Aviso destacado con un tono (nota, aviso o error) para una condición o una explicación corta.",
+    props: {
+      tono: {
+        tipo: "opcion",
+        valores: ["nota", "aviso", "error"],
+        porDefecto: "nota",
+      },
+      titulo: { tipo: "texto", max: 120 },
+      texto: { tipo: "texto", max: 500, obligatorio: true },
     },
     hijos: "ninguno",
   },
