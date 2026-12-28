@@ -1,6 +1,6 @@
 /**
  * Catalogo de planes. Los valores de aca son SOLO el default que siembra la
- * migracion 0016: la tabla `billing_plans` manda y se puede cambiar por base
+ * migracion 0017: la tabla `billing_plans` manda y se puede cambiar por base
  * sin tocar codigo. Precios en centavos de dolar. El anual es 10 meses
  * (dos meses gratis).
  */
@@ -30,7 +30,7 @@ export const DEFAULT_PLANS: PlanDefinition[] = [
     tagline: "Para probar",
     monthlyCents: 0,
     yearlyCents: 0,
-    limits: { maxActiveWorkflows: 1, maxUsers: 1, maxExecutionsPerMonth: 100 },
+    limits: { maxActiveWorkflows: 2, maxUsers: 1, maxExecutionsPerMonth: 200 },
     custom: false,
     sortOrder: 0,
   },

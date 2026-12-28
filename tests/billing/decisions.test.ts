@@ -24,7 +24,7 @@ const byCode = (code: string) => {
   }
   return plan;
 };
-const _gratis = byCode("gratis").limits; // 1 workflow / 1 usuario / 100 corridas
+const gratis = byCode("gratis").limits; // 2 flujos / 1 usuario / 200 corridas (aprobado 27/12)
 const base = byCode("base").limits; // 5 / 3 / 3000
 const operacion = byCode("operacion").limits; // 15 / 8 / 15000
 
@@ -42,6 +42,13 @@ test("billing: planes, limites y firma de Paddle", () => {
   });
   assert.equal(byCode("a-medida").monthlyCents, 24_900);
 
+  // Plan gratis: los valores que se aprobaron el 27/12.
+  assert.deepEqual(gratis, {
+    maxActiveWorkflows: 2,
+    maxUsers: 1,
+    maxExecutionsPerMonth: 200,
+  });
+
   // Ejecuciones: una corrida por debajo del tope pasa, la que llega al tope no.
   const run = (used: number, status = "active", limits = base) =>
     decideRun({ limits, enforced: true, status, used });
@@ -52,6 +59,12 @@ test("billing: planes, limites y firma de Paddle", () => {
   assert.equal(run(0, "active", operacion).ok, true);
   assert.equal(run(14_999, "active", operacion).ok, true);
   assert.equal(run(15_000, "active", operacion).ok, false);
+
+  // El gratis corta en 200: la 200 no entra, la 199 sí.
+  assert.equal(run(199, "active", gratis).ok, true);
+  const gratisAlTope = run(200, "active", gratis);
+  assert.equal(gratisAlTope.ok, false);
+  assert.match(gratisAlTope.ok ? "" : gratisAlTope.error, /200 ejecuciones/);
 
   // Sin plan cargado no se bloquea nada (las empresas de hoy siguen igual).
   assert.equal(
@@ -104,6 +117,26 @@ test("billing: planes, limites y firma de Paddle", () => {
       used: 14,
     }).ok,
     true
+  );
+
+  // El gratis deja dos flujos activos, no tres.
+  assert.equal(
+    decideActivation({
+      limits: gratis,
+      enforced: true,
+      status: "active",
+      used: 1,
+    }).ok,
+    true
+  );
+  assert.equal(
+    decideActivation({
+      limits: gratis,
+      enforced: true,
+      status: "active",
+      used: 2,
+    }).ok,
+    false
   );
 
   // Usuarios.
