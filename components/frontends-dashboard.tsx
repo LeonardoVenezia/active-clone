@@ -38,6 +38,7 @@ type Frontend = {
 };
 
 type Proyecto = { id: string; nombre: string; organizacion: string };
+type Flujo = { id: string; nombre: string; proyectoId: string | null };
 
 const ACCESO: Record<Frontend["access"], string> = {
   publico: "Público",
@@ -48,6 +49,7 @@ const ACCESO: Record<Frontend["access"], string> = {
 export function FrontendsDashboard() {
   const [frontends, setFrontends] = useState<Frontend[]>([]);
   const [proyectos, setProyectos] = useState<Proyecto[]>([]);
+  const [flujos, setFlujos] = useState<Flujo[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
@@ -57,6 +59,12 @@ export function FrontendsDashboard() {
   const [creando, setCreando] = useState(false);
   const [aviso, setAviso] = useState("");
   const [copiado, setCopiado] = useState("");
+  const [editando, setEditando] = useState<Frontend | null>(null);
+  const [acceso, setAcceso] = useState<Frontend["access"]>("miembros");
+  const [clave, setClave] = useState("");
+  const [flujoId, setFlujoId] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const [avisoEdicion, setAvisoEdicion] = useState("");
 
   const cargar = useCallback(async () => {
     try {
@@ -65,6 +73,7 @@ export function FrontendsDashboard() {
       if (r.ok) {
         setFrontends(d.frontends ?? []);
         setProyectos(d.proyectos ?? []);
+        setFlujos(d.flujos ?? []);
         setError("");
         if (!proyectoId && d.proyectos?.length) {
           setProyectoId(d.proyectos[0].id);
@@ -121,6 +130,48 @@ export function FrontendsDashboard() {
       setAviso("No pudimos crear el frontend.");
     }
     setCreando(false);
+  }
+
+  function abrirEdicion(f: Frontend) {
+    setEditando(f);
+    setAcceso(f.access);
+    setClave("");
+    setFlujoId(f.workflowId ?? "");
+    setAvisoEdicion("");
+  }
+
+  async function guardar(publicar: boolean) {
+    if (!editando) {
+      return;
+    }
+    setGuardando(true);
+    setAvisoEdicion("");
+    try {
+      const r = await fetch(
+        `/api/frontends/${encodeURIComponent(editando.id)}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            access: acceso,
+            workflowId: flujoId || null,
+            ...(clave.trim() ? { clave: clave.trim() } : {}),
+            publicar,
+          }),
+        }
+      );
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) {
+        setEditando(null);
+        setClave("");
+        await cargar();
+      } else {
+        setAvisoEdicion(d.error || "No pudimos guardar.");
+      }
+    } catch {
+      setAvisoEdicion("No pudimos guardar.");
+    }
+    setGuardando(false);
   }
 
   async function copiar(url: string) {
@@ -214,11 +265,27 @@ export function FrontendsDashboard() {
                         >
                           {copiado === `/f/${f.slug}` ? "Copiado" : "Copiar"}
                         </Button>
+                        <Button
+                          className="h-6 px-2 text-xs"
+                          onClick={() => abrirEdicion(f)}
+                          variant="ghost"
+                        >
+                          Cambiar acceso
+                        </Button>
                       </div>
                     ) : (
-                      <p className="text-muted-foreground text-xs">
-                        Sin publicar: todavía no tiene URL.
-                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-muted-foreground text-xs">
+                          Sin publicar: todavía no tiene URL.
+                        </p>
+                        <Button
+                          className="h-6 px-2 text-xs"
+                          onClick={() => abrirEdicion(f)}
+                          variant="outline"
+                        >
+                          Publicar
+                        </Button>
+                      </div>
                     )}
                   </li>
                 ))}
@@ -227,6 +294,100 @@ export function FrontendsDashboard() {
           </section>
         ))}
       </div>
+
+      <Dialog
+        onOpenChange={(v) => {
+          if (!v) {
+            setEditando(null);
+          }
+        }}
+        open={!!editando}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editando?.nombre}</DialogTitle>
+            <DialogDescription>
+              Elegí quién entra. Publicar deja la página en su propia URL.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="frontend-flujo">
+                Workflow que corren sus botones
+              </Label>
+              <select
+                className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                id="frontend-flujo"
+                onChange={(e) => setFlujoId(e.target.value)}
+                value={flujoId}
+              >
+                <option value="">Sin elegir</option>
+                {flujos
+                  .filter((f) => f.proyectoId === editando?.proyectoId)
+                  .map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.nombre}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="frontend-acceso">Quién entra</Label>
+              <select
+                className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                id="frontend-acceso"
+                onChange={(e) =>
+                  setAcceso(e.target.value as Frontend["access"])
+                }
+                value={acceso}
+              >
+                <option value="miembros">Sólo miembros de la empresa</option>
+                <option value="clave">Cualquiera con la clave</option>
+                <option value="publico">Público: cualquiera con el link</option>
+              </select>
+            </div>
+            {acceso === "clave" ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="frontend-clave">Clave</Label>
+                <Input
+                  id="frontend-clave"
+                  onChange={(e) => setClave(e.target.value)}
+                  placeholder={
+                    editando?.access === "clave"
+                      ? "Dejalo vacío para mantener la actual"
+                      : "Al menos 6 caracteres"
+                  }
+                  type="password"
+                  value={clave}
+                />
+              </div>
+            ) : null}
+            {avisoEdicion ? (
+              <p className="text-error text-sm" role="alert">
+                {avisoEdicion}
+              </p>
+            ) : null}
+          </div>
+          <DialogFooter>
+            {editando?.publicado ? (
+              <Button
+                disabled={guardando}
+                onClick={() => guardar(false)}
+                variant="outline"
+              >
+                Despublicar
+              </Button>
+            ) : null}
+            <Button disabled={guardando} onClick={() => guardar(true)}>
+              {guardando
+                ? "Guardando…"
+                : editando?.publicado
+                  ? "Guardar y mantener publicada"
+                  : "Publicar"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog onOpenChange={setAbierto} open={abierto}>
         <DialogContent>

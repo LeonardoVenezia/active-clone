@@ -26,6 +26,19 @@ export async function GET(request: Request) {
       return NextResponse.json({ frontends: [], proyectos: [] });
     }
     const orgIds = [...new Set(proyectos.map((p) => p.organizacionId))];
+    const flujos = await db
+      .select({
+        id: workflows.id,
+        nombre: workflows.name,
+        proyectoId: workflows.projectId,
+      })
+      .from(workflows)
+      .where(
+        inArray(
+          workflows.projectId,
+          proyectos.map((p) => p.id)
+        )
+      );
     const filas = await db
       .select({
         id: frontends.id,
@@ -66,6 +79,7 @@ export async function GET(request: Request) {
         nombre: p.nombre,
         organizacion: p.organizacion,
       })),
+      flujos,
     });
   } catch {
     return NextResponse.json(

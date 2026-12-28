@@ -1,6 +1,7 @@
 import "server-only";
 
 import { and, eq, inArray } from "drizzle-orm";
+import { managementWorkflowScopes } from "@/lib/console/schema";
 import { db } from "@/lib/db";
 import {
   members,
@@ -116,4 +117,16 @@ export async function proyectoDeEmpresa(
     .where(eq(projects.organizationId, organizationId))
     .limit(1);
   return fila?.id ?? null;
+}
+
+/** La empresa a la que está asignado un workflow (null si nunca se asignó). */
+export async function empresaDeWorkflow(
+  workflowId: string
+): Promise<string | null> {
+  const [fila] = await db
+    .select({ organizationId: managementWorkflowScopes.organizationId })
+    .from(managementWorkflowScopes)
+    .where(eq(managementWorkflowScopes.workflowId, workflowId))
+    .limit(1);
+  return fila?.organizationId ?? null;
 }
