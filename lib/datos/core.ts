@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import {
   type FieldDef,
   isValidFieldList,
+  normalizarCampos,
   parseFieldSpec,
   validateAgainstFields,
 } from "./fields";
@@ -452,7 +453,10 @@ export async function datosDefineFieldsList(
       fields: [],
     };
   }
-  if (!isValidFieldList(args.fields)) {
+  const campos = Array.isArray(args.fields)
+    ? normalizarCampos(args.fields as FieldDef[])
+    : args.fields;
+  if (!isValidFieldList(campos)) {
     return {
       success: false,
       error:
@@ -463,12 +467,12 @@ export async function datosDefineFieldsList(
     orgId as string,
     SCHEMA_COLLECTION,
     args.collection as string,
-    { fields: args.fields }
+    { fields: campos }
   );
   return {
     success: true,
     collection: args.collection as string,
-    fields: args.fields,
+    fields: campos,
   };
 }
 

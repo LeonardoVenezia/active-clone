@@ -22,6 +22,7 @@ import {
   type FieldType,
   isValidFieldList,
   nombreDeCampoValido,
+  normalizarCampos,
   RULE_LIMITS,
   validateAgainstFields,
   validRules,
@@ -534,7 +535,7 @@ export function BaseCampos({
       const r = await fetch(`/api/bases/${baseId}/campos`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ fields: lista }),
+        body: JSON.stringify({ fields: normalizarCampos(lista) }),
       });
       const d = await r.json().catch(() => ({}));
       if (r.ok) {
@@ -551,13 +552,25 @@ export function BaseCampos({
   }
 
   function intentarGuardar() {
-    if (!isValidFieldList(lista)) {
+    // Sin campos la base acepta cualquier valor: es un caso válido, no un error.
+    if (lista.length === 0) {
+      setConfirmando([
+        "Dejás la base sin campos: desde ahora acepta cualquier valor, como antes de definir campos.",
+      ]);
+      return;
+    }
+    const camposLimpios = normalizarCampos(lista);
+    if (!isValidFieldList(camposLimpios)) {
       setError(
         "Revisá los campos: cada uno necesita un nombre válido, distinto de los demás."
       );
       return;
     }
-    const motivos = motivosDeConfirmacion(campos, lista, registros);
+    const motivos = motivosDeConfirmacion(
+      normalizarCampos(campos),
+      camposLimpios,
+      registros
+    );
     if (motivos.length > 0) {
       setConfirmando(motivos);
       return;

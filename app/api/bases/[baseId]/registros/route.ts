@@ -5,8 +5,11 @@ import {
   datosEnabled,
   datosGetFields,
   datosList,
+  datosRead,
   datosSave,
 } from "@/lib/datos/core";
+import { cambioAregistrar, cambioDeBorrado } from "@/lib/datos/historial";
+import { anotarCambio } from "@/lib/datos/historial-server";
 import { pgDatosRepo } from "@/lib/datos/repo";
 import { resolverBase } from "@/lib/recursos/server";
 
@@ -14,7 +17,8 @@ import { resolverBase } from "@/lib/recursos/server";
  * Registros de una base: listar, guardar y borrar.
  *
  * Guardar valida contra los campos definidos (tipos y reglas). Borrar es por
- * clave y nunca toca la colección ni sus campos.
+ * clave y nunca toca la colección ni sus campos. Cada cambio hecho desde acá
+ * queda en el historial del registro, con quién lo hizo.
  */
 
 type Ctx = { params: Promise<{ baseId: string }> };
@@ -41,7 +45,14 @@ async function baseAutorizada(request: Request, context: Ctx) {
       ),
     };
   }
-  return { ok: true as const, base };
+  return {
+    ok: true as const,
+    base,
+    quien: {
+      id: session.user.id,
+      etiqueta: session.user.name || session.user.email || "Alguien",
+    },
+  };
 }
 
 export async function GET(request: Request, context: Ctx) {
@@ -84,15 +95,37 @@ export async function POST(request: Request, context: Ctx) {
     clave?: unknown;
     valor?: unknown;
   };
+  const coleccion = acceso.base.clave;
+  const clave = typeof body.clave === "string" ? body.clave : "";
+  const previo = await datosRead(pgDatosRepo, acceso.base.organizationId, {
+    collection: coleccion,
+    key: body.clave,
+  });
+  const existia = previo.success && !!previo.record;
   const guardado = await datosSave(pgDatosRepo, acceso.base.organizationId, {
-    collection: acceso.base.clave,
+    collection: coleccion,
     key: body.clave,
     value: body.valor,
   });
   if (!guardado.success) {
     return NextResponse.json({ error: guardado.error }, { status: 400 });
   }
-  return NextResponse.json({ record: guardado.record }, { status: 201 });
+  const cambio = cambioAregistrar(
+    existia && previo.success ? previo.record?.value : null,
+    guardado.record.value,
+    existia
+  );
+  const anotado = await anotarCambio({
+    organizationId: acceso.base.organizationId,
+    collection: coleccion,
+    clave: clave || guardado.record.key,
+    actor: acceso.quien,
+    cambio,
+  });
+  return NextResponse.json(
+    { record: guardado.record, historial: anotado },
+    { status: 201 }
+  );
 }
 
 export async function DELETE(request: Request, context: Ctx) {
@@ -113,6 +146,10 @@ export async function DELETE(request: Request, context: Ctx) {
       { status: 400 }
     );
   }
+  const previo = await datosRead(pgDatosRepo, acceso.base.organizationId, {
+    collection: acceso.base.clave,
+    key: clave,
+  });
   const borrado = await datosDelete(pgDatosRepo, acceso.base.organizationId, {
     collection: acceso.base.clave,
     key: clave,
@@ -120,5 +157,15 @@ export async function DELETE(request: Request, context: Ctx) {
   if (!borrado.success) {
     return NextResponse.json({ error: borrado.error }, { status: 400 });
   }
-  return NextResponse.json({ borrado: true });
+  const anotado = await anotarCambio({
+    organizationId: acceso.base.organizationId,
+    collection: acceso.base.clave,
+    clave,
+    actor: acceso.quien,
+    cambio:
+      previo.success && previo.record
+        ? cambioDeBorrado(previo.record.value)
+        : null,
+  });
+  return NextResponse.json({ borrado: true, historial: anotado });
 }

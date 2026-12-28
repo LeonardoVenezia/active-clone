@@ -560,5 +560,41 @@ export type WorkflowExecution = typeof workflowExecutions.$inferSelect;
 export type NewWorkflowExecution = typeof workflowExecutions.$inferInsert;
 export type WorkflowExecutionLog = typeof workflowExecutionLogs.$inferSelect;
 export type NewWorkflowExecutionLog = typeof workflowExecutionLogs.$inferInsert;
+/**
+ * Historial de cambios por registro: quién cambió qué y cuándo.
+ *
+ * No es un sistema de auditoría: guarda el antes y el después de cada campo que
+ * cambió, con quién lo hizo. El registro vive en data_records; esto es la lista
+ * de cambios que se muestra al abrir un registro.
+ */
+export const dataRecordChanges = pgTable(
+  "data_record_changes",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId()),
+    organizationId: text("organization_id").notNull(),
+    // La colección de data_records a la que pertenece el registro.
+    collection: text("collection").notNull(),
+    recordKey: text("record_key").notNull(),
+    // creado, actualizado o borrado.
+    action: text("action").notNull(),
+    actorUserId: text("actor_user_id"),
+    // Nombre o correo de quien hizo el cambio, como estaba en ese momento.
+    actorLabel: text("actor_label").notNull(),
+    // [{ campo, antes, despues }]
+    changes: jsonb("changes").notNull(),
+    changedAt: timestamp("changed_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("data_record_changes_record_idx").on(
+      t.organizationId,
+      t.collection,
+      t.recordKey,
+      t.changedAt
+    ),
+  ]
+);
+
 export type ApiKey = typeof apiKeys.$inferSelect;
 export type NewApiKey = typeof apiKeys.$inferInsert;

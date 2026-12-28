@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AppHeader } from "@/components/app-header";
 import { BaseCampos } from "@/components/base-campos";
+import { BaseConfiguracion } from "@/components/base-configuracion";
 import { BaseRegistros } from "@/components/base-registros";
 import type { RespuestaBase } from "@/components/base-tipos";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,8 +13,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 /**
  * Una base: sus registros primero, y los campos en la otra solapa.
  *
- * La solapa Configuración (claves y valores que leen los workflows y los
- * frontends) llega en la tanda siguiente. Nada más: esta pantalla no tiene
+ * Tres solapas y nada más: registros, campos y configuración (las claves y
+ * valores que leen los workflows y los frontends). Esta pantalla no tiene
  * ajustes sueltos.
  */
 export function BaseDetalle({ baseId }: { baseId: string }) {
@@ -100,6 +101,7 @@ export function BaseDetalle({ baseId }: { baseId: string }) {
           <TabsList>
             <TabsTrigger value="registros">Registros</TabsTrigger>
             <TabsTrigger value="campos">Campos</TabsTrigger>
+            <TabsTrigger value="configuracion">Configuración</TabsTrigger>
           </TabsList>
           <TabsContent className="pt-2" value="registros">
             <BaseRegistros
@@ -114,6 +116,14 @@ export function BaseDetalle({ baseId }: { baseId: string }) {
               baseId={baseId}
               campos={campos}
               onGuardado={cargar}
+              registros={datos.records}
+            />
+          </TabsContent>
+          <TabsContent className="pt-2" value="configuracion">
+            <BaseConfiguracion
+              baseId={baseId}
+              campos={campos}
+              onCambio={cargar}
               registros={datos.records}
             />
           </TabsContent>

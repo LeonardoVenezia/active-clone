@@ -291,6 +291,7 @@ async function executeActionStep(input: {
   context: StepContext;
   dataOrganizationId?: string;
   dataCanDefineFields?: boolean;
+  workflowId?: string;
 }) {
   const { actionType, config, outputs, context } = input;
 
@@ -316,6 +317,9 @@ async function executeActionStep(input: {
   ) {
     stepInput._dataOrganizationId = input.dataOrganizationId;
     stepInput._dataCanDefineFields = input.dataCanDefineFields === true;
+    // Para el historial de los registros: quién cambió el dato cuando lo cambió
+    // un workflow. Se inyecta acá, nunca desde la config del nodo.
+    stepInput._workflowId = input.workflowId;
   }
 
   // Special handling for Condition action - needs template evaluation
@@ -1082,6 +1086,7 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
             outputs: itemOutputs,
             dataOrganizationId: input.dataOrganizationId,
             dataCanDefineFields: input.dataCanDefineFields,
+            workflowId: input.workflowId,
             context: {
               executionId,
               nodeId: `${node.id}#${i + 1}.${stepId}`,
@@ -1576,6 +1581,7 @@ export async function executeWorkflow(input: WorkflowExecutionInput) {
           context: stepContext,
           dataOrganizationId: input.dataOrganizationId,
           dataCanDefineFields: input.dataCanDefineFields,
+          workflowId: input.workflowId,
         });
 
         console.log("[Workflow Executor] Step result received:", {

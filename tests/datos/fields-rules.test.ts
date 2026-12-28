@@ -4,8 +4,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  datosDefineFieldsList,
+  datosGetFields,
+  datosSave,
+  memoryRepo,
+} from "../../lib/datos/core";
+import {
   type FieldDef,
   isValidFieldList,
+  normalizarCampos,
   validateAgainstFields,
   validRules,
 } from "../../lib/datos/fields";
@@ -90,4 +97,63 @@ test("el campo obligatorio sigue mandando por encima de las reglas", () => {
   const falta = validateAgainstFields(fields, {});
   assert.equal(falta.ok, false);
   assert.match(falta.ok ? "" : falta.error, /obligatorio/);
+});
+
+test("normalizarCampos deja required en booleano y conserva el true", () => {
+  const campos = normalizarCampos([
+    { name: "sku", type: "texto", required: true },
+    { name: "nota", type: "texto", required: undefined as unknown as boolean },
+  ]);
+  assert.equal(campos[0].required, true);
+  assert.equal(campos[1].required, false);
+});
+
+test("normalizarCampos limpia las reglas vacías y recorta el nombre", () => {
+  const campos = normalizarCampos([
+    {
+      name: "  stock  ",
+      type: "numero",
+      required: false,
+      rules: { min: 0, max: undefined, entero: undefined },
+    },
+  ]);
+  assert.equal(campos[0].name, "stock");
+  assert.deepEqual(campos[0].rules, { min: 0 });
+});
+
+test("un campo obligatorio normalizado sigue siendo obligatorio al validar", () => {
+  const campos = normalizarCampos([
+    { name: "sku", type: "texto", required: true },
+  ]);
+  assert.equal(validateAgainstFields(campos, {}).ok, false);
+});
+
+test("una lista vacía deja la colección sin campos", async () => {
+  const repo = memoryRepo();
+  const org = "org-1";
+  const puesto = await datosDefineFieldsList(
+    repo,
+    org,
+    {
+      collection: "prueba",
+      fields: [{ name: "sku", type: "texto", required: true }],
+    },
+    true
+  );
+  assert.equal(puesto.success, true);
+  const vaciado = await datosDefineFieldsList(
+    repo,
+    org,
+    { collection: "prueba", fields: [] },
+    true
+  );
+  assert.equal(vaciado.success, true);
+  assert.equal(await datosGetFields(repo, org, "prueba"), null);
+  const libre = await datosSave(
+    repo,
+    org,
+    { collection: "prueba", key: "A-1", value: { cualquier: "cosa" } },
+    true
+  );
+  assert.equal(libre.success, true);
 });

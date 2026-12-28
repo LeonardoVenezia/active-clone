@@ -44,6 +44,46 @@ export const FIELD_LIMITS = { maxFields: 20, maxTextLength: 1000 } as const;
 const NAME_RE = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 const TYPES: FieldType[] = ["texto", "numero", "booleano", "fecha"];
 
+/**
+ * Deja los campos en la forma exacta que se guarda: `required` siempre booleano
+ * y las reglas sin claves vacías. Sin esto, un campo con `required` indefinido
+ * viaja sin la clave y el servidor no puede saber qué quiso decir.
+ */
+export function normalizarCampos(campos: FieldDef[]): FieldDef[] {
+  return campos.map((c) => {
+    const rules = c.rules ? sinVacios(c.rules) : undefined;
+    return {
+      name: c.name.trim(),
+      type: c.type,
+      required: c.required === true,
+      ...(rules && Object.keys(rules).length > 0 ? { rules } : {}),
+    };
+  });
+}
+
+function sinVacios(rules: FieldRules): FieldRules {
+  const out: FieldRules = {};
+  if (rules.maxLength !== undefined) {
+    out.maxLength = rules.maxLength;
+  }
+  if (rules.min !== undefined) {
+    out.min = rules.min;
+  }
+  if (rules.max !== undefined) {
+    out.max = rules.max;
+  }
+  if (rules.entero !== undefined) {
+    out.entero = rules.entero;
+  }
+  if (rules.opciones !== undefined) {
+    out.opciones = rules.opciones;
+  }
+  if (rules.formato !== undefined) {
+    out.formato = rules.formato;
+  }
+  return out;
+}
+
 /** Si el nombre de un campo es aceptable (mismo criterio que al definir campos). */
 export function nombreDeCampoValido(name: string): boolean {
   return NAME_RE.test(name);
