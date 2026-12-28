@@ -13,6 +13,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { FRONTEND_ACCESS } from "@/lib/recursos/referencias";
 import type { DatosRepo } from "../datos/core";
 import {
   datosDefineFields,
@@ -161,6 +162,37 @@ export type McpContext = {
   /** Alcances de la clave. Sin permisos = clave vieja de la cuenta: todo vale. */
   permisos?: { alcances: readonly string[] };
   repo: DatosRepo;
+  /**
+   * Resuelve el id de una base a su colección, mirando sólo las bases de la
+   * empresa. Se inyecta desde el servidor con el resolver real; en las pruebas
+   * offline se resuelve contra el repo.
+   */
+  baseCollection?: (
+    baseId: string,
+    organizationId: string
+  ) => Promise<string | undefined>;
+  /**
+   * Publica o cambia el acceso de un frontend. Es la misma función que usa el
+   * PATCH de la consola: una sola lógica para las dos bocas.
+   */
+  frontendUpdate?: (
+    frontendId: string,
+    body: Record<string, unknown>,
+    organizationId: string
+  ) => Promise<
+    | {
+        ok: true;
+        frontend: {
+          id: string;
+          nombre: string;
+          slug: string | null;
+          access: string;
+          active: boolean;
+        };
+      }
+    | { ok: false; status: number; error: string }
+  >;
+
   workflows: WorkflowPort;
   datosHabilitado: boolean;
 };
@@ -280,6 +312,45 @@ const CATALOGO_TOOL: McpTool = {
   },
 };
 
+/**
+ * La colección que piden las herramientas de Datos: por id si viene `baseId`,
+ * si no por el nombre de siempre. El id manda, y un id que no es de esta
+ * empresa es un error: no se cae al nombre, para no escribir en la colección
+ * equivocada.
+ */
+async function coleccionDeArgs(
+  args: { baseId?: unknown; coleccion?: unknown },
+  ctx: McpContext
+): Promise<
+  | { ok: true; coleccion: string; baseId?: string }
+  | { ok: false; error: string }
+> {
+  const baseId =
+    typeof args.baseId === "string" && args.baseId.trim()
+      ? args.baseId.trim()
+      : "";
+  const coleccion =
+    typeof args.coleccion === "string" && args.coleccion.trim()
+      ? args.coleccion.trim()
+      : "";
+  if (!(baseId || coleccion)) {
+    return { ok: false, error: "Falta la colección o la base." };
+  }
+  if (baseId) {
+    // El resolver real vive en lib/recursos/resolver.ts, que es server-only;
+    // este módulo es puro, así que se inyecta por el contexto (como el repo).
+    const resuelta = ctx.baseCollection
+      ? await ctx.baseCollection(baseId, ctx.organizacionId)
+      : (await ctx.repo.bases(ctx.organizacionId)).find((b) => b.id === baseId)
+          ?.collection;
+    if (!resuelta) {
+      return { ok: false, error: "Esa base no existe en esta empresa." };
+    }
+    return { ok: true, coleccion: resuelta, baseId };
+  }
+  return { ok: true, coleccion };
+}
+
 const DATOS_DEFINIR_TOOL: McpTool = {
   name: "datos_definir_campos",
   title: "Definir campos de una colección",
@@ -293,12 +364,17 @@ const DATOS_DEFINIR_TOOL: McpTool = {
         description:
           "Nombre de la colección: minúsculas, números y _ (máximo 40).",
       },
+      baseId: {
+        type: "string",
+        description:
+          "Id de la base (8 a 32 alfanuméricos). Si viene, manda sobre la colección.",
+      },
       campos: {
         type: "string",
         description: 'Ejemplo: "sku:texto:obligatorio, stock:numero".',
       },
     },
-    required: ["coleccion", "campos"],
+    required: ["campos"],
     additionalProperties: false,
   },
   handler: async (args, ctx) => {
@@ -310,10 +386,14 @@ const DATOS_DEFINIR_TOOL: McpTool = {
     if (falta) {
       return falta;
     }
+    const ref = await coleccionDeArgs(args, ctx);
+    if (!ref.ok) {
+      return fail(ref.error);
+    }
     const result = await datosDefineFields(
       ctx.repo,
       ctx.proyectoId ?? ctx.organizacionId,
-      { collection: args.coleccion, fields: args.campos },
+      { collection: ref.coleccion, fields: args.campos },
       ctx.datosHabilitado
     );
     if (!result.success) {
@@ -350,6 +430,11 @@ const DATOS_GUARDAR_TOOL: McpTool = {
     type: "object",
     properties: {
       coleccion: { type: "string" },
+      baseId: {
+        type: "string",
+        description:
+          "Id de la base (8 a 32 alfanuméricos). Si viene, manda sobre la colección.",
+      },
       clave: {
         type: "string",
         description:
@@ -360,7 +445,7 @@ const DATOS_GUARDAR_TOOL: McpTool = {
         description: "Valor JSON del registro (máximo 16 KB).",
       },
     },
-    required: ["coleccion", "clave", "valor"],
+    required: ["clave", "valor"],
     additionalProperties: false,
   },
   handler: async (args, ctx) => {
@@ -372,10 +457,14 @@ const DATOS_GUARDAR_TOOL: McpTool = {
     if (falta) {
       return falta;
     }
+    const ref = await coleccionDeArgs(args, ctx);
+    if (!ref.ok) {
+      return fail(ref.error);
+    }
     const result = await datosSave(
       ctx.repo,
       ctx.proyectoId ?? ctx.organizacionId,
-      { collection: args.coleccion, key: args.clave, value: args.valor },
+      { collection: ref.coleccion, key: args.clave, value: args.valor },
       ctx.datosHabilitado
     );
     if (!result.success) {
@@ -410,9 +499,14 @@ const DATOS_LISTAR_TOOL: McpTool = {
     type: "object",
     properties: {
       coleccion: { type: "string" },
+      baseId: {
+        type: "string",
+        description:
+          "Id de la base (8 a 32 alfanuméricos). Si viene, manda sobre la colección.",
+      },
       limite: { type: "integer", minimum: 1, maximum: SPEC_LIMITS.maxRows },
     },
-    required: ["coleccion"],
+    required: [],
     additionalProperties: false,
   },
   handler: async (args, ctx) => {
@@ -424,10 +518,14 @@ const DATOS_LISTAR_TOOL: McpTool = {
     if (falta) {
       return falta;
     }
+    const ref = await coleccionDeArgs(args, ctx);
+    if (!ref.ok) {
+      return fail(ref.error);
+    }
     const result = await datosList(
       ctx.repo,
       ctx.proyectoId ?? ctx.organizacionId,
-      { collection: args.coleccion, limit: args.limite },
+      { collection: ref.coleccion, limit: args.limite },
       ctx.datosHabilitado
     );
     if (!result.success) {
@@ -436,12 +534,12 @@ const DATOS_LISTAR_TOOL: McpTool = {
     const camposDefinidos = await datosGetFields(
       ctx.repo,
       ctx.organizacionId,
-      String(args.coleccion)
+      String(ref.coleccion)
     );
     const existe = result.count > 0 || (camposDefinidos?.length ?? 0) > 0;
     return ok(
       {
-        coleccion: args.coleccion,
+        coleccion: ref.coleccion,
         existe,
         total: result.count,
         registros: result.records.map((r) => ({
@@ -459,8 +557,8 @@ const DATOS_LISTAR_TOOL: McpTool = {
         })),
       },
       existe
-        ? `${result.count} registro(s) en "${String(args.coleccion)}".`
-        : `La colección "${String(args.coleccion)}" no existe en este proyecto: no tiene registros ni campos definidos. Se crea sola al guardar el primer registro con datos_guardar.`
+        ? `${result.count} registro(s) en "${String(ref.coleccion)}".`
+        : `La colección "${String(ref.coleccion)}" no existe en este proyecto: no tiene registros ni campos definidos. Se crea sola al guardar el primer registro con datos_guardar.`
     );
   },
 };
@@ -472,8 +570,16 @@ const DATOS_OBTENER_TOOL: McpTool = {
     'Devuelve un registro puntual de una colección: "valor" y también "record.value", el nombre que usa el paso Datos del workflow.',
   inputSchema: {
     type: "object",
-    properties: { coleccion: { type: "string" }, clave: { type: "string" } },
-    required: ["coleccion", "clave"],
+    properties: {
+      coleccion: { type: "string" },
+      baseId: {
+        type: "string",
+        description:
+          "Id de la base (8 a 32 alfanuméricos). Si viene, manda sobre la colección.",
+      },
+      clave: { type: "string" },
+    },
+    required: ["clave"],
     additionalProperties: false,
   },
   handler: async (args, ctx) => {
@@ -485,10 +591,14 @@ const DATOS_OBTENER_TOOL: McpTool = {
     if (falta) {
       return falta;
     }
+    const ref = await coleccionDeArgs(args, ctx);
+    if (!ref.ok) {
+      return fail(ref.error);
+    }
     const result = await datosRead(
       ctx.repo,
       ctx.proyectoId ?? ctx.organizacionId,
-      { collection: args.coleccion, key: args.clave },
+      { collection: ref.coleccion, key: args.clave },
       ctx.datosHabilitado
     );
     if (!result.success) {
@@ -496,7 +606,7 @@ const DATOS_OBTENER_TOOL: McpTool = {
     }
     if (!(result.found && result.record)) {
       return explicar({
-        error: `No existe el registro "${String(args.clave)}" en "${String(args.coleccion)}".`,
+        error: `No existe el registro "${String(args.clave)}" en "${String(ref.coleccion)}".`,
         comoSeguir:
           "Listá la colección con datos_listar para ver qué claves hay, o guardalo con datos_guardar.",
         donde:
@@ -667,6 +777,102 @@ const PAGINA_ARMAR_TOOL: McpTool = {
         resumen,
       },
       `Página publicada en ${id.value}. ${resumen.join("\n")}${applied.advertencias.length ? `\nAdvertencias: ${applied.advertencias.join(" ")}` : ""}`
+    );
+  },
+};
+
+const PAGINA_PUBLICAR_TOOL: McpTool = {
+  name: "pagina_publicar",
+  title: "Publicar la página en una URL",
+  description:
+    "Publica la página de un frontend en su URL propia, o cambia quién puede verla. Devuelve el slug y la URL. Con publicar:false la apaga pero conserva el slug, así el link es el mismo cuando se vuelve a publicar.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      workflowId: {
+        type: "string",
+        description: "El workflow que corren los botones de la página.",
+      },
+      frontendId: { type: "string" },
+      access: {
+        type: "string",
+        enum: ["publico", "clave", "miembros"],
+        description:
+          "publico: cualquiera con el link. clave: pide una clave. miembros: sólo la empresa.",
+      },
+      clave: {
+        type: "string",
+        description:
+          "Clave de 6 caracteres o más. Obligatoria si el acceso es con clave.",
+      },
+      publicar: {
+        type: "boolean",
+        description:
+          "true publica, false despublica. Sin esto sólo cambia el acceso.",
+      },
+    },
+    required: ["workflowId", "frontendId"],
+    additionalProperties: false,
+  },
+  handler: async (args, ctx) => {
+    const id = requireString(args, "workflowId");
+    if (!id.ok) {
+      return faltaDato(
+        "workflowId",
+        'pagina_publicar { "workflowId": "wf_...", "frontendId": "..." }'
+      );
+    }
+    const frontend = requireString(args, "frontendId");
+    if (!frontend.ok) {
+      return faltaDato(
+        "frontendId",
+        'pagina_publicar { "workflowId": "wf_...", "frontendId": "..." }'
+      );
+    }
+    const falta = sinAlcance(ctx, "pagina:escribir");
+    if (falta) {
+      return falta;
+    }
+    if (!ctx.frontendUpdate) {
+      return fail("Publicar no está disponible en este servidor.");
+    }
+    const access =
+      typeof args.access === "string" ? args.access.trim() : undefined;
+    if (access !== undefined && !FRONTEND_ACCESS.includes(access as never)) {
+      return fail('access tiene que ser "publico", "clave" o "miembros".');
+    }
+    const clave = typeof args.clave === "string" ? args.clave.trim() : "";
+    if (access === "clave" && clave.length < 6) {
+      return fail("Para el acceso con clave, escribí una clave de 6 o más.");
+    }
+
+    const resultado = await ctx.frontendUpdate(
+      frontend.value,
+      {
+        workflowId: id.value,
+        ...(access !== undefined ? { access } : {}),
+        ...(clave ? { clave } : {}),
+        ...(args.publicar !== undefined
+          ? { publicar: args.publicar === true }
+          : {}),
+      },
+      ctx.organizacionId
+    );
+    if (!resultado.ok) {
+      return fail(resultado.error);
+    }
+    const { frontend: fila } = resultado;
+    return ok(
+      {
+        frontendId: fila.id,
+        slug: fila.slug,
+        url: fila.slug ? `/f/${fila.slug}` : null,
+        access: fila.access,
+        publicado: fila.active,
+      },
+      fila.active && fila.slug
+        ? `Publicada en /f/${fila.slug} (acceso ${fila.access}).`
+        : "La página quedó despublicada; el slug se conserva para cuando la vuelvas a publicar."
     );
   },
 };
@@ -1142,8 +1348,16 @@ const DATOS_BORRAR_TOOL: McpTool = {
     "Borra un registro de una colección. Devuelve si existía. No borra la colección ni sus campos: para eso se cambian los campos con datos_definir_campos.",
   inputSchema: {
     type: "object",
-    properties: { coleccion: { type: "string" }, clave: { type: "string" } },
-    required: ["coleccion", "clave"],
+    properties: {
+      coleccion: { type: "string" },
+      baseId: {
+        type: "string",
+        description:
+          "Id de la base (8 a 32 alfanuméricos). Si viene, manda sobre la colección.",
+      },
+      clave: { type: "string" },
+    },
+    required: ["clave"],
     additionalProperties: false,
   },
   handler: async (args, ctx) => {
@@ -1155,10 +1369,14 @@ const DATOS_BORRAR_TOOL: McpTool = {
     if (falta) {
       return falta;
     }
+    const ref = await coleccionDeArgs(args, ctx);
+    if (!ref.ok) {
+      return fail(ref.error);
+    }
     const result = await datosDelete(
       ctx.repo,
       ctx.proyectoId ?? ctx.organizacionId,
-      { collection: args.coleccion, key: args.clave },
+      { collection: ref.coleccion, key: args.clave },
       ctx.datosHabilitado
     );
     if (!result.success) {
@@ -1166,18 +1384,18 @@ const DATOS_BORRAR_TOOL: McpTool = {
     }
     if (!result.borrado) {
       return explicar({
-        error: `No existía el registro "${String(args.clave)}" en "${String(args.coleccion)}".`,
+        error: `No existía el registro "${String(args.clave)}" en "${String(ref.coleccion)}".`,
         comoSeguir:
           "Nada que borrar. Si querés confirmar, listá con datos_listar.",
       });
     }
     return ok(
       {
-        coleccion: String(args.coleccion),
+        coleccion: String(ref.coleccion),
         clave: String(args.clave),
         borrado: true,
       },
-      `Borrado ${String(args.coleccion)}/${String(args.clave)}.`
+      `Borrado ${String(ref.coleccion)}/${String(args.clave)}.`
     );
   },
 };
@@ -1626,6 +1844,7 @@ export const MCP_TOOLS: McpTool[] = [
   WORKFLOW_EJECUTAR_TOOL,
   WORKFLOW_HISTORIAL_TOOL,
   PAGINA_ARMAR_TOOL,
+  PAGINA_PUBLICAR_TOOL,
   PAGINA_LEER_TOOL,
 ];
 

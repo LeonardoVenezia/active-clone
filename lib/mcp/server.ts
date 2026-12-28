@@ -16,6 +16,8 @@ import {
   workflowShares,
   workflows,
 } from "@/lib/db/schema";
+import { actualizarFrontend } from "@/lib/recursos/frontends";
+import { coleccionDeNodo } from "@/lib/recursos/resolver";
 import type { WorkflowEdge, WorkflowNode } from "@/lib/workflow-store";
 import { runGraphFor } from "@/lib/workflows/published";
 import {
@@ -196,6 +198,11 @@ export function mcpContext({
     usuarioId: userId,
     permisos: { alcances: scopes },
     repo: pgDatosRepo,
+    // El resolver real: id válido de la empresa manda, si no se usa el nombre.
+    baseCollection: async (baseId, organizationId) =>
+      coleccionDeNodo({ baseId }, organizationId),
+    frontendUpdate: async (frontendId, body, organizationId) =>
+      actualizarFrontend(frontendId, body, { organizationId }),
     datosHabilitado: datosEnabled(),
     workflows: {
       async listar(): Promise<WorkflowSummary[]> {

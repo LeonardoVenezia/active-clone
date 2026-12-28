@@ -622,6 +622,145 @@ test("datos_colecciones incluye una base sin registros, con su id y nombre", asy
   assert.equal(nueva.cantidad, 0);
 });
 
+const frontendFalso = () => {
+  const llamadas: Record<string, unknown>[] = [];
+  return {
+    llamadas,
+    update: async (
+      frontendId: string,
+      body: Record<string, unknown>,
+      _organizationId: string
+    ) => {
+      llamadas.push({ frontendId, ...body });
+      return {
+        ok: true as const,
+        frontend: {
+          id: frontendId,
+          nombre: "Clientes",
+          slug: "clientes-abc123",
+          access: (body.access as string) ?? "publico",
+          active: body.publicar === true,
+        },
+      };
+    },
+  };
+};
+
+test("pagina_publicar publica y devuelve slug y url", async () => {
+  const f = frontendFalso();
+  const c = ctx({ frontendUpdate: f.update });
+  const result = await call(
+    "pagina_publicar",
+    {
+      workflowId: WORKFLOW_ID,
+      frontendId: "fe-abc12345",
+      access: "publico",
+      publicar: true,
+    },
+    c
+  );
+  assert.equal(result.contenido.ok, true);
+  assert.equal(result.contenido.slug, "clientes-abc123");
+  assert.equal(result.contenido.url, "/f/clientes-abc123");
+  assert.equal(result.contenido.publicado, true);
+});
+
+test("pagina_publicar exige clave de 6 o más si el acceso es con clave", async () => {
+  const f = frontendFalso();
+  const c = ctx({ frontendUpdate: f.update });
+  const result = await call(
+    "pagina_publicar",
+    {
+      workflowId: WORKFLOW_ID,
+      frontendId: "fe-abc12345",
+      access: "clave",
+      clave: "123",
+    },
+    c
+  );
+  assert.equal(result.contenido.ok, false);
+  assert.equal(f.llamadas.length, 0, "no tiene que llegar a publicar");
+});
+
+test("pagina_publicar exige workflowId y frontendId", async () => {
+  const f = frontendFalso();
+  const c = ctx({ frontendUpdate: f.update });
+  const sinWorkflow = await call(
+    "pagina_publicar",
+    { frontendId: "fe-abc12345" },
+    c
+  );
+  assert.equal(sinWorkflow.contenido.ok, false);
+  const sinFrontend = await call(
+    "pagina_publicar",
+    { workflowId: WORKFLOW_ID },
+    c
+  );
+  assert.equal(sinFrontend.contenido.ok, false);
+});
+
+const conBases = () => {
+  const base = memoryRepo();
+  return {
+    ...base,
+    bases: async () => [
+      {
+        id: "base-abc12345",
+        name: "Clientes 2026",
+        collection: "clientes_2026",
+      },
+    ],
+  };
+};
+
+test("datos_guardar acepta baseId y escribe en la colección de la base", async () => {
+  const c = ctx({ repo: conBases() });
+  const result = await call(
+    "datos_guardar",
+    { baseId: "base-abc12345", clave: "C-1", valor: { nombre: "Ana" } },
+    c
+  );
+  assert.equal(result.contenido.ok, true);
+  assert.equal(result.contenido.coleccion, "clientes_2026");
+});
+
+test("datos_guardar con baseId manda sobre la colección", async () => {
+  const c = ctx({ repo: conBases() });
+  const result = await call(
+    "datos_guardar",
+    {
+      baseId: "base-abc12345",
+      coleccion: "otra_cosa",
+      clave: "C-1",
+      valor: { nombre: "Ana" },
+    },
+    c
+  );
+  assert.equal(result.contenido.ok, true);
+  assert.equal(result.contenido.coleccion, "clientes_2026");
+});
+
+test("datos_guardar sin colección ni base pide una de las dos", async () => {
+  const c = ctx({ repo: conBases() });
+  const result = await call("datos_guardar", { clave: "C-1", valor: {} }, c);
+  assert.equal(result.contenido.ok, false);
+  assert.match(String(result.contenido.error), /Falta la colección o la base/);
+});
+
+test("datos_listar con una base que no es de la empresa no cae al nombre", async () => {
+  const c = ctx({ repo: conBases() });
+  const result = await call(
+    "datos_listar",
+    { baseId: "base-zzz99999", coleccion: "clientes_2026" },
+    c
+  );
+  assert.equal(result.contenido.ok, false);
+  assert.match(
+    String(result.contenido.error),
+    /Esa base no existe en esta empresa/
+  );
+});
+
 test("datos_definir_campos avisa que los registros existentes no se validan", async () => {
   const c = ctx();
   await call(
